@@ -44,6 +44,10 @@ def twiml(host: str) -> str:
         "transcriptionProvider": "Deepgram",
         "hints": "prescription,pharmacy,appointment,surgery,date of birth",
     }
+    if os.environ.get("TYT_RELAY_DEFAULTS") == "1":
+        # bench R baseline: Relay's own turn-taking, none of our patience settings
+        for k in ("turnDetection", "eotThreshold", "turnMinSilence", "speechTimeout"):
+            attrs.pop(k, None)
     a = " ".join(f"{k}={quoteattr(v)}" for k, v in attrs.items())
     return f'<?xml version="1.0" encoding="UTF-8"?><Response><Connect><ConversationRelay {a}/></Connect></Response>'
 

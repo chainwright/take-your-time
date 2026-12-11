@@ -26,3 +26,10 @@ def test_websocket_round_trip():
         ws.send_text(json.dumps({"type": "dtmf", "digit": "*"}))
         msgs = [json.loads(ws.receive_text()), json.loads(ws.receive_text())]
         assert msgs[-1]["type"] == "end"
+
+
+def test_baseline_twiml_drops_patience_settings(monkeypatch):
+    from tyt.server import twiml
+    monkeypatch.setenv("TYT_RELAY_DEFAULTS", "1")
+    x = twiml("h")
+    assert "turnMinSilence" not in x and "speechTimeout" not in x and 'url="wss://h/relay"' in x

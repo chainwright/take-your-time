@@ -14,6 +14,9 @@ Analysis (no new calls): the clip starts ~12 s after the call's `setup`
 The first number is what a plain Relay agent would have answered mid-block;
 the second is ours. Results go to bench/RESULTS_R.md.
 
+Two runs are compared: baseline (server with TYT_RELAY_DEFAULTS=1: Relay's own turn-taking, the
+reply rule "answer every finished turn") and ours (normal server). Same clips, same order.
+
 Usage
   python bench/bench_r.py plan                      # count, minutes, cost; no network
   python bench/bench_r.py run --limit 20            # needs TWILIO_* env, server running with bench env
