@@ -13,6 +13,7 @@ def test_twiml_connects_relay():
     assert r.status_code == 200
     assert 'url="wss://tyt.test/relay"' in r.text
     assert 'interruptible="any"' in r.text and 'dtmfDetection="true"' in r.text
+    assert 'turnDetection="true"' in r.text and 'turnMinSilence="2000"' in r.text
 
 
 def test_websocket_round_trip():

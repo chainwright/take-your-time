@@ -32,6 +32,9 @@ def twiml(host: str) -> str:
         "dtmfDetection": "true",
         "partialPrompts": "false",
         # Longest patience Relay allows; our floor holder covers the rest.
+        # turnMinSilence only applies with turnDetection on (Relay noun docs).
+        "turnDetection": "true",
+        "eotThreshold": "0.9",
         "turnMinSilence": "2000",
         "speechTimeout": "5000",
         "ttsProvider": "ElevenLabs",
