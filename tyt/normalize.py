@@ -20,7 +20,7 @@ FILLERS = {"um", "uh", "er", "erm", "uhm", "hmm", "mm", "ah", "eh"}
 # A turn that ends on one of these is very likely cut off by a block.
 TRAILING_INCOMPLETE = {
     "a", "an", "the", "my", "is", "it's", "its", "to", "for", "of", "and", "or",
-    "but", "i", "i'm", "im", "it", "on", "in", "at", "with", "from", "was",
+    "but", "i", "i'm", "im", "on", "in", "at", "with", "from", "was",
     "be", "like", "need", "want", "would", "could", "can", "name", "birth",
     "date", "number", "account", "because", "so", "that", "this", "your",
 }
