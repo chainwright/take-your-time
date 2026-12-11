@@ -11,6 +11,7 @@ Call shape:
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -29,6 +30,11 @@ ASK_KEYPAD = ("Good. When they ask for your date of birth, do you want to say it
 ASK_PREDICT = ("Before we start: from zero to ten, how likely is it this call goes badly? "
                "Say a number or press it.")
 RINGING = "Thanks. Putting you through now."
+OFFER_LEVEL = ("Thanks for telling me. If you like, we can do the same call again with a busier receptionist: "
+               "a bit brisker, never rude, and I'll still wait as long as you need. Press one to try it, or star to stop.")
+BUSY_GREETING = {"pharmacy": "Riverside Pharmacy, yep, what do you need?",
+                 "doctor": "Park Lane Surgery, morning, it's busy, how can I help?",
+                 "bank": "North Bank, go ahead."}
 MENU = {"1": "pharmacy", "2": "doctor", "3": "bank"}
 MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "pharmacy",
               "doctor": "doctor", "gp": "doctor", "appointment": "doctor",
@@ -54,6 +60,8 @@ class Session:
     transcript: List[dict] = field(default_factory=list)
     scenario_key: Optional[str] = None
     manner: str = "warm"
+    level: int = 1
+    levels_done: int = 0
 
     # Relay messages ----------------------------------------------------
     def handle(self, msg: dict, now: float) -> List[dict]:
@@ -70,7 +78,7 @@ class Session:
             return self._run(self.floor.on_interrupt(msg.get("utteranceUntilInterrupt", ""), now), now)
         if kind == "dtmf":
             digit = str(msg.get("digit", ""))
-            if self.stage in ("menu", "keypad", "predict") and digit not in ("*",):
+            if self.stage in ("menu", "keypad", "predict", "offer_level") and digit not in ("*",):
                 return self._run([Action("reply", f"[key] {digit}")], now)
             return self._run(self.floor.on_dtmf(digit, now), now)
         if kind == "error":
@@ -134,8 +142,31 @@ class Session:
             return out
         if self.stage == "debrief":
             self.transcript.append({"t": now, "felt": said})
+            self.levels_done = self.level
+            if self.level == 1:
+                # Harder levels only with consent, one step at a time, never rude (research R§8 idea 3)
+                self.stage = "offer_level"
+                self.floor.unfinished = _only_empty
+                return self._say(OFFER_LEVEL, now)
+            return self._finish(now)
+        if self.stage == "offer_level":
+            if _yes(said):
+                return self._level_up(now)
             return self._finish(now)
         return []
+
+    def _level_up(self, now: float) -> List[dict]:
+        self.level, self.manner = 2, "busy"
+        self.stage = "call"
+        self.floor.unfinished = looks_unfinished
+        self.call = Call(SCENARIOS[self.scenario_key], today=self.today, keypad_id=self.floor.keypad_id)
+        out: List[dict] = []
+        voice = os.environ.get("TYT_BUSY_VOICE")
+        if voice:   # mid-call voice change through ConversationRelay's config message
+            out.append({"type": "config", "language": {"voice": voice}})
+        line = "Okay. Same call, busier receptionist. Putting you through. " + BUSY_GREETING.get(self.scenario_key, self.call.opening())
+        out += self._say(line, now)
+        return out
 
     def _debrief(self, now: float) -> List[dict]:
         self.stage = "debrief"
@@ -164,7 +195,15 @@ class Session:
             "keypad_id": self.floor.keypad_id,
             "readback_corrections": c.readbacks if c else 0,
             "held_turns": sum(1 for e in self.floor.log if e.get("held")),
+            "levels_done": self.levels_done,
         }
+
+
+def _yes(said: str) -> bool:
+    if said.startswith("[key] 1"):
+        return True
+    t = tokens(collapse(said))
+    return bool(t) and t[0] in {"yes", "yeah", "yep", "sure", "ok", "okay", "one", "1"}
 
 
 def _only_empty(t: str) -> bool:

@@ -39,11 +39,29 @@ def test_full_pharmacy_call_with_blocks():
     msgs = said(out)
     assert "You did it: you ordered your repeat prescription" in msgs[-1]
     assert "7 out of ten" in msgs[-1]
-    out = s.handle(p("better than I thought"), 130)
+    out = said(s.handle(p("better than I thought"), 130))
+    assert "busier receptionist" in out[0]                  # harder level offered, not forced
+    out = s.handle(p("no thanks"), 135)
     assert out[-1]["type"] == "end"
     summ = json.loads(out[-1]["handoffData"])
     assert summ == {"scenario": "pharmacy", "completed": True, "prediction": 7,
-                    "keypad_id": False, "readback_corrections": 0, "held_turns": 2}
+                    "keypad_id": False, "readback_corrections": 0, "held_turns": 2, "levels_done": 1}
+
+
+def test_busier_level_only_on_consent_and_switches_voice(monkeypatch):
+    monkeypatch.setenv("TYT_BUSY_VOICE", "voice-busy")
+    s = Session(today=TODAY)
+    s.handle({"type": "setup"}, 0)
+    for d in "112":
+        s.handle({"type": "dtmf", "digit": d}, 1)
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes", "no thanks", "fine"]):
+        s.handle(p(line), 10 + t * 10)
+    assert s.stage == "offer_level"
+    out = s.handle({"type": "dtmf", "digit": "1"}, 80)
+    assert out[0] == {"type": "config", "language": {"voice": "voice-busy"}}
+    assert "Riverside Pharmacy, yep" in out[1]["token"] and s.manner == "busy"
+    # the busier receptionist still holds the floor through a block
+    assert s.handle(p("I I need a"), 90) == []
 
 
 def test_keypad_id_only_when_chosen_and_star_stops():
