@@ -53,6 +53,7 @@ class Session:
     caller: str = ""
     transcript: List[dict] = field(default_factory=list)
     scenario_key: Optional[str] = None
+    manner: str = "warm"
 
     # Relay messages ----------------------------------------------------
     def handle(self, msg: dict, now: float) -> List[dict]:
@@ -123,9 +124,14 @@ class Session:
         if self.stage == "call":
             reply = self.call.hear(said)
             self.floor.collecting_digits = self.call.keypad_id and self.call.stage == "dob"
+            out = self._say(reply, now)
+            keep = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", reply)
+            out[0]["_voice"] = {"line": reply, "must_keep": keep.group(0) if keep else None,
+                                "caller": said, "place": self.call.scenario.place,
+                                "manner": self.manner}
             if self.call.stage == "over":
-                return self._say(reply, now) + self._debrief(now)
-            return self._say(reply, now)
+                return out + self._debrief(now)
+            return out
         if self.stage == "debrief":
             self.transcript.append({"t": now, "felt": said})
             return self._finish(now)

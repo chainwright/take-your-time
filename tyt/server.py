@@ -18,9 +18,12 @@ from xml.sax.saxutils import quoteattr
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
 from .session import INTRO, Session
+from .voice import ClaudeVoice, Ctx
 
 log = logging.getLogger("tyt")
 app = FastAPI()
+if os.environ.get("TYT_VOICE", "claude") == "claude" and os.environ.get("TYT_DEV") != "1":
+    app.state.voice = ClaudeVoice()
 
 
 def twiml(host: str) -> str:
@@ -63,9 +66,13 @@ async def relay(ws: WebSocket) -> None:
     await ws.accept()
     s = Session()
     lock = asyncio.Lock()
+    voice = app.state.voice if hasattr(app.state, "voice") else None
 
     async def send_all(msgs):
         for m in msgs:
+            ctx = m.pop("_voice", None)
+            if ctx and voice is not None:
+                m["token"] = await voice.say(Ctx(**ctx))
             await ws.send_text(json.dumps(m))
 
     async def ticker():
