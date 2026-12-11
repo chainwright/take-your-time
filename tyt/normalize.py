@@ -22,7 +22,7 @@ TRAILING_INCOMPLETE = {
     "a", "an", "the", "my", "is", "it's", "its", "to", "for", "of", "and", "or",
     "but", "i", "i'm", "im", "on", "in", "at", "with", "from", "was",
     "be", "like", "need", "want", "would", "could", "can", "name", "birth",
-    "date", "number", "account", "because", "so", "that", "this", "your",
+    "date", "number", "account", "name's", "names", "called", "it's", "because", "so", "that", "this", "your",
 }
 
 UNITS = {
@@ -152,26 +152,14 @@ def collapse_fillers(text: str) -> str:
     return " ".join(t for t in tokens(text) if t not in FILLERS)
 
 
-def _number_value(toks: Sequence[str]) -> Optional[int]:
-    """'twenty first' -> 21, 'nineteen eighty five' -> 1985, '1985' -> 1985."""
-    if not toks:
-        return None
-    if len(toks) == 1 and toks[0].isdigit():
-        return int(toks[0])
-    total = 0
-    for t in toks:
-        if t in TENS:
-            total += TENS[t]
-        elif t in UNITS:
-            total += UNITS[t]
-        elif t in ORDINALS:
-            total += ORDINALS[t]
-        else:
-            return None
-    return total
-
-
 # ---------------------------------------------------------------- dates
+#
+# Dates are read as a sequence of "chunks": a month name, or one spoken number
+# ("twenty first" = 21, "nineteen" = 19, "1985" = 1985, "two thousand and five"
+# = 2005). Stammer repeats show up as adjacent equal chunks ("nineteen nineteen
+# sixty six"), but so do real dates ("eleven eleven", "twenty twenty"). So we
+# try readings with 0, 1, 2... repeats dropped and keep every valid date, the
+# reading with the fewest drops first.
 
 @dataclass(frozen=True)
 class DateReading:
@@ -179,23 +167,144 @@ class DateReading:
     text: str  # how a receptionist would read it back
 
 
-def _spoken_year(toks: Sequence[str]) -> Optional[int]:
-    if len(toks) == 1 and toks[0].isdigit() and len(toks[0]) == 4:
-        return int(toks[0])
-    # "nineteen eighty five", "two thousand and three", "twenty oh four"
-    if "thousand" in toks:
-        head = _number_value(toks[: toks.index("thousand")])
-        tail = [t for t in toks[toks.index("thousand") + 1:] if t != "and"]
-        rest = _number_value(tail) if tail else 0
-        if head is None or rest is None:
-            return None
-        return head * 1000 + rest
-    if len(toks) >= 2:
-        hi = _number_value(toks[:1])
-        lo = _number_value(toks[1:])
-        if hi is not None and lo is not None and 10 <= hi <= 20 and lo < 100:
+@dataclass(frozen=True)
+class _Chunk:
+    value: object        # int, or month number as ("m", n)
+    ordinal: bool = False
+    year: bool = False   # "two thousand ..." or a 4-digit number
+
+
+def _chunks(toks: Sequence[str]) -> List[_Chunk]:
+    out: List[_Chunk] = []
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        nxt = toks[i + 1] if i + 1 < len(toks) else None
+        if t in MONTHS:
+            out.append(_Chunk(("m", MONTHS[t])))
+        elif re.fullmatch(r"\d+(st|nd|rd|th)", t):
+            out.append(_Chunk(int(re.sub(r"\D", "", t)), ordinal=True))
+        elif t.isdigit():
+            out.append(_Chunk(int(t), year=len(t) == 4))
+        elif t in TENS and nxt in UNITS and 0 < UNITS[nxt] < 10:
+            out.append(_Chunk(TENS[t] + UNITS[nxt])); i += 1
+        elif t in TENS and nxt in ORDINALS and ORDINALS[nxt] < 10:
+            out.append(_Chunk(TENS[t] + ORDINALS[nxt], ordinal=True)); i += 1
+        elif t in TENS:
+            out.append(_Chunk(TENS[t]))
+        elif t in ORDINALS:
+            out.append(_Chunk(ORDINALS[t], ordinal=True))
+        elif t in UNITS and t not in ("o",):
+            out.append(_Chunk(UNITS[t]))
+        elif t == "thousand" and out and isinstance(out[-1].value, int) and out[-1].value in (1, 2):
+            base = out.pop().value * 1000
+            j = i + 1
+            while j < len(toks) and toks[j] == "and":
+                j += 1
+            rest = _chunks(toks[j:j + 2])
+            if rest and isinstance(rest[0].value, int) and rest[0].value < 100 and not rest[0].year:
+                out.append(_Chunk(base + rest[0].value, year=True))
+                consumed = 2 if (j + 1 < len(toks) and toks[j] in TENS and toks[j + 1] in UNITS) else 1
+                i = j + consumed
+                continue
+            out.append(_Chunk(base, year=True))
+            i = j
+            continue
+        i += 1
+    return out
+
+
+def _droppable(prev: _Chunk, cur: _Chunk, nxt: Optional[_Chunk]) -> bool:
+    """Is `cur` likely a stammer repeat rather than part of the date?"""
+    if nxt is not None and cur == nxt:
+        return True                                   # "nineteen nineteen"
+    a = cur.value
+    if not isinstance(a, int):
+        return False
+    if nxt is not None and isinstance(nxt.value, int):
+        b = nxt.value
+        if a % 10 == 0 and 10 <= a < 100 and 0 < b - a < 10:
+            return True                               # "eighty eighty three"
+        if a < b and not cur.year and nxt.year and str(b).startswith(str(a)):
+            return True                               # "19 1975", "two two thousand"
+    if prev is not None and isinstance(prev.value, int) and prev.value >= 10 and a < 10 \
+            and not cur.ordinal and (prev.value % 10 == a) and prev.value % 10 != 0:
+        return True                                   # "forty one one", "and five five"
+    return False
+
+
+def _variants(ch: List[_Chunk], max_drops: int = 7) -> List[List[_Chunk]]:
+    """Readings with 0..max_drops likely stammer chunks removed, fewest first."""
+    seen, level, out = set(), [tuple(ch)], []
+    for _ in range(max_drops + 1):
+        nxt_level = []
+        for v in level:
+            if v in seen:
+                continue
+            seen.add(v)
+            out.append(list(v))
+            for k in range(len(v)):
+                prev = v[k - 1] if k else None
+                nxt = v[k + 1] if k + 1 < len(v) else None
+                if _droppable(prev, v[k], nxt):
+                    nxt_level.append(v[:k] + v[k + 1:])
+        level = nxt_level
+        if len(out) > 400 or not level:
+            break
+    return out
+
+
+def _year(ch: List[_Chunk], today: date) -> Optional[int]:
+    vals = [c.value for c in ch]
+    if any(not isinstance(v, int) for v in vals):
+        return None
+    if len(ch) == 1:
+        v = vals[0]
+        if ch[0].year or 1000 <= v <= 9999:
+            return v
+        if 0 <= v < 100 and not ch[0].ordinal:
+            return 1900 + v if v > today.year % 100 else 2000 + v
+        return None
+    if len(ch) == 2 and not any(c.ordinal or c.year for c in ch):
+        hi, lo = vals
+        if 10 <= hi <= 20 and 0 <= lo < 100:
+            return hi * 100 + lo
+    if len(ch) == 3 and not any(c.ordinal or c.year for c in ch):
+        # "nineteen oh four" -> 19, 0, 4
+        hi, z, lo = vals
+        if 10 <= hi <= 20 and z == 0 and lo < 10:
             return hi * 100 + lo
     return None
+
+
+def _readings(ch: List[_Chunk], today: date) -> List[date]:
+    out: List[date] = []
+    months = [k for k, c in enumerate(ch) if isinstance(c.value, tuple)]
+    if len(months) == 1:
+        m = months[0]
+        month = ch[m].value[1]
+        before, after = ch[:m], ch[m + 1:]
+        # "the 3rd of March 1985" / "March 3rd 1985"
+        if len(before) == 1 and isinstance(before[0].value, int) and not before[0].year:
+            out += _mk(_year(after, today), month, before[0].value, today)
+        if not before and after and isinstance(after[0].value, int) and not after[0].year:
+            out += _mk(_year(after[1:], today), month, after[0].value, today)
+    elif not months and len(ch) >= 3 and not any(c.ordinal and k >= 2 for k, c in enumerate(ch)):
+        # UK order: day month year
+        out += _mk(_year(ch[2:], today), ch[1].value, ch[0].value, today)
+    return out
+
+
+def _mk(year, month, day, today: date) -> List[date]:
+    if not (year and isinstance(month, int) and isinstance(day, int)):
+        return []
+    try:
+        d = date(year, month, day)
+    except ValueError:
+        return []
+    if today.year - 120 <= d.year and d <= today:
+        return [d]
+    return []
 
 
 def _ordinal_suffix(n: int) -> str:
@@ -205,72 +314,25 @@ def _ordinal_suffix(n: int) -> str:
 
 
 def _readback(d: date) -> str:
-    month = d.strftime("%B")
-    return f"the {d.day}{_ordinal_suffix(d.day)} of {month}, {d.year}"
+    return f"the {d.day}{_ordinal_suffix(d.day)} of {d.strftime('%B')}, {d.year}"
 
 
 def parse_date(text: str, today: Optional[date] = None) -> List[DateReading]:
-    """Readings of a spoken date of birth, most plausible first.
-
-    Handles "the third of March nineteen eighty five", "March 3rd 1985",
-    "3 3 85", with stammer repeats. Returns [] when no full date is present.
-    """
+    """Readings of a spoken date of birth, most plausible first. [] if incomplete."""
     today = today or date.today()
-    toks = [t for t in tokens(collapse(text)) if t not in {"the", "of", "on", "my",
-                                                           "date", "birth", "is",
-                                                           "its", "it's", "born"}]
-    toks = [re.sub(r"(st|nd|rd|th)$", "", t) if re.fullmatch(r"\d+(st|nd|rd|th)", t) else t
-            for t in toks]
-    found: List[DateReading] = []
-
-    month_idx = [i for i, t in enumerate(toks) if t in MONTHS]
-    for mi in month_idx:
-        month = MONTHS[toks[mi]]
-        before, after = toks[:mi], toks[mi + 1:]
-        # day before month ("third of march 1985") or after ("march third 1985")
-        for day_toks, year_toks in ((before, after), (after[:2], after[2:]),
-                                    (after[:1], after[1:])):
-            day = _number_value(day_toks[-2:]) if day_toks else None
-            if day is None and day_toks:
-                day = _number_value(day_toks[-1:])
-            year = _spoken_year(year_toks) if year_toks else None
-            if year is None and year_toks and len(year_toks) == 1 and year_toks[0].isdigit() \
-                    and len(year_toks[0]) == 2:
-                yy = int(year_toks[0])
-                year = 1900 + yy if 1900 + yy <= today.year - 1 and yy > today.year % 100 else 2000 + yy
-            _add(found, year, month, day, today)
-
-    if not month_idx:
-        # Numeric: "3 3 85", "03 03 1985" (UK day-month-year first)
+    toks = tokens(collapse(text))
+    found: List[date] = []
+    for v in _variants(_chunks(toks)):
+        for d in _readings(v, today):
+            if d not in found:
+                found.append(d)
+    if not found:
+        # digit by digit: "zero three zero three one nine eight five"
         for cand in digit_candidates(text):
-            for dl, ml in ((1, 1), (1, 2), (2, 1), (2, 2)):
-                rest = cand[dl + ml:]
-                if len(rest) not in (2, 4):
-                    continue
-                day, month = int(cand[:dl]), int(cand[dl:dl + ml])
-                year = int(rest)
-                if len(rest) == 2:
-                    year = 1900 + year if year > today.year % 100 else 2000 + year
-                _add(found, year, month, day, today)
-
-    seen, uniq = set(), []
-    for r in found:
-        if r.value not in seen:
-            seen.add(r.value)
-            uniq.append(r)
-    return uniq
-
-
-def _add(found: List[DateReading], year, month, day, today: date) -> None:
-    if not (year and month and day):
-        return
-    try:
-        d = date(year, month, day)
-    except ValueError:
-        return
-    if not (today.year - 120 <= d.year and d <= today):
-        return
-    found.append(DateReading(d, _readback(d)))
+            if len(cand) == 8:
+                found += [d for d in _mk(int(cand[4:]), int(cand[2:4]), int(cand[:2]), today)
+                          if d not in found]
+    return [DateReading(d, _readback(d)) for d in found]
 
 
 def first(items: Iterable):

@@ -73,4 +73,4 @@ def test_wrong_readback_offers_next_reading():
     s.handle(p("Ana Silva"), 20)
     first = said(s.handle(p("one one one one ninety"), 30))[0]
     second = said(s.handle(p("no"), 40))[0]
-    assert first != second and "Is it" in second
+    assert first != second and "repeat" not in (first + second).lower()

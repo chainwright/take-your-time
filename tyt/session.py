@@ -122,6 +122,7 @@ class Session:
             return self._say(RINGING + " " + self.call.opening(), now)
         if self.stage == "call":
             reply = self.call.hear(said)
+            self.floor.collecting_digits = self.call.keypad_id and self.call.stage == "dob"
             if self.call.stage == "over":
                 return self._say(reply, now) + self._debrief(now)
             return self._say(reply, now)

@@ -93,7 +93,7 @@ def test_star_ends_and_keypad_only_if_chosen():
     for d in "0303":
         assert g.on_dtmf(d, now=1) == []
     assert g.on_dtmf("#", now=2) == []          # keypad ID not chosen: ignored
-    h = Floor(keypad_id=True)
+    h = Floor(keypad_id=True, collecting_digits=True)
     for d in "03031985":
         h.on_dtmf(d, now=1)
     assert h.on_dtmf("#", now=2)[0].text == "[keypad] 03031985"

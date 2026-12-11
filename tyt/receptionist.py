@@ -130,5 +130,5 @@ def _is_no(text: str) -> bool:
 
 
 def _name_from(text: str) -> str:
-    t = re.sub(r"^(it's|it is|my name is|my name's|i'm|i am|this is)\s+", "", text)
+    t = re.sub(r"^((um|uh|er)\s+)*(it's|it is|my name is|my name's|my names|i'm|i am|this is|name's)\s+", "", text)
     return t.strip().title()

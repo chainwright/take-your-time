@@ -53,6 +53,7 @@ class Floor:
     hold_until: float = 0.0
     last_dtmf: Optional[tuple] = None
     keypad_id: bool = False   # chosen before the session, never offered mid-block
+    collecting_digits: bool = False  # set while the caller types an ID on the keypad
     keypad_digits: List[str] = field(default_factory=list)
     log: List[dict] = field(default_factory=list)
 
@@ -95,6 +96,15 @@ class Floor:
         self.log.append({"t": now, "dtmf": digit})
         if digit == "*":
             return [Action("end", "caller pressed star")]
+        if self.keypad_id and self.collecting_digits:
+            self.silence_started = now
+            if digit == "#":
+                typed = "".join(self.keypad_digits)
+                self.keypad_digits.clear()
+                return [Action("reply", f"[keypad] {typed}")] if typed else []
+            if digit.isdigit():
+                self.keypad_digits.append(digit)
+            return []
         if digit == "2" and self.last_dtmf and self.last_dtmf[0] == "2" \
                 and now - self.last_dtmf[1] <= DOUBLE_TAP_WINDOW_S:
             self.last_dtmf = None
@@ -103,13 +113,6 @@ class Floor:
             self.nudges_given = 0
             return [Action("say", HOLD_ACK)]
         self.last_dtmf = (digit, now)
-        if self.keypad_id:
-            if digit == "#":
-                typed = "".join(self.keypad_digits)
-                self.keypad_digits.clear()
-                return [Action("reply", f"[keypad] {typed}")] if typed else []
-            if digit.isdigit():
-                self.keypad_digits.append(digit)
         return []
 
     def tick(self, now: float) -> List[Action]:
