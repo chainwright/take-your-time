@@ -61,6 +61,28 @@ async def voice(request: Request) -> Response:
     return Response(twiml(host), media_type="application/xml")
 
 
+BENCH_LOG = os.environ.get("TYT_BENCH_LOG")   # bench R: one JSON line per Relay event and per our decision
+
+
+def bench(event: dict) -> None:
+    if BENCH_LOG:
+        with open(BENCH_LOG, "a") as f:
+            f.write(json.dumps(event) + "\n")
+
+
+@app.get("/bench/clip/{name}")
+async def bench_clip(name: str, t: str = "") -> Response:
+    """Bench R only: serve a stammer clip to Twilio's <Play>. Off unless TYT_BENCH_TOKEN is set."""
+    tok, root = os.environ.get("TYT_BENCH_TOKEN"), os.environ.get("TYT_BENCH_CLIPS")
+    if not tok or t != tok or not root or "/" in name or not name.endswith(".wav"):
+        return Response(status_code=404)
+    path = os.path.join(root, name)
+    if not os.path.isfile(path):
+        return Response(status_code=404)
+    with open(path, "rb") as f:
+        return Response(f.read(), media_type="audio/wav")
+
+
 @app.websocket("/relay")
 async def relay(ws: WebSocket) -> None:
     await ws.accept()
@@ -85,8 +107,14 @@ async def relay(ws: WebSocket) -> None:
     try:
         while True:
             msg = json.loads(await ws.receive_text())
+            now = time.monotonic()
+            bench({"t": time.time(), "call": s.call_sid or msg.get("callSid", ""), "in": msg.get("type"),
+                   "text": msg.get("voicePrompt"), "last": msg.get("last")})
             async with lock:
-                await send_all(s.handle(msg, time.monotonic()))
+                out = s.handle(msg, now)
+                for m in out:
+                    bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token")})
+                await send_all(out)
             if s.stage == "over":
                 break
     except WebSocketDisconnect:
