@@ -85,11 +85,35 @@ def looks_unfinished(text: str) -> bool:
     last = toks[-1]
     if last in TRAILING_INCOMPLETE:
         return True
-    # A lone short fragment like "j" or "ph" is a sound, not a word.
-    if len(toks) == 1 and len(last) <= 2 and last not in UNITS and not last.isdigit() \
-            and last not in {"no", "ok", "hi", "ye"}:
+    # A trailing sound, not a word: "j", "ph", or a stammer the recogniser spells
+    # out letter by letter ("the t h."). Anywhere at the end of a turn, not only
+    # when it is the whole turn (live call 14.12).
+    if is_fragment(last):
         return True
+    # Not caught on purpose: a cut-off with a vowel ("ro", "sep"). Too close to
+    # short real names (Li, Wu, Bo), and a held turn waits for the caller to speak
+    # again, so a false hold would leave a finished caller waiting.
     return False
+
+
+# Real words that can end a turn. Anything else this short at the end is a cut-off.
+SHORT_WORDS = {
+    "no", "ok", "hi", "ye", "yes", "yep", "yup", "me", "it", "us", "so", "go", "do", "am",
+    "we", "he", "she", "him", "her", "you", "now", "too", "two", "one", "six", "ten", "bye",
+    "all", "too", "day", "may", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "oct",
+    "nov", "dec", "gp", "dr", "mr", "mrs", "ms", "sir", "yet", "out", "off", "up", "see",
+    "now", "far", "fine", "got", "had", "has", "did", "was", "are", "can", "may", "way",
+    "own", "new", "old", "due", "set", "pin", "id", "nhs", "way", "why", "how", "who", "one",
+}
+
+
+def is_fragment(tok: str) -> bool:
+    """A sound rather than a word: one letter, or 2-3 letters with no vowel ("th", "pr", "str")."""
+    if tok.isdigit() or tok in UNITS or tok in SHORT_WORDS:
+        return False
+    if len(tok) == 1:
+        return True
+    return len(tok) <= 3 and not any(v in tok for v in "aeiouy")
 
 
 # ---------------------------------------------------------------- numbers

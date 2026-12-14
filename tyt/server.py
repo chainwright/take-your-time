@@ -34,7 +34,11 @@ def twiml(host: str) -> str:
         "welcomeGreetingInterruptible": "dtmf",
         "interruptible": "any",
         "dtmfDetection": "true",
-        "partialPrompts": "false",
+        # Partial prompts let the floor holder see a caller who is mid-sentence, so the
+        # silence ladder never starts talking over someone who resumed after a block
+        # (live call 14.12: with "false" Deepgram merged "It's the th … third of March"
+        # into one turn and our 15 s nudge cut in while the caller was speaking).
+        "partialPrompts": "true",
         # Longest patience Relay allows; our floor holder covers the rest.
         # turnMinSilence only applies with turnDetection on (Relay noun docs).
         "turnDetection": "true",
@@ -151,7 +155,10 @@ async def relay(ws: WebSocket) -> None:
         while s.stage != "over":
             await asyncio.sleep(1.0)
             async with lock:
-                await send_all(s.tick(time.monotonic()))
+                out = s.tick(time.monotonic())
+                for m in out:
+                    bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"), "tick": True})
+                await send_all(out)
 
     t = asyncio.create_task(ticker())
     try:

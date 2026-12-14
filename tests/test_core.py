@@ -97,3 +97,14 @@ def test_star_ends_and_keypad_only_if_chosen():
     for d in "03031985":
         h.on_dtmf(d, now=1)
     assert h.on_dtmf("#", now=2)[0].text == "[keypad] 03031985"
+
+
+def test_unfinished_on_real_asr_fragments():
+    # Live call 14.12 (ConversationRelay + Deepgram): "It's the th" + 9 s block came
+    # back as "the t h." and the line answered into the block.
+    for frag in ["the t h.", "the th", "It's the th", "the third of m",
+                 "nineteen eighty f", "Daniel pr"]:
+        assert looks_unfinished(frag), frag
+    for whole in ["Yes.", "Ok.", "No.", "Pharmacy, please.", "5.", "Harper.", "I'll say it.",
+                  "Yes, that's right.", "March 3. 1985.", "Go.", "That's me.", "My name is Li.", "Wu.", "Bo Smith."]:
+        assert not looks_unfinished(whole), whole

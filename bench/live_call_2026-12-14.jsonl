@@ -1,0 +1,42 @@
+{"t": 1797265610.851902, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "setup", "text": null, "last": null}
+{"t": 1797265628.47614, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[1 words]", "last": false}
+{"t": 1797265628.71172, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[1 words]", "last": false}
+{"t": 1797265629.213857, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[2 words]", "last": false}
+{"t": 1797265631.806108, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[2 words]", "last": true}
+{"t": 1797265631.806772, "call": "CA90215413939e981c2b54e38922ac2e3f", "out": "[1 words]", "token": "Good. When they ask for your date of birth, do you want to say it, or type it on the keypad? Press one to say it, two to type it."}
+{"t": 1797265645.58815, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[1 words]", "last": false}
+{"t": 1797265645.591315, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[2 words]", "last": false}
+{"t": 1797265645.6324868, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[3 words]", "last": false}
+{"t": 1797265647.978061, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[3 words]", "last": true}
+{"t": 1797265647.979098, "call": "CA90215413939e981c2b54e38922ac2e3f", "out": "[1 words]", "token": "Before we start: from zero to ten, how likely is it this call goes badly? Say a number or press it."}
+{"t": 1797265658.5047848, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[1 words]", "last": false}
+{"t": 1797265658.738624, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[2 words]", "last": false}
+{"t": 1797265658.9830441, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[3 words]", "last": false}
+{"t": 1797265659.325139, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[4 words]", "last": false}
+{"t": 1797265664.813985, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[4 words]", "last": true}
+{"t": 1797265664.8145652, "call": "CA90215413939e981c2b54e38922ac2e3f", "out": "[1 words]", "token": "Thanks. Putting you through now. Riverside Pharmacy, how can I help?"}
+{"t": 1797265673.0363882, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[2 words]", "last": false}
+{"t": 1797265673.433017, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[3 words]", "last": false}
+{"t": 1797265673.4449, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[4 words]", "last": false}
+{"t": 1797265673.730732, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[5 words]", "last": false}
+{"t": 1797265674.053666, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[6 words]", "last": false}
+{"t": 1797265674.177922, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[7 words]", "last": false}
+{"t": 1797265674.918283, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[8 words]", "last": false}
+{"t": 1797265675.375314, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[8 words]", "last": false}
+{"t": 1797265675.612434, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[9 words]", "last": false}
+{"t": 1797265677.937433, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[9 words]", "last": true}
+{"t": 1797265677.939471, "call": "CA90215413939e981c2b54e38922ac2e3f", "out": "[1 words]", "token": "Sure. Can I take your name, please?"}
+{"t": 1797265686.0960698, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[1 words]", "last": true}
+{"t": 1797265686.0967228, "call": "CA90215413939e981c2b54e38922ac2e3f", "out": "[1 words]", "token": "Thanks. And your date of birth?"}
+{"t": 1797265701.470068, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[2 words]", "last": false}
+{"t": 1797265701.619775, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[2 words]", "last": false}
+{"t": 1797265702.287414, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[4 words]", "last": false}
+{"t": 1797265702.548209, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[4 words]", "last": false}
+{"t": 1797265703.025502, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[5 words]", "last": false}
+{"t": 1797265703.196748, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[1 words]", "last": false}
+{"t": 1797265708.769098, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[3 words]", "last": true}
+{"t": 1797265708.771222, "call": "CA90215413939e981c2b54e38922ac2e3f", "out": "[1 words]", "token": "Thank you. That's the 3rd of March, 1985?"}
+{"t": 1797265714.5909, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[1 words]", "last": false}
+{"t": 1797265714.6464782, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[1 words]", "last": false}
+{"t": 1797265717.228853, "call": "CA90215413939e981c2b54e38922ac2e3f", "in": "prompt", "text": "[1 words]", "last": true}
+{"t": 1797265717.229515, "call": "CA90215413939e981c2b54e38922ac2e3f", "out": "[1 words]", "token": "That's all ordered. It'll be ready to collect on Thursday after two. Anything else?"}
