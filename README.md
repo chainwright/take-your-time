@@ -4,7 +4,9 @@ A phone line that never hangs up on you.
 
 Take Your Time is a practice line for adults who stammer (stutter). You call a real phone number and rehearse the calls people dread most: ordering a repeat prescription, booking a doctor's appointment, getting through a bank's security questions. The receptionist on the other end waits through blocks, never finishes your words and never praises fluency. When the call is done it tells you what you got done, not how you sounded, and nudges you towards making the real call.
 
-Status: working core on a local stub of ConversationRelay; the live number goes up next. Nothing below claims a live result that hasn't been run.
+Status: full practice calls run live through ConversationRelay from a browser client (Twilio Voice SDK; log in `bench/live_call_2026-12-14.jsonl`). The public phone number goes up next. Nothing below claims a live result that hasn't been run.
+
+What the first live calls changed: with `partialPrompts` off, a 9-second block in the middle of a date of birth was invisible to us, so the silence ladder spoke over the caller as they resumed. Partial prompts are now on. The recogniser also spelled a stammered "th" as `the t h.`; spelled-out sounds now hold the floor instead of getting an answer.
 
 ## Why
 - 97% of people who stammer say it has made calling a business difficult; 14% were hung up on during their last call, and 94% find saying their name or date of birth hard (STAMMA phone-accessibility survey, Oct 2025, n=356).
