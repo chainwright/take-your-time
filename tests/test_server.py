@@ -33,3 +33,26 @@ def test_baseline_twiml_drops_patience_settings(monkeypatch):
     monkeypatch.setenv("TYT_RELAY_DEFAULTS", "1")
     x = twiml("h")
     assert "turnMinSilence" not in x and "speechTimeout" not in x and 'url="wss://h/relay"' in x
+
+
+def test_signature_checked_against_public_https_url(monkeypatch):
+    """Behind a tunnel or proxy the app sees http://localhost; Twilio signs
+    https://PUBLIC_HOST/voice. A real signed form post must pass, a bad one 403."""
+    from twilio.request_validator import RequestValidator
+    monkeypatch.setenv("TYT_DEV", "0")
+    monkeypatch.setenv("PUBLIC_HOST", "tyt.test")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "t0ken")
+    form = {"CallSid": "CA1", "From": "client:tester"}
+    sig = RequestValidator("t0ken").compute_signature("https://tyt.test/voice", form)
+    c = TestClient(app)
+    ok = c.post("/voice", data=form, headers={"X-Twilio-Signature": sig})
+    assert ok.status_code == 200 and "<ConversationRelay" in ok.text
+    bad = c.post("/voice", data=form, headers={"X-Twilio-Signature": "nope"})
+    assert bad.status_code == 403
+
+
+def test_webphone_off_without_key(monkeypatch):
+    monkeypatch.delenv("TYT_WEBPHONE_KEY", raising=False)
+    c = TestClient(app)
+    assert c.get("/phone").status_code == 404
+    assert c.get("/phone/token?k=x").status_code == 404

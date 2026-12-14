@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import time
+from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
@@ -54,15 +55,60 @@ def twiml(host: str) -> str:
 
 @app.post("/voice")
 async def voice(request: Request) -> Response:
+    host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
     if os.environ.get("TYT_DEV") != "1":
         from twilio.request_validator import RequestValidator  # type: ignore
         form = dict(await request.form())
         ok = RequestValidator(os.environ["TWILIO_AUTH_TOKEN"]).validate(
-            str(request.url), form, request.headers.get("X-Twilio-Signature", ""))
+            signed_url(request, host), form, request.headers.get("X-Twilio-Signature", ""))
         if not ok:
             return Response(status_code=403)
-    host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
     return Response(twiml(host), media_type="application/xml")
+
+
+def signed_url(request: Request, host: str) -> str:
+    """The URL Twilio signed. Behind a proxy or tunnel request.url is the inner
+    http://localhost one, so rebuild it from the public host."""
+    if not os.environ.get("PUBLIC_HOST"):
+        return str(request.url)
+    q = f"?{request.url.query}" if request.url.query else ""
+    return f"https://{host}{request.url.path}{q}"
+
+
+# Browser phone for our own live tests before the number is live. Off unless
+# TYT_WEBPHONE_KEY is set; the token endpoint needs that key, so nobody else
+# can place calls on the account.
+@app.get("/phone")
+async def phone(k: str = "") -> Response:
+    key = os.environ.get("TYT_WEBPHONE_KEY")
+    if not key or k != key:
+        return Response(status_code=404)
+    html = (Path(__file__).parent / "phone.html").read_text()
+    return Response(html.replace("__KEY__", key), media_type="text/html")
+
+
+@app.get("/phone/clip/{name}")
+async def phone_clip(name: str, k: str = "") -> Response:
+    key, root = os.environ.get("TYT_WEBPHONE_KEY"), os.environ.get("TYT_WEBPHONE_CLIPS")
+    if not key or k != key or not root or "/" in name or ".." in name:
+        return Response(status_code=404)
+    p = Path(root) / name
+    if not p.is_file():
+        return Response(status_code=404)
+    return Response(p.read_bytes(), media_type="audio/wav")
+
+
+@app.get("/phone/token")
+async def phone_token(k: str = "") -> Response:
+    key = os.environ.get("TYT_WEBPHONE_KEY")
+    if not key or k != key:
+        return Response(status_code=404)
+    from twilio.jwt.access_token import AccessToken  # type: ignore
+    from twilio.jwt.access_token.grants import VoiceGrant  # type: ignore
+    tok = AccessToken(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_API_KEY"],
+                      os.environ["TWILIO_API_SECRET"], identity="tester", ttl=900)
+    tok.add_grant(VoiceGrant(outgoing_application_sid=os.environ["TWILIO_TWIML_APP_SID"]))
+    return Response(json.dumps({"token": tok.to_jwt()}), media_type="application/json")
 
 
 BENCH_LOG = os.environ.get("TYT_BENCH_LOG")   # bench R: one JSON line per Relay event and per our decision
