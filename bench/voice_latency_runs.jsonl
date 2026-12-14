@@ -1,0 +1,30 @@
+{"model": "claude-haiku-5-5", "i": 0, "secs": 0.68, "fallback": true, "out": "Thanks for calling Riverside Dental. How can I help you today?"}
+{"model": "claude-haiku-5-5", "i": 1, "secs": 0.58, "fallback": false, "out": "Sure, can I take your full name, please?"}
+{"model": "claude-haiku-5-5", "i": 2, "secs": 0.46, "fallback": false, "out": "So that's the 3rd of March, 1985. Is that right?"}
+{"model": "claude-haiku-5-5", "i": 3, "secs": 0.63, "fallback": false, "out": "Yes, we take walk-ins when we have openings. We have Tuesday at ten or Thursday at two. Which works?"}
+{"model": "claude-haiku-5-5", "i": 4, "secs": 0.65, "fallback": false, "out": "Lovely, you're all booked in. Is there anything else I can help you with today?"}
+{"model": "claude-haiku-5-5", "i": 5, "secs": 0.42, "fallback": true, "out": "Thanks for calling Riverside Dental. How can I help you today?"}
+{"model": "claude-haiku-5-5", "i": 6, "secs": 0.52, "fallback": false, "out": "Sure, can I take your full name, please?"}
+{"model": "claude-haiku-5-5", "i": 7, "secs": 0.53, "fallback": false, "out": "So that's the 3rd of March, 1985. Is that right?"}
+{"model": "claude-haiku-5-5", "i": 8, "secs": 0.57, "fallback": false, "out": "Yes, we do take walk-ins when we have openings. We have Tuesday at ten or Thursday at two. Which works?"}
+{"model": "claude-haiku-5-5", "i": 9, "secs": 0.71, "fallback": false, "out": "Lovely, you're all booked in. Is there anything else I can help you with today?"}
+{"model": "claude-sonnet-5-5", "i": 0, "secs": 0.98, "fallback": false, "out": "Hello, and thanks for calling Riverside Dental. Take all the time you need. How can I help you today?"}
+{"model": "claude-sonnet-5-5", "i": 1, "secs": 1.29, "fallback": false, "out": "Sure, a cleaning, got it. Can I take your full name, please?"}
+{"model": "claude-sonnet-5-5", "i": 2, "secs": 0.78, "fallback": false, "out": "Thank you. So that's the 3rd of March, 1985. Did I get that right?"}
+{"model": "claude-sonnet-5-5", "i": 3, "secs": 1.32, "fallback": false, "out": "Walk-ins aren't usually available. We have Tuesday at ten or Thursday at two. Which works?"}
+{"model": "claude-sonnet-5-5", "i": 4, "secs": 0.68, "fallback": false, "out": "All set, you're booked in. Is there anything else I can help you with today?"}
+{"model": "claude-sonnet-5-5", "i": 5, "secs": 0.7, "fallback": false, "out": "Hello, and thanks for calling Riverside Dental. Take your time. How can I help you today?"}
+{"model": "claude-sonnet-5-5", "i": 6, "secs": 2.08, "fallback": false, "out": "Morning, dental office. Sure, we can get that booked. Can I take your full name, please?"}
+{"model": "claude-sonnet-5-5", "i": 7, "secs": 0.78, "fallback": false, "out": "Thank you, so that's the 3rd of March, 1985. Did I get that right?"}
+{"model": "claude-sonnet-5-5", "i": 8, "secs": 0.77, "fallback": false, "out": "We don't usually take walk-ins. We have Tuesday at ten or Thursday at two. Which works?"}
+{"model": "claude-sonnet-5-5", "i": 9, "secs": 0.62, "fallback": false, "out": "All set, you're booked in. Is there anything else I can help you with?"}
+{"model": "claude-opus-5-5", "i": 0, "secs": 1.23, "fallback": false, "out": "Hello, thanks so much for calling Riverside Dental. What can I help you with today?"}
+{"model": "claude-opus-5-5", "i": 1, "secs": 1.29, "fallback": false, "out": "Cleaning, sure, one sec, just pulling up the calendar. Can I take your full name, please?"}
+{"model": "claude-opus-5-5", "i": 2, "secs": 1.07, "fallback": false, "out": "Lovely, thank you. So that's the 3rd of March, 1985, is that right?"}
+{"model": "claude-opus-5-5", "i": 3, "secs": 1.76, "fallback": false, "out": "We see patients by appointment only. We have Tuesday at ten or Thursday at two. Which works for you?"}
+{"model": "claude-opus-5-5", "i": 4, "secs": 1.53, "fallback": false, "out": "Lovely, that's all booked in for you. Is there anything else I can help you with today?"}
+{"model": "claude-opus-5-5", "i": 5, "secs": 1.43, "fallback": false, "out": "Hello, and thank you for calling Riverside Dental. How can I help you today?"}
+{"model": "claude-opus-5-5", "i": 6, "secs": 1.21, "fallback": false, "out": "Cleaning, sure, one sec. Can I grab your full name, please?"}
+{"model": "claude-opus-5-5", "i": 7, "secs": 1.01, "fallback": false, "out": "Lovely, thank you. So that's the 3rd of March, 1985, is that right?"}
+{"model": "claude-opus-5-5", "i": 8, "secs": 1.16, "fallback": false, "out": "We don't take walk-ins, but we have Tuesday at ten or Thursday at two. Which works for you?"}
+{"model": "claude-opus-5-5", "i": 9, "secs": 1.59, "fallback": false, "out": "Lovely, that's all booked in for you. Is there anything else I can help you with today?"}

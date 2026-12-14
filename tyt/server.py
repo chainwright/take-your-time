@@ -148,7 +148,10 @@ async def relay(ws: WebSocket) -> None:
         for m in msgs:
             ctx = m.pop("_voice", None)
             if ctx and voice is not None:
+                t0 = time.monotonic()
                 m["token"] = await voice.say(Ctx(**ctx))
+                bench({"t": time.time(), "call": s.call_sid, "voiced": m["token"],
+                       "scripted": m["token"] == ctx.get("line"), "ms": round((time.monotonic() - t0) * 1000)})
             await ws.send_text(json.dumps(m))
 
     async def ticker():
