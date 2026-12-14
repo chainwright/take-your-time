@@ -53,12 +53,12 @@ def plan() -> None:
           f"(Relay ${RELAY_PER_MIN}/min + 2 legs x ${VOICE_PER_MIN}/min)")
 
 
-def run(limit: int) -> None:
+def run(limit: int, out_name: str = "runs_r.jsonl", stride: int = 1) -> None:
     from twilio.rest import Client
     num, host, tok = os.environ["TYT_NUMBER"], os.environ["PUBLIC_HOST"], os.environ["TYT_BENCH_TOKEN"]
     c = Client(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"])
-    out = HERE / "runs_r.jsonl"
-    for e in manifest()[:limit]:
+    out = HERE / out_name
+    for e in manifest()[::stride][:limit]:   # stride spreads a small sample over all episodes
         url = f"https://{host}/bench/clip/{e['file']}?t={tok}"
         twiml = (f'<Response><Pause length="{LEAD_S}"/><Play>{url}</Play>'
                  f'<Pause length="{TAIL_S}"/><Hangup/></Response>')
@@ -107,6 +107,8 @@ if __name__ == "__main__":
     if cmd == "plan":
         plan()
     elif cmd == "run":
-        run(int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else 10**6)
+        run(int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else 10**6,
+            sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else "runs_r.jsonl",
+            int(sys.argv[sys.argv.index("--stride") + 1]) if "--stride" in sys.argv else 1)
     elif cmd == "analyse":
         analyse(sys.argv[2], sys.argv[3])
