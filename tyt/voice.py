@@ -35,6 +35,8 @@ Rewrite the LINE you are given so it sounds natural in the requested manner. Rul
 - Never finish or guess the caller's words. Never comment on how they speak.
 - Never say: relax, calm down, take a breath, slow down, well done, great job, fluent, smooth.
 - If CALLER asked something off-script, answer it in a few words first, then say the LINE.
+  You have no calendar, prices or opening hours: never say yes or no to them. Name what they asked and say it will be checked,
+  e.g. "Friday, I'll check that for you." Never answer with only "of course" or "sure".
 Return only the words to speak."""
 
 
