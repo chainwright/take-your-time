@@ -56,3 +56,15 @@ def test_webphone_off_without_key(monkeypatch):
     c = TestClient(app)
     assert c.get("/phone").status_code == 404
     assert c.get("/phone/token?k=x").status_code == 404
+
+
+def test_bench_log_keeps_no_caller_words(tmp_path, monkeypatch):
+    import json as _json
+    from tyt import server
+    log = tmp_path / "ev.jsonl"
+    monkeypatch.setattr(server, "BENCH_LOG", str(log))
+    monkeypatch.setattr(server, "BENCH_TEXT", False)
+    server.bench({"call": "CA1", "in": "prompt", "text": "Maya Lee, third of March 1985", "token": "Thanks Maya", "voiced": "Thanks Maya"})
+    row = _json.loads(log.read_text())
+    assert "Maya" not in log.read_text() and "1985" not in log.read_text()
+    assert row["text"] == len("Maya Lee, third of March 1985") and row["call"] == "CA1"

@@ -118,8 +118,16 @@ async def phone_token(k: str = "") -> Response:
 BENCH_LOG = os.environ.get("TYT_BENCH_LOG")   # bench R: one JSON line per Relay event and per our decision
 
 
+BENCH_TEXT = os.environ.get("TYT_BENCH_TEXT") == "1"   # words only on bench runs; a real caller's words are never written
+
+
 def bench(event: dict) -> None:
     if BENCH_LOG:
+        if not BENCH_TEXT:
+            # what the caller said and what we said back (name, date of birth...) stay out of the log;
+            # length is kept so timing and turn counts still work
+            event = {k: (len(v) if isinstance(v, str) else v) if k in ("text", "token", "voiced") else v
+                     for k, v in event.items()}
         with open(BENCH_LOG, "a") as f:
             f.write(json.dumps(event) + "\n")
 
