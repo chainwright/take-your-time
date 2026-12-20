@@ -24,7 +24,7 @@ from datetime import date
 from typing import List, Optional
 
 from .floor import Action, Floor
-from .normalize import collapse, looks_unfinished, tokens, UNITS, TENS
+from .normalize import collapse, date_started, looks_unfinished, tokens, UNITS, TENS
 from .receptionist import SCENARIOS, Call, check_wording
 from .ring import RING_S
 
@@ -204,6 +204,8 @@ class Session:
         if self.stage == "call":
             reply = self.call.hear(said)
             self.floor.collecting_digits = self.call.stage == "dob"
+            # While the date of birth is open, a date that has begun is a held turn too.
+            self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
             out = self._say(reply, now, "receptionist")
             keep = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", reply)
             out[-1]["_voice"] = {"line": reply, "must_keep": keep.group(0) if keep else
@@ -227,6 +229,9 @@ class Session:
                 return self._level_up(now)
             return self._finish(now)
         return []
+
+    def _date_unfinished(self, t: str) -> bool:
+        return looks_unfinished(t) or date_started(t, self.today)
 
     def _level_up(self, now: float) -> List[dict]:
         self.level, self.manner = 2, "busy"

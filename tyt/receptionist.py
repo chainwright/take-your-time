@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Dict, List, Optional
 
-from .normalize import collapse, parse_date
+from .normalize import (DATE_LEAD_INS, DateReading, _chunks, _date_words_only, _mk, _readback, _year,
+                        collapse, parse_date, tokens)
 
 BANNED = [
     r"\brelax\b", r"\bcalm down\b", r"\bdeep breath\b", r"\btake a breath\b",
@@ -78,6 +79,7 @@ class Call:
     name: Optional[str] = None
     dob_options: List = field(default_factory=list)
     dob: Optional[date] = None
+    dob_raw: str = ""                # what was said for the date, kept in memory only until it is confirmed
     readbacks: int = 0
     keypad_id: bool = False          # the caller typed the date of birth
     requests: List[str] = field(default_factory=list)   # asked after "Anything else?"
@@ -104,20 +106,36 @@ class Call:
                 self.dob_options = parse_date(" ".join(turn.split()[1:]), self.today)
             else:
                 self.dob_options = parse_date(turn, self.today)
+                self.dob_raw = turn
             if not self.dob_options:
                 # Not "please repeat": ask for the part we lack, kindly.
                 return "Sorry, I didn't catch all of that. Take your time. The day, month and year?"
             self.stage = "confirm_dob"
             return f"Thank you. That's {self.dob_options[0].text}?"
         if self.stage == "confirm_dob":
+            shown = self.dob_options[0].value
             if _is_no(text):
-                self.dob_options = self.dob_options[1:]
+                fixed = self._amended(_after_no(text), shown)
                 self.readbacks += 1
+                if fixed and fixed != shown:
+                    self.dob_options = [DateReading(fixed, _readback(fixed))]
+                    return f"Sorry about that. Is it {self.dob_options[0].text}?"
+                self.dob_options = self.dob_options[1:]
                 if self.dob_options:
                     return f"Sorry about that. Is it {self.dob_options[0].text}?"
                 self.stage = "dob"
                 return "My mistake. Could you give me the date of birth once more, whenever you're ready?"
+            if not _is_yes(text) and _date_words_only(tokens(text)) and _chunks(tokens(text)):
+                # Not yes, not no, and it is made of date words: the caller is still saying
+                # the date. The read-back came inside a block ("nineteen eighty" … "five");
+                # taking this turn as a yes would confirm a year they never said.
+                more = self._amended(text, shown)
+                if more and more != shown:
+                    self.dob_raw = f"{self.dob_raw} {turn}".strip()
+                    self.dob_options = [DateReading(more, _readback(more))]
+                    return f"Thank you. That's {self.dob_options[0].text}?"
             self.dob = self.dob_options[0].value
+            self.dob_raw = ""
             self.stage = "done"
             return s.done + " " + ANYTHING_ELSE
         if self.stage == "done":
@@ -133,6 +151,41 @@ class Call:
             self.requests.append(req)
             return f"You asked: {req}. I've noted that, and it'll be checked for you. {ANYTHING_ELSE}"
         return ""
+
+    def _amended(self, text: str, shown: date) -> Optional[date]:
+        """The date after the caller adds to it or corrects part of it at the read-back.
+
+        Tried in order: a whole date in this turn; what was said before plus this turn
+        (the end of a year arriving late: "nineteen eighty" + "five"); one part replaced
+        (a year, a month, a day said as an ordinal, or day and month)."""
+        if not text:
+            return None
+        whole = parse_date(text, self.today)
+        if whole:
+            return whole[0].value
+        joined = parse_date(f"{self.dob_raw} {text}", self.today) if self.dob_raw else []
+        if joined:
+            return joined[0].value
+        ch = _chunks([t for t in tokens(text) if t not in DATE_LEAD_INS])
+        year, month, day = shown.year, shown.month, shown.day
+        months = [c for c in ch if isinstance(c.value, tuple)]
+        nums = [c for c in ch if isinstance(c.value, int)]
+        if len(months) == 1 and len(nums) <= 1:
+            month = months[0].value[1]
+            if nums:
+                if nums[0].year or nums[0].value > 31:
+                    return None
+                day = nums[0].value
+        elif not months and len(nums) == 1 and nums[0].ordinal:
+            day = nums[0].value
+        elif not months and nums:
+            y = _year(nums, self.today)
+            if not y:
+                return None
+            year = y
+        else:
+            return None
+        return (_mk(year, month, day, self.today) or [None])[0]
 
 
 KEYPAD_OFFER = "Say it, or type it on the keypad: day, month, year, then hash."
@@ -168,9 +221,26 @@ def _as_request(text: str) -> str:
     return req if not check_wording(req) else "something you need"
 
 
+_NO = {"no", "nope", "nah", "wrong", "not"}
+_YES = {"yes", "yeah", "yep", "yup", "correct", "right", "exactly", "mhm"}
+
+
 def _is_no(text: str) -> bool:
     t = text.split()
-    return bool(t) and t[0] in {"no", "nope", "nah", "wrong", "not"}
+    return bool(t) and t[0] in _NO
+
+
+def _is_yes(text: str) -> bool:
+    t = text.split()
+    return bool(t) and (t[0] in _YES or text.startswith(("that's right", "that is right", "that's it", "it is")))
+
+
+def _after_no(text: str) -> str:
+    """What follows the "no": "no, it's eighty five" -> "eighty five"."""
+    t = text.split()
+    while t and (t[0] in _NO or t[0] in DATE_LEAD_INS - {"yes", "yeah", "okay", "ok", "sure"}):
+        t = t[1:]
+    return " ".join(t)
 
 
 def _name_from(text: str) -> str:
