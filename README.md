@@ -4,7 +4,7 @@ A phone line that never hangs up on you.
 
 Take Your Time is a practice line for adults who stammer (stutter). You call a real phone number and rehearse the calls people dread most: ordering a repeat prescription, booking a doctor's appointment, getting through a bank's security questions. The receptionist on the other end waits through blocks, never finishes your words and never praises fluency. When the call is done it tells you what you got done, not how you sounded, and nudges you towards making the real call.
 
-Status: calls run live through ConversationRelay from a browser client (Twilio Voice SDK; timings in `bench/live_call_2026-12-14.jsonl`). The public phone number goes up next.
+Status: the line is up on a public US number, **+1 (279) 256-3226**, hosted on Modal. Timings of an early browser call are in `bench/live_call_2026-12-14.jsonl`.
 
 What the first live calls changed: with `partialPrompts` off, a 9-second block in the middle of a date of birth was invisible to us, so the silence ladder spoke over the caller as they resumed. Partial prompts are now on. The recogniser also spelled a stammered "th" as `the t h.`; spelled-out sounds now hold the floor instead of getting an answer.
 
@@ -51,9 +51,9 @@ If it went no worse than feared, the caller is offered the same call with a busi
 "Can I have a minute?" is a pause, the same as pressing two twice. "I can't do this", "stop" or "I need help" stop the role-play at once, through repeated sounds and a trailing "sorry" too. The coach says the call is stopped and gives three ways on: carry on, pause, or finish. No "relax", no "take a breath", no guess at how the caller feels. Words that sound like a crisis get the numbers of people who can help (988, Samaritans 116 123) and the line stays open while the caller notes them. All of this is fixed text; the model is not asked.
 
 ## Tests
-- `pytest`: 412 tests. Besides the units (floor holder, normalizer, session, server, voice rails) they cover the prediction loop, the care path, words over the line, replays of three recorded test calls (`tests/fixtures/`), and the findings from reading six whole conversations as a caller (`tests/test_read_through.py`).
+- `pytest`: 431 tests. Besides the units (floor holder, normalizer, session, server, voice rails) they cover the prediction loop, the care path, words over the line, replays of three recorded test calls (`tests/fixtures/`), and the findings from reading six whole conversations as a caller (`tests/test_read_through.py`).
 - `bench/bench.py`: 101 generated hostile calls in 8 classes (dates with stammer repeats, split names, blocks of 5–600 s, wrong read-backs, real repeated digits like 11/11/1999, interruptions, keypad, wording). 101/101 pass on transcripts from our stammer model; real recordings are in Bench R below.
-- `bench/bench_r.py` (next, needs the live number): 207 windows of real stammered speech from the SEP-28k dataset (Apple, block-labelled podcast clips) played through a real phone call, Relay's own turn-taking vs ours inside each labelled block.
+- `bench/bench_r.py` (not run yet): 207 windows of real stammered speech from the SEP-28k dataset (Apple, block-labelled podcast clips) played through a real phone call, Relay's own turn-taking vs ours inside each labelled block.
 
 ## Run it
 ```
