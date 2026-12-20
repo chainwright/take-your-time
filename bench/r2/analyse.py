@@ -337,7 +337,7 @@ def summarise(rows: Sequence[dict], rules: Optional[Rules] = None) -> dict:
         bad = []
         if main["drop_pp"] is None or main["drop_pp"] < rules.min_drop_pp or main["p"] >= rules.alpha:
             bad.append(f"no benefit: on {main['pairs']} long-block pairs C is cut into {main['a_rate']}%, "
-                       f"D {main['b_rate']}% (difference {main['drop_pp']} points, p = {main['p']})")
+                       f"D {main['b_rate']}% (difference {main['drop_pp']} points, p {_p(main['p'])})")
         c = out["cost"]
         if c["d_minus_c_s"] is not None and c["d_minus_c_s"] > rules.max_gap_cost_s:
             bad.append(f"too costly: a fluent caller waits {c['d_minus_c_s']} s longer in D than in C (median)")
@@ -346,7 +346,7 @@ def summarise(rows: Sequence[dict], rules: Optional[Rules] = None) -> dict:
                        f"without a reply for {rules.false_hold_s:.0f} s where C replied")
         verdict = "not better" if bad else "better"
         why = bad or [f"on {main['pairs']} long-block pairs C is cut into {main['a_rate']}%, D {main['b_rate']}% "
-                      f"(difference {main['drop_pp']} points, p = {main['p']}); fluent cost within the limits"]
+                      f"(difference {main['drop_pp']} points, p {_p(main['p'])}); fluent cost within the limits"]
     out.update({"verdict": verdict, "why": why})
     return out
 
@@ -354,6 +354,10 @@ def summarise(rows: Sequence[dict], rules: Optional[Rules] = None) -> dict:
 # --------------------------------------------------------------------- report
 def _cell(v) -> str:
     return "-" if v is None else str(v)
+
+
+def _p(p: float) -> str:
+    return "< 0.0001" if p < 0.0001 else f"= {p}"
 
 
 def report(summary: dict, title: str, note: str = "") -> str:
@@ -390,7 +394,7 @@ def report(summary: dict, title: str, note: str = "") -> str:
                         ("S_A_vs_B", "natural blocks, A vs B")):
         p = summary[name]
         L.append(f"| {label} | {p['pairs']} | {_cell(p['a_rate'])}% | {_cell(p['b_rate'])}% | {p['only_a']} | {p['only_b']} | "
-                 f"{_cell(p['drop_pp'])} | {p['p']} |")
+                 f"{_cell(p['drop_pp'])} | {_p(p['p']).lstrip('= ')} |")
     s = summary["S_C_vs_D"]
     if s["pairs"] and s["only_a"] == s["only_b"] == 0:
         L += ["", "On natural 3-s blocks the floor holder adds nothing over Twilio's maximum settings."]
