@@ -4,7 +4,7 @@ A phone line that never hangs up on you.
 
 Take Your Time is a practice line for adults who stammer (stutter). You call a real phone number and rehearse the calls people dread most: ordering a repeat prescription, booking a doctor's appointment, getting through a bank's security questions. The receptionist on the other end waits through blocks, never finishes your words and never praises fluency. When the call is done it tells you what you got done, not how you sounded, and nudges you towards making the real call.
 
-Status: full practice calls run live through ConversationRelay from a browser client (Twilio Voice SDK; log in `bench/live_call_2026-12-14.jsonl`). The public phone number goes up next. Nothing below claims a live result that hasn't been run.
+Status: calls run live through ConversationRelay from a browser client (Twilio Voice SDK; timings in `bench/live_call_2026-12-14.jsonl`). The public phone number goes up next.
 
 What the first live calls changed: with `partialPrompts` off, a 9-second block in the middle of a date of birth was invisible to us, so the silence ladder spoke over the caller as they resumed. Partial prompts are now on. The recogniser also spelled a stammered "th" as `the t h.`; spelled-out sounds now hold the floor instead of getting an answer.
 
@@ -28,7 +28,7 @@ Relay hands us a "finished" turn after at most 5 seconds of silence. For someone
 - reads names, dates and numbers by meaning, not word by word (`tyt/normalize.py`): "the th third of March nineteen nineteen eighty five" is the 3rd of March 1985. It reads the date back to confirm instead of asking the caller to repeat it.
 
 ## The receptionist (`tyt/receptionist.py`, `tyt/voice.py`)
-The call's structure (what to ask, which date to read back) is code. Claude only rewords each line in the chosen manner and answers off-script questions in a few words. Its output has to pass hard checks, or the scripted line is used instead:
+The call's structure (what to ask, which date to read back) is code. Claude only rewords each line in the chosen manner and answers off-script questions in a few words. Its output has to pass hard checks, or the line from the call plan is used instead:
 - no banned phrases ("relax", "take a breath", "well done", "fluent"…);
 - the read-back date word for word;
 - at most 35 words;
@@ -36,7 +36,7 @@ The call's structure (what to ask, which date to read back) is code. Claude only
 
 ## Tests
 - `pytest`: 20 unit tests (floor holder, normalizer, session, server, voice rails).
-- `bench/bench.py`: 101 generated hostile calls in 8 classes (dates with stammer repeats, split names, blocks of 5–600 s, wrong read-backs, real repeated digits like 11/11/1999, interruptions, keypad, wording). 101/101 pass. The limit: the transcripts come from our own stammer model, not real speech recognition.
+- `bench/bench.py`: 101 generated hostile calls in 8 classes (dates with stammer repeats, split names, blocks of 5–600 s, wrong read-backs, real repeated digits like 11/11/1999, interruptions, keypad, wording). 101/101 pass on transcripts from our stammer model; real recordings are in Bench R below.
 - `bench/bench_r.py` (next, needs the live number): 207 windows of real stammered speech from the SEP-28k dataset (Apple, block-labelled podcast clips) played through a real phone call, Relay's own turn-taking vs ours inside each labelled block.
 
 ## Run it
