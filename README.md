@@ -9,7 +9,7 @@ Status: calls run live through ConversationRelay from a browser client (Twilio V
 What the first live calls changed: with `partialPrompts` off, a 9-second block in the middle of a date of birth was invisible to us, so the silence ladder spoke over the caller as they resumed. Partial prompts are now on. The recogniser also spelled a stammered "th" as `the t h.`; spelled-out sounds now hold the floor instead of getting an answer.
 
 ## Why
-- 97% of people who stammer say it has made calling a business difficult; 14% were hung up on during their last call, and 94% find saying their name or date of birth hard (STAMMA phone-accessibility survey, Oct 2025, n=356).
+- 96% of people who stammer say it has made calling a business difficult; 14% were hung up on during their last call, and 94% find saying their name or date of birth hard (STAMMA phone-accessibility survey, Oct 2025, n=356).
 - Blocks of 5 to 10 seconds are common ("Silence on the line", STAMMA 2025). Voice agents end the caller's turn long before that.
 
 ## How Twilio powers it
@@ -61,6 +61,13 @@ uv venv -p 3.12 .venv && uv pip install -p .venv fastapi "uvicorn[standard]" pyt
 TWILIO_AUTH_TOKEN=... PUBLIC_HOST=your.host .venv/bin/uvicorn tyt.server:app --port 8080
 ```
 Point the number's voice webhook at `https://your.host/voice`.
+
+The public line runs on [Modal](https://modal.com) in the US, one always-warm container (`deploy/modal_app.py`):
+```
+modal secret create tyt-line PUBLIC_HOST=<workspace>--tyt.modal.run TWILIO_AUTH_TOKEN=... ANTHROPIC_API_KEY=... TYT_MODEL=claude-haiku-5-5
+modal deploy deploy/modal_app.py
+```
+In two recorded test calls on that host the receptionist's line was ready 0.5 to 0.8 s after the caller's turn closed (12 of 12 lines).
 
 ## What it is not
 It is not therapy and makes no clinical claim. It doesn't keep audio. It is a rehearsal room on the real phone network, a step towards the real call, not a substitute for it.
