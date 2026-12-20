@@ -390,6 +390,8 @@ class Session:
             return None                # yes/no questions: Relay ends those turns in 0.7-1.5 s
         if self.floor.unfinished(whole):
             return None
+        if self.stage != "menu" and _asks_again(whole):
+            return FINISHED_S
         if self.stage == "menu" and not _menu_choice(whole):
             return None
         if self.stage == "predict" and _number(whole) is None:
@@ -478,6 +480,10 @@ class Session:
             self._support_until = now + stay
             self.floor.hold(now, stay + 60.0)
             return out
+        if not keyed and _asks_again(said):
+            again = self._say_again(now)
+            if again is not None:
+                return again
         if self.stage == "menu":
             key = _menu_choice(said)
             if not key:
@@ -534,6 +540,20 @@ class Session:
                 return self._level_up(now) if self.offer == "busier" else self._again(now)
             return self._say(OFFER_KEYS, now, keep=False)
         return []
+
+    def _say_again(self, now: float) -> Optional[List[dict]]:
+        """"Sorry, what was that?": the question on the table once more, from whoever asked it.
+        The receptionist's is said word for word as scripted: no model, so no wait and no new
+        wording to miss a second time. Nothing about the call moves."""
+        if self.stage == "predict":
+            return self._say(ASK_PREDICT, now)
+        if self.stage == "debrief":
+            return self._say(ASK_AFTER_SECOND if self.calls_done >= 2 else ASK_AFTER, now)
+        if self.stage == "offer_level":        # the whole offer: consent needs to know what it is for
+            return self._say(OFFER_BUSIER if self.offer == "busier" else OFFER_SAME, now)
+        if self.stage == "call" and self._line[1] == "receptionist":
+            return self._say(self._line[0], now, "receptionist", ring=False)
+        return None                            # the menu answers with its own prompt
 
     def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
         reply = self.call.hear(said)
@@ -702,6 +722,28 @@ _GREETING = r"(?:hi|hello|hey|hiya|(?:hi|hello|hey) there|good (?:morning|aftern
 _APOLOGY = (r"(?:sorry|so sorry|i'm sorry|im sorry|i am sorry|i'm so sorry|sorry about (?:that|this)|excuse me|pardon me|"
             r"my apologies|apologies|i apologi[sz]e)")
 _HOLLOW = re.compile(rf"(?:(?:oh|well|so|and) )*(?:{_GREETING}|{_APOLOGY})(?: (?:{_GREETING}|{_APOLOGY}))*")
+
+
+_AGAIN_LEAD = r"(?:(?:sorry|i'm sorry|im sorry|oh|pardon|excuse me|wait|hello|hi|but|and|so) )*"
+_AGAIN = re.compile(_AGAIN_LEAD + r"(?:what|pardon|come again|say again|what was that again|"
+    r"what (?:was|is|'s) (?:that|it|the question)|what(?:'s| is) the question|what (?:did|do) you (?:say|ask|mean)|"
+    r"(?:can|could|would|will) you (?:please |just )?(?:repeat|say) (?:that|it|the question)"
+    r"(?: again| once more| one more time)?(?: please)?|"
+    r"(?:can|could|would|will) you (?:please )?repeat(?: please)?|(?:please )?repeat(?: please)?|"
+    r"(?:please )?(?:repeat|say) (?:that|it|the question)(?: again| once more| one more time)?(?: please)?|"
+    r"(?:i )?(?:didn't|didnt|did not|couldn't|couldnt|could not) (?:quite )?(?:catch|hear|get|understand) "
+    r"(?:that|you|it|the question|what you said)|i missed (?:that|it|the question|what you said)|"
+    r"i (?:didn't|didnt|did not|don't|dont) understand(?: that| the question)?)")
+# With a question mark these ask for the question again; without one they are a sound (see _HOLLOW).
+_AGAIN_MARKED = re.compile(r"(?:oh )?(?:sorry|i'm sorry|im sorry|hello|hi|excuse me|pardon me|huh)(?: (?:sorry|hello))*")
+
+
+def _asks_again(said: str) -> bool:
+    """"Sorry, what was that?", "Pardon?", "Can you repeat that?": the caller did not catch the question."""
+    if said.startswith("["):
+        return False
+    t = " ".join(tokens(collapse(said)))
+    return bool(_AGAIN.fullmatch(t)) or ("?" in said and bool(_AGAIN_MARKED.fullmatch(t)))
 
 
 def _no(said: str) -> bool:

@@ -82,7 +82,7 @@ def test_saying_the_date_again_from_the_start_after_a_block():
 def test_something_that_is_not_a_date_is_answered_not_held():
     s = at_dob()
     out = said(s.handle(p("sorry, what was that?"), 30))
-    assert out and "day, month and year" in out[0]
+    assert out and "date of birth" in out[0]           # the question again (read-through, 20.12), not "I missed part of that"
     s = at_dob()
     out = said(s.handle(p("I was born in eighty five"), 30))                    # a year alone cannot grow into a date
     assert out and "day, month and year" in out[0]

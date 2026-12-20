@@ -183,6 +183,73 @@ def test_sorry_over_a_question_that_was_cut_off_still_gets_the_question_again():
     assert s.call.stage == "dob"
 
 
+# --------------------------------------------------------- "Sorry, what was that?"
+@pytest.mark.parametrize("words", ["Sorry, what was that?", "Sorry?", "Pardon?", "What?", "Can you repeat that?",
+                                   "Could you say that again, please?", "Say that again?", "I didn't catch that.",
+                                   "W what was that?", "Sorry, I didn't hear you."])
+def test_asked_to_say_it_again_the_receptionist_says_the_question_again(words):
+    s, t = at("name")
+    out = s.handle(p(words), t)
+    assert said(out) == ["Sure. Can I take your name, please?"]
+    assert s.call.stage == "name" and s.call.name is None
+    assert "_voice" not in out[-1]           # word for word as scripted: no model, no wait
+
+
+def test_asked_again_at_the_date_of_birth_the_whole_question_comes_back_with_the_keypad():
+    s, t = at("dob")
+    out = said(s.handle(p("Sorry, what was that?"), t))
+    assert out == ["Thanks. And your date of birth? Say it, or type it on the keypad: day, month, year, then hash."]
+    assert "[keypad]" not in str(s.transcript)
+    assert said(s.handle(p("The third of March 1985."), t + 9)) == ["Thank you. That's the 3rd of March, 1985?"]
+
+
+def test_asked_again_at_the_read_back_the_date_is_read_again_and_not_confirmed():
+    s, t = at("confirm_dob")
+    out = said(s.handle(p("Sorry?"), t))
+    assert out == ["Thank you. That's the 3rd of March, 1985?"] and s.call.stage == "confirm_dob"
+
+
+def test_asked_again_before_the_call_the_coach_asks_for_the_number_again():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0.0)
+    s.handle(key("1"), 16.0)
+    out = said(s.handle(p("Sorry, what was that?"), 24.0))
+    assert out == [ASK_PREDICT] and s.stage == "predict"
+
+
+def test_asked_again_after_the_call_the_coach_asks_the_short_question_again():
+    s, _, t = to_debrief("7")
+    out = said(s.handle(p("Sorry, what was the question?"), t))
+    assert out == [ASK_AFTER] and s.stage == "debrief" and s.afters == []
+
+
+def test_hello_with_a_question_mark_gets_the_greeting_again():
+    s, t = at("reason")
+    assert said(s.handle(p("Hello?"), t)) == ["Riverside Pharmacy, how can I help?"]
+    assert s.call.stage == "reason"
+
+
+def test_asked_again_at_the_offer_the_whole_offer_comes_back():
+    s, _, t = to_debrief("7")
+    s.handle(p("about a three"), t)
+    assert said(s.handle(p("Sorry, what was that?"), t + 30)) == [OFFER_BUSIER] and s.stage == "offer_level"
+
+
+def test_asked_again_is_answered_without_waiting_for_relay_to_end_the_turn():
+    s, t = at("name")
+    s.handle(p("Sorry, what was that?", last=False), t)
+    out = []
+    for i in range(1, 12):
+        out += said(s.tick(t + i * 0.25))
+    assert out == ["Sure. Can I take your name, please?"]
+
+
+def test_a_request_that_only_sounds_like_asking_again_is_still_a_request():
+    s, t = at("done")
+    out = said(s.handle(p("What time do you close?"), t))
+    assert out[0].startswith("You asked: what time do you close.")
+
+
 # --------------------------------------------------------------- "I don't know" is not no
 @pytest.mark.parametrize("words", ["Um, I don't know.", "I don't know.", "I'm not sure.", "Maybe."])
 def test_not_sure_at_the_offer_gets_the_two_keys_not_a_goodbye(words):

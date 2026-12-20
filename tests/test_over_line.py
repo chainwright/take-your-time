@@ -206,7 +206,7 @@ def test_more_about_the_call_after_the_rating_does_not_end_the_call():
 
 def test_after_the_offer_unclear_words_get_the_two_keys_and_okay_is_yes():
     s, offer, start = offered()
-    out = s.handle(p("What do you mean?"), start + 40)
+    out = s.handle(p("Maybe."), start + 40)
     assert s.stage == "offer_level" and said(out) == ["Press one for the call again, or star to stop."]
     s.handle(p("Okay."), start + 50)
     assert s.stage == "call" and s.level == 2
