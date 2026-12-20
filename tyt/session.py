@@ -16,6 +16,7 @@ Patience follows the question: long while the caller says something open
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -79,6 +80,17 @@ CLOSE_S = 1.5
 BARE_NO_S = 3.0
 REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
 
+# The receptionist's wording comes from a model and takes 0.5-0.8 s (longer on a poor network).
+# Asked for when the turn ends, that time is silence on the line. So once the caller's words
+# have stood still this long, the session says what it would answer if they were the whole turn
+# (Session.foresee) and the server asks for the wording then. Relay needs 1.75 s or more of
+# silence to end a turn (0.7 s after a yes-or-no question), so the wording has a head start:
+# replayed on the recorded calls of 20.12 it was asked for 1.1-2.25 s before it was needed,
+# 0.6 s on the yes-or-no turn, with 9 requests for 6 replies. Words in the middle of a
+# sentence stand this long too (half the gaps between partials are over 0.3 s), but those
+# read as unfinished and nothing is asked for them.
+AHEAD_S = 0.3
+
 # ElevenLabs voice ids. Coach: ConversationRelay's documented en-US default. Receptionist:
 # the documented en-GB default (twilio.com/docs/voice/conversationrelay/voice-configuration),
 # a different voice for a UK pharmacy, surgery and bank. "off" keeps one voice.
@@ -136,6 +148,7 @@ class Session:
     stepped_out: int = 0         # times the role was stopped because the caller asked (tyt/care.py)
     ended: str = ""              # done | star | stopped | support
     _one_at: Optional[float] = None
+    _foreseen: Optional[tuple] = None   # the standing words foresee() has already answered for
     _line: tuple = (MENU_PROMPT, "coach")       # the last question, and who asked it
     _back: str = ""              # the stage the caller stepped out of
     _support_until: float = 0.0
@@ -146,7 +159,7 @@ class Session:
         self.voice = self.voice or self.coach_voice
         self.floor.settle = self._settle
         self.floor.linger = self._linger
-        self.floor.aside = lambda t: self._aside_kind(t) is not None
+        self.floor.aside = self._is_aside       # a bound method, so a copy of the session asks itself
 
     # Relay messages ----------------------------------------------------
     def handle(self, msg: dict, now: float) -> List[dict]:
@@ -177,6 +190,34 @@ class Session:
         if kind == "error":
             self.transcript.append({"t": now, "error": msg.get("description")})
         return []
+
+    def foresee(self, now: float) -> Optional[dict]:
+        """What the receptionist will be asked to say if the caller adds nothing more.
+
+        -> the `_voice` context of that reply (the scripted line, the date that must survive
+        re-wording, the caller's words), or None: nothing is open, the words are still moving,
+        the turn would be held as unfinished, or the answer is not the receptionist's.
+        Asked once per standing set of words. It is worked out on a copy; this session, its
+        floor and its log are not touched, so a wrong guess costs one unused request and can
+        never be spoken (the server matches the line again when the turn really ends).
+        """
+        f = self.floor
+        if self.stage in ("over", "support") or not (f.partial or f.pending):
+            self._foreseen = None
+            return None
+        if f.partial and now - f.partial_at < AHEAD_S - 1e-6:
+            return None
+        mark = (f.partial, len(f.buffer), f.pending, len(f.log))   # the log grows with every turn
+        if mark == self._foreseen:
+            return None
+        self._foreseen = mark
+        twin = copy.deepcopy(self)
+        out: List[dict] = []
+        if f.partial:
+            out = twin.handle({"type": "prompt", "voicePrompt": f.partial, "last": True}, now)
+        if not out and twin.floor.pending:       # a bare "No." that waits for "actually, one more thing"
+            out = twin.tick(max(now, twin.floor.pending[1]))
+        return next((m["_voice"] for m in out if "_voice" in m), None)
 
     def spoke(self, scripted: str, spoken: str, now: float) -> None:
         """The server reports the words that really went to TTS after the model re-worded a line."""
@@ -249,6 +290,9 @@ class Session:
         return self.stage == "call" and bool(self.call) and self.call.stage == "done"
 
     # the caller steps out of the role (tyt/care.py) ---------------------
+    def _is_aside(self, said: str) -> bool:
+        return self._aside_kind(said) is not None
+
     def _aside_kind(self, said: str) -> Optional[str]:
         """Is this turn about the call itself rather than an answer in it?"""
         if self.stage in ("over", "support"):

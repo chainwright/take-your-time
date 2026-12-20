@@ -20,12 +20,28 @@ from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
 from .ring import ring_wav
 from .session import COACH_VOICE, INTRO, PATIENCE, Session, _env_voice
-from .voice import ClaudeVoice, Ctx
+from .voice import BUDGET_S as VOICE_BUDGET_S, Ahead, ClaudeVoice, Ctx
 
 log = logging.getLogger("tyt")
 app = FastAPI()
+
+
+def _seconds(name: str, default: float, low: float, high: float) -> float:
+    try:
+        v = float(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return v if low <= v <= high else default
+
+
+def voice_budget() -> float:
+    """Seconds one wording request may take before the scripted line is spoken (tyt/voice.py)."""
+    return _seconds("TYT_VOICE_BUDGET_S", VOICE_BUDGET_S, 0.1, 2.5)
+
+
 if os.environ.get("TYT_VOICE", "claude") == "claude" and os.environ.get("TYT_DEV") != "1":
-    app.state.voice = ClaudeVoice()
+    # The request itself may live longer than the budget: it is started before the turn ends.
+    app.state.voice = ClaudeVoice(timeout_s=_seconds("TYT_VOICE_HTTP_S", 4.0, 1.0, 10.0))
 
 
 def _report_input() -> str:
@@ -179,26 +195,36 @@ async def relay(ws: WebSocket) -> None:
     s = Session(ring_url=f"https://{host}/ring.wav" if host else "")
     lock = asyncio.Lock()
     voice = app.state.voice if hasattr(app.state, "voice") else None
+    ahead = Ahead(voice, voice_budget()) if voice is not None else None
+    warm = None
 
     async def send_all(msgs):
         for m in msgs:
             ctx = m.pop("_voice", None)
-            if ctx and voice is not None:
+            if ctx and ahead is not None:
                 t0 = time.monotonic()
-                m["token"] = await voice.say(Ctx(**ctx))
+                m["token"] = await ahead.say(Ctx(**ctx))     # at most the budget; usually ready already
                 s.spoke(ctx["line"], m["token"], time.monotonic())
                 bench({"t": time.time(), "call": s.call_sid, "voiced": m["token"],
-                       "scripted": m["token"] == ctx.get("line"), "ms": round((time.monotonic() - t0) * 1000)})
+                       "scripted": m["token"] == ctx.get("line"), "ms": round((time.monotonic() - t0) * 1000),
+                       **ahead.last})
             await ws.send_text(json.dumps(m))
 
     async def ticker():
         while s.stage != "over":
             await asyncio.sleep(TICK_S)
             async with lock:
-                out = s.tick(time.monotonic())
+                now = time.monotonic()
+                out = s.tick(now)
                 for m in out:
                     bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"), "tick": True})
                 await send_all(out)
+                if ahead is not None and not out:
+                    # the caller's words have stopped moving: ask for the reply's wording now,
+                    # while Relay is still deciding that the turn is over
+                    ctx = s.foresee(now)
+                    if ctx and ahead.start(Ctx(**ctx)):
+                        bench({"t": time.time(), "call": s.call_sid, "ahead": "asked"})
 
     t = asyncio.create_task(ticker())
     try:
@@ -210,6 +236,8 @@ async def relay(ws: WebSocket) -> None:
             if msg.get("type") == "info":     # config echo: voice ids and turn settings, no caller words
                 ev["info"] = msg.get("value")
             bench(ev)
+            if msg.get("type") == "setup" and warm is None and hasattr(voice, "warm"):
+                warm = asyncio.create_task(voice.warm())      # the greeting takes 15 s; the connection is open by then
             async with lock:
                 out = s.handle(msg, now)
                 for m in out:
@@ -223,4 +251,7 @@ async def relay(ws: WebSocket) -> None:
         pass
     finally:
         t.cancel()
-        log.info("call %s summary %s relay %s", s.call_sid, json.dumps(s.summary()), json.dumps(s.diagnostics()))
+        if ahead is not None:
+            ahead.close()
+        log.info("call %s summary %s relay %s voice %s", s.call_sid, json.dumps(s.summary()),
+                 json.dumps(s.diagnostics()), json.dumps(ahead.counts() if ahead is not None else {}))
