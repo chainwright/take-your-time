@@ -36,7 +36,7 @@ ARMS: Dict[str, Arm] = {a.key: a for a in (
 )}
 
 
-def _nonempty(text: str) -> bool:
+def _only_empty(text: str) -> bool:
     return not text.strip()
 
 
@@ -47,7 +47,7 @@ class PlainFloor(Floor):
 
     @property
     def unfinished(self) -> Callable[[str], bool]:
-        return _nonempty
+        return _only_empty
 
     @unfinished.setter
     def unfinished(self, value) -> None:
@@ -141,7 +141,7 @@ class ArmCall:
         s = self.session
         return {"run": self.run, "arm": self.arm.key, "t": self.clock(), "stage": s.stage,
                 "slot": s.call.stage if s.call else None,
-                "held": sum(1 for e in s.floor.log if e.get("held"))}
+                "held": sum(1 for e in s.floor.log if e.get("held") and e.get("caller"))}
 
     def _outs(self, out: List[dict], **extra) -> List[dict]:
         for m in out:
