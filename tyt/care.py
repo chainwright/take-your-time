@@ -1,0 +1,142 @@
+"""What the line does when the caller is upset, wants to stop, asks for a pause or for help.
+
+It is a practice line, not a therapist. It notices a small set of plain phrases, stops the
+role-play, and hands the choice back: a pause, carry on, or finish. It gives no advice,
+names no feelings and makes no guess about the person. For the short crisis lexicon it
+says the words the speech-and-language-therapy review wrote (judge_r1 R13, ADV-13-2),
+offers nothing else, stays a while and ends.
+
+Everything here is a fixed sentence: nothing on this path is reworded by a model.
+"""
+from __future__ import annotations
+
+import re
+from typing import List, Optional
+
+# ------------------------------------------------------------------- the line's words
+STEP_OUT = ("Okay. I've stopped the practice call. Take all the time you need. "
+            "You can pause, carry on, or finish: press two, one, or star, or just tell me.")
+HELP_OUT = "Okay. I've stopped the practice call for a moment. {hint} Press one to carry on, two for a pause, or star to finish."
+HINTS = {
+    "menu": "First you choose a call to practise: a pharmacy, a doctor, or a bank.",
+    "predict": "I asked for a number, zero to ten, for how badly the call might go. Any number is fine.",
+    "reason": "The receptionist asked how they can help. Say what you're calling for, in any words.",
+    "name": "The receptionist asked for your name.",
+    "dob": "The receptionist asked for your date of birth. You can say it or type it.",
+    "confirm_dob": "The receptionist read your date of birth back and asked if it's right.",
+    "done": "The receptionist asked if you need anything else. No is a fine answer.",
+}
+BACK = "Okay. Back to the call."
+PAUSED = "Of course. I'll wait. Press one when you'd like to carry on."
+KEYS = "Press two for a pause, one to carry on, or star to finish."
+
+CRISIS = ("It sounds like things are really hard right now. This line is a practice tool and can't support "
+          "you with that. In the US you can call or text 988; in the UK, Samaritans on 116 123. If you're in "
+          "danger, call emergency services. I'll stay on the line while you note that.")
+SUPPORT_AGAIN = ("The numbers again. In the US, call or text 988. In the UK, Samaritans on 116 123. "
+                 "I'll stay on the line a little longer.")
+SUPPORT_BYE = ("I'm going to end this call now. The numbers once more: 988 in the US, "
+               "and Samaritans on 116 123 in the UK. You can call this line back any time.")
+SUPPORT_STAR = "Okay. You can call back any time."
+SUPPORT_STAY_S = 45.0     # silence the line keeps after the crisis words, so the numbers can be written down
+
+# --------------------------------------------------------------------- what it listens for
+_CANT = r"(?:can't|cant|cannot|can not)"
+_DONT = r"(?:don't|dont|do not)"
+_IM = r"(?:i'm|im|i am)"
+_LEAD = r"(?:(?:no|oh|sorry|um|uh|okay|ok|please|actually|look|honestly|i think|i'm sorry|but|and|so) )*"
+
+# Searched anywhere in a clause. Narrow on purpose: "I can't go on Thursday" and "I'm hopeless
+# at phone calls" are ordinary things to say on this line.
+_CRISIS = re.compile(
+    r"\bkill(?:ing)? myself\b|\bsuicid|\bend(?:ing)? my (?:own )?life\b|\bend it all\b|\btake my (?:own )?life\b|"
+    r"\b(?:want|wanna|going) to die\b|\bwanna die\b|\bwish i (?:was|were) dead\b|\bbetter off dead\b|"
+    rf"\b{_DONT} want to (?:live|be alive|be here any ?more)\b|\bself ?harm|\b(?:hurt|harm|cut)(?:ing)? myself\b|"
+    r"\bno (?:reason|point) (?:to|in) liv(?:e|ing)\b|"
+    rf"\b{_CANT} go on(?: like this| any ?more| living)?$|\bhopeless\b(?! (?:at|with|on|in)\b)")
+
+_STOP_TAIL = r"(?: (?:now|this|here|it|the call|please|practi[sc]ing|for now|today))*"
+# Said alone these stop the call; after other words they may belong to the answer
+# ("My name is Sam. I can't…"), so there they are left to the receptionist.
+_STOP_WEAK = re.compile(_LEAD + rf"(?:(?:i )?(?:just |really )?{_CANT}|too much|too hard|stop{_STOP_TAIL})$")
+_STOP = re.compile(_LEAD + r"(?:"
+    rf"(?:i )?(?:just |really )?{_CANT} do (?:this|it)(?: any ?more| right now)?|"
+    rf"(?:i )?(?:just |really )?(?:want|need|would like|'d like|wanna|have) to stop{_STOP_TAIL}|"
+    rf"i (?:would|'d) like to stop{_STOP_TAIL}|"
+    rf"(?:can|could|may) (?:we|i|you) (?:please |just )?stop{_STOP_TAIL}|"
+    rf"(?:let's|lets|let me|please|just) stop{_STOP_TAIL}|"
+    r"(?:this|it|that)(?:'s| is| was)? (?:all |just |way )?(?:too much|too hard)(?: for me)?|"
+    r"i give up|i quit|"
+    rf"i {_DONT} want to (?:do|carry on with|continue|go on with) (?:this|it)(?: any ?more)?|"
+    rf"{_IM} (?:panicking|freaking out|having a panic attack)|i hate this"
+    r")$")
+
+_HELP = re.compile(_LEAD + r"(?:"
+    rf"(?:i )?(?:{_DONT}|really {_DONT}) know what (?:to|i should|i'm supposed to) (?:say|do)(?: now| next| here)?|"
+    r"what (?:do|should|can) i (?:say|do)(?: now| next| here)?|what (?:am i|are we) (?:supposed|meant) to (?:say|do)(?: now)?|"
+    rf"what (?:happens|do i do) now|what do you want me to (?:say|do)|{_IM} (?:stuck|lost|confused)"
+    r")$")
+_HELP_LOOSE = re.compile(_LEAD + r"(?:help|help me|i need (?:some )?help|(?:can|could|will) (?:you|someone) help(?: me)?|"
+                         r"can i (?:get|have) (?:some )?help)(?: please)?$")
+
+_FILL = r"(?:sorry|um|uh|oh|okay|ok|please|just|well|yeah|yes)"
+_UNIT = r"(?:moment|minute|second|sec|bit|minutes|seconds|mo)"
+_PAUSE_UNIT = (r"(?:wait|pause|hold on|hang on|bear with me|let me think|i need to think|"
+               rf"(?:a|one|two) {_UNIT}|"
+               rf"(?:(?:can|could|would|will) you )?give me (?:a|one|two|a few) {_UNIT}|"
+               rf"(?:i need|can i have|could i have|i'll need|let me have) (?:a|one) (?:{_UNIT}|break)|"
+               rf"(?:can|could|would|will) you (?:wait|hold on|hang on)|"
+               r"(?:i need|can i have|can we take|let's take) a (?:break|pause))")
+_PAUSE = re.compile(rf"(?:{_FILL} )*{_PAUSE_UNIT}(?: (?:{_FILL}|{_PAUSE_UNIT}))*$")
+
+
+_ONLY_FILL = re.compile(r"(?:(?:no|oh|sorry|um|uh|okay|ok|please|actually|look|honestly|well|i'm sorry|i am sorry|but|and|so) ?)+")
+
+
+def _clauses(text: str) -> List[str]:
+    t = (text or "").lower().replace("\u2019", "'")
+    return [c for c in (" ".join(re.findall(r"[a-z0-9']+", part)) for part in re.split(r"[.!?;,:]+", t)) if c]
+
+
+def signal(text: str) -> Optional[str]:
+    """"crisis", "pause", "stop", "help", "help?" (only words like "help me": ambiguous where
+    the question on the table is "how can I help?"), or None for an ordinary turn."""
+    if text.startswith("["):
+        return None                       # a key press
+    clauses = _clauses(text)
+    if not clauses:
+        return None
+    if any(_CRISIS.search(c) for c in clauses):
+        return "crisis"
+    if _PAUSE.fullmatch(" ".join(clauses)):
+        return "pause"
+    last = clauses[-1]
+    if _STOP.fullmatch(last):
+        return "stop"
+    if all(_STOP_WEAK.fullmatch(c) or _STOP.fullmatch(c) or _ONLY_FILL.fullmatch(c) for c in clauses) \
+            and any(_STOP_WEAK.fullmatch(c) for c in clauses):
+        return "stop"
+    if _HELP.fullmatch(last):
+        return "help"
+    if len(clauses) == 1 and _HELP_LOOSE.fullmatch(last):
+        return "help?"
+    return None
+
+
+_NOT_GO = re.compile(rf"\b(?:{_DONT}|not|no longer)\b.*\b(?:carry on|continue|go on|keep going)\b")
+_GO = re.compile(r"\b(?:carry on|continue|go on|keep going|resume|go back|back to (?:the|it)|ready|yes|yeah|yep|one|try again|let's go)\b")
+_END = re.compile(r"\b(?:finish|finished|stop|end|done|bye|goodbye|quit|hang up|star|enough|leave)\b")
+_HOLD = re.compile(r"\b(?:pause|two|break|wait|moment|minute|second|hold on|hang on)\b")
+
+
+def choice(said: str) -> Optional[str]:
+    """After the role has stopped: "go", "pause", "end", or None when the words choose nothing."""
+    if said.startswith("[key] "):
+        return {"1": "go", "2": "pause"}.get(said[6:])
+    t = " ".join(_clauses(said))
+    if not t:
+        return None
+    if _NOT_GO.search(t) or signal(said) == "stop" or re.fullmatch(r"no(?: thanks| thank you)?", t):
+        return "end"
+    found = [(m.start(), k) for k, rx in (("go", _GO), ("pause", _HOLD), ("end", _END)) for m in [rx.search(t)] if m]
+    return min(found)[1] if found else None

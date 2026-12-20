@@ -23,10 +23,11 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import List, Optional
 
-from .floor import Action, Floor
+from .floor import HOLD_ACK, Action, Floor
 from .normalize import collapse, date_started, looks_unfinished, tokens, UNITS, TENS
 from .receptionist import SCENARIOS, Call, _is_bare_closing, _is_done, check_wording
 from .ring import RING_S
+from . import care
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
 INTRO = ("Take Your Time: an AI practice line for people who stammer. "
@@ -50,6 +51,7 @@ BYE_STAR_MID_SECOND = "Okay, stopping here. When you're ready, try the real call
 BYE_STAR_HARD = "Okay, stopping here. The real call can wait until you choose. You can call back any time."
 BYE = "When you're ready, try the real call. Bye for now."
 BYE_HARD = "The real call can wait until you choose. You can call back any time. Bye for now."
+MENU_PROMPT = "Press one for a pharmacy, two for a doctor's appointment, or three for a bank."
 MENU = {"1": "pharmacy", "2": "doctor", "3": "bank"}
 MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "pharmacy",
               "doctor": "doctor", "gp": "doctor", "appointment": "doctor",
@@ -130,13 +132,20 @@ class Session:
     voice: str = ""              # the voice id Relay is set to (the TwiML voice = coach)
     patience: str = "long"       # turn-detection settings in force (TwiML starts at long)
     early_close: bool = field(default_factory=lambda: os.environ.get("TYT_EARLY_CLOSE", "1") != "0")
+    stepped_out: int = 0         # times the role was stopped because the caller asked (tyt/care.py)
+    ended: str = ""              # done | star | stopped | support
     _one_at: Optional[float] = None
+    _line: tuple = (MENU_PROMPT, "coach")       # the last question, and who asked it
+    _back: str = ""              # the stage the caller stepped out of
+    _support_until: float = 0.0
+    _support_again: bool = False
     _closed_at: float = -1e9     # when the receptionist last said goodbye
 
     def __post_init__(self) -> None:
         self.voice = self.voice or self.coach_voice
         self.floor.settle = self._settle
         self.floor.linger = self._linger
+        self.floor.aside = lambda t: self._aside_kind(t) is not None
 
     # Relay messages ----------------------------------------------------
     def handle(self, msg: dict, now: float) -> List[dict]:
@@ -153,6 +162,10 @@ class Session:
             return self._run(self.floor.on_interrupt(msg.get("utteranceUntilInterrupt", ""), now), now)
         if kind == "dtmf":
             digit = str(msg.get("digit", ""))
+            if self.stage == "support" and digit != "*":
+                return []
+            if self.stage == "stepped_out" and digit != "*":
+                return self._key_reply(digit, now)
             if self.stage in ("predict", "debrief") and digit.isdigit():
                 return self._predict_key(digit, now)
             if self.stage in ("menu", "predict", "debrief", "offer_level") and digit not in ("*",):
@@ -170,10 +183,14 @@ class Session:
         if self.stage in ("predict", "debrief") and self._one_at is not None and now - self._one_at >= ONE_WAIT_S:
             self._one_at = None
             return self._key_reply("1", now)
+        if self.stage == "support" and now >= self._support_until:
+            self.stage = "over"
+            out = self._say(care.SUPPORT_BYE, now)
+            return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
         if self.floor.reask_due(now):
             again = self._asking()
             if again:
-                out = self._say(again, now, self.speaker)
+                out = self._say(again, now, self.speaker, keep=False)
                 self.floor.reasked = True
                 return out
         return self._run(self.floor.tick(now), now)
@@ -223,10 +240,82 @@ class Session:
     def _at_anything_else(self) -> bool:
         return self.stage == "call" and bool(self.call) and self.call.stage == "done"
 
+    # the caller steps out of the role (tyt/care.py) ---------------------
+    def _aside_kind(self, said: str) -> Optional[str]:
+        """Is this turn about the call itself rather than an answer in it?"""
+        if self.stage in ("over", "support"):
+            return None
+        kind = care.signal(said)
+        if kind == "crisis":
+            return kind
+        if self.stage == "stepped_out":
+            return None                # there the words are the caller's choice
+        if kind == "pause":
+            return kind
+        if self.stage not in ("menu", "predict", "call"):
+            return None                # after the call "it was too much" is the answer to "how did it go?"
+        if kind == "help?" and self.stage == "call" and self.call.stage in ("reason", "done"):
+            return None                # "can you help me…" is how a request starts
+        return "help" if kind == "help?" else kind
+
+    def _aside(self, said: str, now: float) -> List[dict]:
+        kind = self._aside_kind(said)
+        if kind == "crisis":
+            return self._support(now)
+        if kind == "pause":            # the spoken twin of two-two: whoever is speaking waits
+            self.floor.hold(now)
+            self.transcript.append({"t": now, "agent": HOLD_ACK, "nudge": True})
+            return [text(HOLD_ACK)]
+        if kind in ("stop", "help"):
+            return self._step_out(kind, now)
+        return self._turn(said, now)
+
+    def _clear_floor(self) -> None:
+        self.floor.buffer.clear()
+        self.floor.keypad_digits.clear()
+        self.floor.partial = ""
+        self.floor.pending = None
+        self.floor.collecting_digits = False
+        self.floor.unfinished = _only_empty
+
+    def _step_out(self, kind: str, now: float) -> List[dict]:
+        """Stop the role. The coach hands the choice back: a pause, carry on, or finish."""
+        where = self.call.stage if self.stage == "call" else self.stage
+        self._back, self.stage = self.stage, "stepped_out"
+        self.stepped_out += 1
+        self._clear_floor()
+        return self._say(care.STEP_OUT if kind == "stop" else care.HELP_OUT.format(hint=care.HINTS[where]), now)
+
+    def _step_in(self, now: float) -> List[dict]:
+        """Carry on: the same question again, from whoever asked it, and no ring."""
+        line, speaker = self._line
+        self.stage, self._back = self._back, ""
+        if self.stage == "call":
+            self.floor.collecting_digits = self.call.stage == "dob"
+            self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
+        if speaker != "receptionist":
+            return self._say(f"Okay. {line}", now)
+        out = self._say(care.BACK, now)
+        return out + self._say(line, now + len(care.BACK.split()) / 2.4, "receptionist", ring=False)
+
+    def _support(self, now: float) -> List[dict]:
+        """The crisis words of the SLP review, then quiet, then the end. No level, no real-call pointer."""
+        self.stage, self.ended = "support", "support"
+        self._clear_floor()
+        out = self._say(care.CRISIS, now)
+        stay = len(care.CRISIS.split()) / 2.4 + care.SUPPORT_STAY_S
+        self._support_until = now + stay
+        self.floor.hold(now, stay + 60.0)          # no "I'm still here" on top of this
+        return out
+
     def _settle(self, whole: str) -> Optional[float]:
         """Seconds a still partial transcript must stand before the line answers it.
         None: leave the end of the turn to Relay."""
-        if not self.early_close or self._wanted_patience() == "quick":
+        if not self.early_close:
+            return None
+        if self._aside_kind(self.floor.partial):
+            return FINISHED_S          # "Hold on." reads unfinished, and is not
+        if self._wanted_patience() == "quick":
             return None                # yes/no questions: Relay ends those turns in 0.7-1.5 s
         if self.floor.unfinished(whole):
             return None
@@ -246,8 +335,10 @@ class Session:
             return BARE_NO_S
         return 0.0
 
-    def _say(self, t: str, now: float, speaker: str = "coach", ring: bool = True) -> List[dict]:
+    def _say(self, t: str, now: float, speaker: str = "coach", ring: bool = True, keep: bool = True) -> List[dict]:
         out: List[dict] = []
+        if keep and self.stage not in ("stepped_out", "support", "over"):
+            self._line = (t, speaker)
         want_ring, ring = ring, False
         if speaker != self.speaker:
             voice = self.coach_voice
@@ -280,13 +371,35 @@ class Session:
             elif a.kind == "reply":
                 self.transcript.append({"t": now, "caller": a.text})
                 out += self._turn(a.text, now)
+            elif a.kind == "aside":
+                self.transcript.append({"t": now, "caller": a.text})
+                out += self._aside(a.text, now)
         return out
 
     def _turn(self, said: str, now: float) -> List[dict]:
+        if self.stage == "stepped_out":
+            pick = care.choice(said)
+            if pick == "go":
+                return self._step_in(now)
+            if pick == "end":
+                return self._finish(now, early=True)
+            out = self._say(care.PAUSED if pick == "pause" else care.KEYS, now)
+            if pick == "pause":
+                self.floor.hold(now)
+            return out
+        if self.stage == "support":
+            if self._support_again:
+                return []
+            self._support_again = True
+            out = self._say(care.SUPPORT_AGAIN, now)
+            stay = len(care.SUPPORT_AGAIN.split()) / 2.4 + care.SUPPORT_STAY_S
+            self._support_until = now + stay
+            self.floor.hold(now, stay + 60.0)
+            return out
         if self.stage == "menu":
             key = _menu_choice(said)
             if not key:
-                return self._say("Press one for a pharmacy, two for a doctor's appointment, or three for a bank.", now)
+                return self._say(MENU_PROMPT, now)
             self.scenario_key = key
             self.stage = "predict"
             return self._say(ASK_PREDICT, now)
@@ -420,8 +533,11 @@ class Session:
     def _finish(self, now: float, early: bool = False, lead: str = "") -> List[dict]:
         """Say goodbye. Once a practice call has been carried to its end, every way out,
         star included, keeps the pointer to the real call (it used to be lost on star)."""
-        hard = bool(self.felts) and self.felts[-1] == "worse"
-        if early and not self.calls_done:
+        hard = (bool(self.felts) and self.felts[-1] == "worse") or self.stage == "stepped_out"
+        self.ended = self.ended or ("stopped" if self.stage == "stepped_out" else "star" if early else "done")
+        if self.stage == "support":
+            bye = care.SUPPORT_STAR
+        elif early and not self.calls_done:
             bye = BYE_FIRST_CALL_UNFINISHED
         elif early:
             bye = BYE_STAR_HARD if hard else BYE_STAR_MID_SECOND if self.stage == "call" else BYE_STAR
@@ -444,6 +560,8 @@ class Session:
             "readback_corrections": c.readbacks if c else 0,
             "held_turns": sum(1 for e in self.floor.log if e.get("held")),
             "levels_done": self.levels_done,
+            "stepped_out": self.stepped_out,
+            "ended": self.ended,
             "requests": len(c.requests) if c else 0,
         }
 
@@ -519,7 +637,8 @@ _number = _rating
 
 _WORSE = re.compile(r"\b(not|wasn't|wasnt|isn't|didn't|didnt) (go |very |really |that |so |too |all that )*"
                     r"(good|great|fine|okay|ok|well|easy)\b|"
-                    r"\b(worse|awful|terrible|horrible|horrid|dreadful|nightmare|disaster|rough|hated)\b")
+                    r"\b(worse|awful|terrible|horrible|horrid|dreadful|nightmare|disaster|rough|hated|too much|"
+                    r"overwhelming|gave up|(can't|cant|can t|cannot) do (this|it|that))\b")
 _BETTER_NEG = re.compile(r"\b(not|wasn't|wasnt|isn't|no) (as |that |so |too |very |really |all that )*"
                          r"(bad|hard|difficult|badly)\b")
 _SAME = re.compile(r"\b(the same|same as|as expected|as i expected|what i expected|as i thought|like i thought|"

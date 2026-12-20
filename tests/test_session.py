@@ -47,7 +47,8 @@ def test_full_pharmacy_call_with_blocks():
     assert out[-1]["type"] == "end"
     summ = json.loads(out[-1]["handoffData"])
     assert summ == {"scenario": "pharmacy", "completed": True, "prediction": 7, "after": None, "felt": "better",
-                    "requests": 0, "keypad_id": False, "readback_corrections": 0, "held_turns": 2, "levels_done": 1}
+                    "requests": 0, "keypad_id": False, "readback_corrections": 0, "held_turns": 2, "levels_done": 1,
+                    "stepped_out": 0, "ended": "done"}
 
 
 def test_busier_level_only_on_consent_and_switches_voice(monkeypatch):

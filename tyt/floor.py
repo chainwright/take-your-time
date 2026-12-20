@@ -84,6 +84,9 @@ class Floor:
     partial_at: float = 0.0           # when it last changed: the caller's last sound we know of
     taken: str = ""                   # transcript already acted on from a partial; Relay may repeat it
     pending: Optional[Tuple[str, float]] = None   # (finished turn, second to answer it at)
+    # Words that are not an answer to the question on the table ("hold on", "I can't do this").
+    # They are never held as an unfinished turn and never glued to a half-said answer.
+    aside: Callable[[str], bool] = field(default=lambda t: False)
     asked: str = ""                   # the line's last question (nudges are not questions)
     asked_at: float = 0.0
     asked_until: float = 0.0
@@ -135,6 +138,9 @@ class Floor:
         return self._turn_end(text, now, spoke_at)
 
     def _turn_end(self, text: str, now: float, spoke_at: Optional[float], from_partial: bool = False) -> List[Action]:
+        if text and self.aside(text):
+            self.log.append({"t": now, "caller": text, "held": False, "aside": True})
+            return [Action("aside", text, early=from_partial)]
         if text:
             self.buffer.append(text)
         whole = " ".join(self.buffer).strip()
@@ -206,12 +212,16 @@ class Floor:
         if digit == "2" and self.last_dtmf and self.last_dtmf[0] == "2" \
                 and now - self.last_dtmf[1] <= DOUBLE_TAP_WINDOW_S:
             self.last_dtmf = None
-            self.hold_until = now + HOLD_EXTRA_S
-            self.silence_started = now
-            self.nudges_given = 0
+            self.hold(now)
             return [Action("say", HOLD_ACK)]
         self.last_dtmf = (digit, now)
         return []
+
+    def hold(self, now: float, extra: float = HOLD_EXTRA_S) -> None:
+        """More time, asked for: no nudges until it has passed."""
+        self.hold_until = now + extra
+        self.silence_started = now
+        self.nudges_given = 0
 
     def tick(self, now: float) -> List[Action]:
         """Call a few times a second. Answers a turn whose time has come; nudges when silence is long."""
