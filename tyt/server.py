@@ -2,6 +2,7 @@
 
 POST /voice  -> TwiML that connects the call to our WebSocket.
 WS   /relay  -> ConversationRelay messages <-> Session.
+WS   /ear    -> the caller's side of the audio, only to time it (see ear.py).
 
 Env: PUBLIC_HOST (e.g. tyt.example.com), TWILIO_AUTH_TOKEN (request signature
 check; skipped only when TYT_DEV=1).
@@ -9,6 +10,7 @@ check; skipped only when TYT_DEV=1).
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -19,6 +21,7 @@ from xml.sax.saxutils import quoteattr
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
+from .ear import Ear
 from .other_end import GREETING, OtherEnd, load_voices
 from .ring import ring_wav
 from .session import COACH_VOICE, INTRO, PATIENCE, Session, _env_voice
@@ -73,7 +76,8 @@ def twiml(host: str) -> str:
     if not attrs["voice"]:
         attrs.pop("voice")
     a = " ".join(f"{k}={quoteattr(v)}" for k, v in attrs.items())
-    return f'<?xml version="1.0" encoding="UTF-8"?><Response><Connect><ConversationRelay {a}/></Connect></Response>'
+    ear = f'<Start><Stream url="wss://{host}/ear" track="inbound_track"/></Start>' if line_voices() else ""
+    return f'<?xml version="1.0" encoding="UTF-8"?><Response>{ear}<Connect><ConversationRelay {a}/></Connect></Response>'
 
 
 @app.post("/voice")
@@ -188,6 +192,39 @@ async def bench_clip(name: str, t: str = "") -> Response:
         return Response(f.read(), media_type="audio/wav")
 
 
+EARS: dict = {}          # call sid -> Ear, for as long as the call needs one
+
+
+def forget_ear(sid: str) -> None:
+    e = EARS.pop(sid, None)
+    if e:
+        e.done = True
+
+
+@app.websocket("/ear")
+async def ear_stream(ws: WebSocket) -> None:
+    """Twilio Media Stream, one way. The call sid in `start` is the key, and only Twilio knows it."""
+    await ws.accept()
+    sid, e = "", Ear()
+    try:
+        while not e.done:
+            m = json.loads(await ws.receive_text())
+            if m.get("event") == "start":
+                sid = str(m["start"].get("callSid", ""))
+                EARS[sid] = e
+            elif m.get("event") == "media" and sid:
+                e.feed(base64.b64decode(m["media"]["payload"]), float(m["media"]["timestamp"]), time.monotonic())
+            elif m.get("event") == "stop":
+                break
+        else:
+            await ws.close()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        EARS.pop(sid, None)                     # half an ear is worse than none
+        bench({"t": time.time(), "call": sid, "in": "ear", "frames": e.frames, "spans": len(e.spans)})
+
+
 @app.websocket("/relay")
 async def relay(ws: WebSocket) -> None:
     await ws.accept()
@@ -197,6 +234,7 @@ async def relay(ws: WebSocket) -> None:
     if voices and host:
         random.shuffle(voices)
         s = OtherEnd(voices, f"https://{host}", s)
+        s.ear = lambda: EARS.get(s.call_sid)
     lock = asyncio.Lock()
     voice = app.state.voice if hasattr(app.state, "voice") else None
 
@@ -215,6 +253,8 @@ async def relay(ws: WebSocket) -> None:
             due = s.next_due() if isinstance(s, OtherEnd) else None    # a person's own pause ends on time
             await asyncio.sleep(TICK_S if due is None else min(TICK_S, max(0.01, due - time.monotonic())))
             async with lock:
+                if s.stage == "practice":
+                    forget_ear(s.call_sid)          # a practice call is nobody's to time
                 out = s.tick(time.monotonic())
                 for m in out:
                     bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"), "tick": True})
@@ -244,4 +284,5 @@ async def relay(ws: WebSocket) -> None:
         pass
     finally:
         t.cancel()
+        forget_ear(s.call_sid)
         log.info("call %s summary %s", s.call_sid, json.dumps(s.summary()))

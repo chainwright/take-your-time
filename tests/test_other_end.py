@@ -1,6 +1,7 @@
 import json
 from datetime import date
 
+from tyt.ear import Ear
 from tyt.other_end import (ASK_AGAIN, FLIP, FLIP_OPEN, GREETING, NEXT_CALLER, ROLE, Listener, OtherEnd, Voice,
                            load_voices, reveal)
 from tyt.receptionist import check_wording
@@ -187,17 +188,30 @@ def test_with_voices_the_line_opens_on_the_other_end_and_serves_only_their_clips
     assert c.get("/ring-us.wav").content[:4] == b"RIFF"
 
 
-def test_a_hello_that_came_only_as_a_finished_turn_is_dated_back_to_when_it_was_said():
+def heard(*spans):
+    """An ear that already heard these sounds, on the call's own clock."""
+    e = Ear(); e._base, e.spans = 0.0, [list(x) for x in spans]
+    return e
+
+
+def test_a_hello_that_came_only_as_a_finished_turn_is_timed_by_the_ear_or_not_at_all():
     l = Listener(P); l.start(0.0)                 # call 81af, 20.12.2026: said at 3.58, reported at 5.30
     l.sound(5.30); l.words("Hello?", True, 5.30)
-    assert abs(l.first_sound - 3.58) < 0.2
+    assert reveal(l) == "You spoke before Priya did. Priya needed six."
+    l.hear(heard((1.2, 1.4), (3.58, 4.05)))       # a cough, then the word
+    assert reveal(l).startswith("You spoke at four seconds. Priya needed six.")
 
 
-def test_the_flip_counts_the_stop_the_caller_really_made():
-    s = OtherEnd([J], "https://h", Session(today=TODAY), today=TODAY)
-    s.stage = "flip"                              # call 81af: stopped for 7.94 s
+def flip_call(ear):
+    s = OtherEnd([J], "https://h", Session(today=TODAY), today=TODAY, ear=lambda: ear)
+    s.stage = "flip"                              # call bd72, 20.12.2026: stopped for 4.96 s, reported after 9 s
     on = {"type": "info", "name": "clientSpeaking", "value": "on"}
-    s.handle(on, 10.6); s.handle({"type": "prompt", "voicePrompt": "It's the 20th of", "last": False}, 11.7)
-    s.handle({"type": "prompt", "voicePrompt": "It's the 20th of.", "last": True}, 12.5)
-    s.handle(on, 20.7); s.handle({"type": "prompt", "voicePrompt": "December.", "last": True}, 20.7)
-    assert "You stopped for eight seconds." in s.tick(22.4)[0]["token"]
+    s.handle(on, 57.0); s.handle({"type": "prompt", "voicePrompt": "It's the 20th of", "last": False}, 57.6)
+    s.handle({"type": "prompt", "voicePrompt": "It's the 20th of", "last": True}, 61.6)
+    s.handle(on, 67.0); s.handle({"type": "prompt", "voicePrompt": "December", "last": True}, 67.0)
+    return s.tick(68.7)[0]["token"]
+
+
+def test_the_flip_tells_the_stop_the_ear_heard_and_no_number_without_one():
+    assert "You stopped for five seconds. I didn't say a word." in flip_call(heard((56.3, 57.3), (62.26, 62.84)))
+    assert "You stopped halfway. I didn't say a word." in flip_call(None)

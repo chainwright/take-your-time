@@ -13,8 +13,9 @@ it when somebody presses 1 to practise. No network here; tests drive it with a f
 
 Timing comes from Relay's own events, checked against recordings of five calls (20.12.2026):
 `mediaPlaying off` falls on the end of the clip, a `play` is heard PLAY_LAG_S after it is
-sent, and `clientSpeaking on` arrives SPEECH_LAG_S after the first sound, or FINAL_LAG_S
-after it when a short word comes only as a finished turn.
+sent, and `clientSpeaking on` arrives SPEECH_LAG_S after the first sound. A short word can come
+only as a finished turn, 1.7 to 4 s late, so the numbers people are told come from `ear.Ear`,
+which hears the call itself. Without it, a number we can't stand behind is left out.
 """
 from __future__ import annotations
 
@@ -25,12 +26,12 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable, List, Optional
 
+from .ear import Ear
 from .normalize import parse_date
 from .session import INTRO, PATIENCE, Session, text
 
 PLAY_LAG_S = 0.14
 SPEECH_LAG_S = 0.7
-FINAL_LAG_S = 1.8       # a short word that came only as a finished turn: its length plus Relay's wait
 STAY_ON_S = 2.0         # after the greeting: time to press 1 before the phone rings
 ASK_AGAIN_S = 9.0       # nobody asked for the name: say the one thing to do
 SETTLE_S = 1.6          # "Hello, pharmacy." may still be going on to "can I take your name?"
@@ -103,6 +104,7 @@ class Listener:
     first_sound: Optional[float] = None      # seconds into the silence
     told_at: float = 0.0
     said: str = ""
+    sure: bool = True                        # False: we know they spoke, not when
     ended: bool = False
 
     def start(self, now: float) -> None:
@@ -118,10 +120,17 @@ class Listener:
     def words(self, t: str, last: bool, now: float) -> None:
         if self.began is None or self.ended:
             return
-        if last and not self.said and self.first_sound is not None and now - self.told_at < 0.3:
-            # No partial came before it, so both events waited for the turn to finish.
-            self.first_sound = max(0.0, self.first_sound - (FINAL_LAG_S - SPEECH_LAG_S))
+        if last and not self.said and now - self.told_at < 0.3:
+            self.sure = False                # no partial came first: both events waited for the turn to end
         self.said = t.strip() or self.said
+
+    def hear(self, ear: Optional[Ear]) -> None:
+        """Relay says that they spoke; the call's own audio says when."""
+        if ear is None or self.began is None or self.first_sound is None:
+            return
+        at = ear.spoke(self.began, self.told_at)
+        if at is not None:
+            self.first_sound, self.sure = at - self.began, True
 
     @property
     def waited(self) -> bool:
@@ -144,10 +153,12 @@ def reveal(now: Listener, before: Optional[Listener] = None) -> str:
     if now.kind == "encouraged":
         return f"You told {name} to take the time, and then you did the waiting. {seconds(need).capitalize()}."
     at = now.first_sound or 0.0
+    if not now.sure:
+        return f"You spoke before {name} did. {name} needed {_num(need)}."
     if round(at) >= round(need):
         return f"You spoke a breath before {name} did. {name} needed {_num(need)}."
     head = "You spoke right away." if at < 0.75 else f"You spoke at {seconds(at)}."
-    if before is not None and not before.waited and before.first_sound is not None and round(at) > round(before.first_sound):
+    if before is not None and not before.waited and before.sure and round(at) > round(before.first_sound):
         head = f"{_num(max(1, before.first_sound)).capitalize()} the first time. {_num(at).capitalize()} this time."
     line = f"{head} {name} needed {_num(need)}."
     if before is None:
@@ -164,12 +175,15 @@ class OtherEnd:
     inner: Session
     today: date = field(default_factory=date.today)
     waited_count: Callable[[str], Optional[int]] = lambda voice_id: None   # how many have waited for this voice
+    ear: Callable[[], Optional[Ear]] = lambda: None
     stage: str = "greeting"     # greeting, stay_on, ask, first, hold, second, flip, leave, practice, over
     call_sid: str = ""
     heard: List[Listener] = field(default_factory=list)
     patience: str = "long"
     due: Optional[float] = None               # the next thing happens at this second
     flip_silence: float = 0.0                 # the longest the line waited for the date
+    _flip_sure: bool = True
+    _flip_from: Optional[float] = None
     _setup: Optional[dict] = None
     _asked: bool = False
     _buffer: str = ""                         # the date, as finished turns
@@ -248,10 +262,14 @@ class OtherEnd:
             self.heard[-1].sound(now)         # in case the speaker event was lost
             self.heard[-1].words(t, last, now)
         elif self.stage == "flip":
+            if self._flip_from is None:
+                self._flip_from = now - 4.0
             if _plain(t) != _plain(self._partial):
                 only_final = last and not self._partial
                 heard = self._sound_at if self._sound_at and not self._partial else now
-                self._flip_sound(heard - (FINAL_LAG_S if only_final and now - heard < 0.3 else SPEECH_LAG_S))
+                if only_final and self._last_word is not None:
+                    self._flip_sure = False    # told when the turn ended, not when the word began
+                self._flip_sound(heard - SPEECH_LAG_S)
                 self._last_word = now - SPEECH_LAG_S - (0.5 if only_final else 0.0)
                 self._sound_at = None
             self._partial = "" if last else t
@@ -323,6 +341,7 @@ class OtherEnd:
 
     def _after(self, now: float) -> List[dict]:
         cur = self.heard[-1]
+        cur.hear(self.ear())
         cur.ended = True
         before = self.heard[-2] if len(self.heard) > 1 else None
         line = reveal(cur, before)
@@ -354,11 +373,15 @@ class OtherEnd:
         return None
 
     def _flip_over(self, now: float) -> List[dict]:
-        when = self._date()
+        when, ear = self._date(), self.ear()
+        gap = ear.longest_gap(self._flip_from, now) if ear and self._flip_from is not None else None
+        if gap is not None:
+            self.flip_silence, self._flip_sure = gap, True
         if not when:
             line = FLIP_OPEN
         elif self.flip_silence >= 2.5:
-            line = f"{when} You stopped for {seconds(self.flip_silence)}. I didn't say a word. {FLIP_END}"
+            long = f"for {seconds(self.flip_silence)}" if self._flip_sure else "halfway"
+            line = f"{when} You stopped {long}. I didn't say a word. {FLIP_END}"
         else:
             line = f"{when} {FLIP_END}"
         self.stage, self.due = "leave", now + LEAVE_S + CLIP_LOST_S
