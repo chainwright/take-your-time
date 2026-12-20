@@ -31,7 +31,7 @@ from tyt.session import INTRO
 
 from .arms import ARMS, Arm, ArmCall, make_session, relay_attrs
 from .audio import FRAME_S
-from .stimuli import F_TEXTS
+from .stimuli import EXTRA_S, F_TEXTS
 
 RATE = 8000
 _FRAME = int(RATE * FRAME_S)
@@ -176,9 +176,9 @@ def _say(words: List[str], t: float, rng: random.Random, wps: float, out: List[W
 
 def block_scripts(n: int = 30, seed: int = 28) -> Dict[str, List[Script]]:
     """n callers who block mid-answer (set S), and the same callers with the block
-    6 s and 10 s longer (L6, L10)."""
+    2, 6 and 10 s longer (L2, L6, L10)."""
     rng = random.Random(seed)
-    sets: Dict[str, List[Script]] = {"S": [], "L6": [], "L10": []}
+    sets: Dict[str, List[Script]] = {"S": [], **{k: [] for k in EXTRA_S}}
     for i in range(n):
         pre, post, eot = _BLOCKS[i % len(_BLOCKS)]
         wps, pause = rng.uniform(2.3, 3.1), rng.uniform(1.2, 3.0)
@@ -186,7 +186,7 @@ def block_scripts(n: int = 30, seed: int = 28) -> Dict[str, List[Script]]:
         if rng.random() < 0.4:                       # a whole-word repetition before the block
             pre_w = pre_w + [pre_w[-1]]
         state = rng.getstate()
-        for name, extra in (("S", 0.0), ("L6", 6.0), ("L10", 10.0)):
+        for name, extra in (("S", 0.0), *EXTRA_S.items()):
             rng.setstate(state)                      # same voice and timing in all three
             words: List[Word] = []
             t = _say(pre_w, rng.uniform(0.1, 0.5), rng, wps, words)
@@ -214,7 +214,7 @@ def fluent_scripts(texts: Optional[List[str]] = None) -> List[Script]:
 
 def dry_scripts(n_blocks: int = 30, n_fluent: int = 10, seed: int = 28) -> Dict[str, Script]:
     sets = block_scripts(n_blocks, seed)
-    all_ = sets["S"] + sets["L6"] + sets["L10"] + fluent_scripts(F_TEXTS[:n_fluent])
+    all_ = [x for v in sets.values() for x in v] + fluent_scripts(F_TEXTS[:n_fluent])
     return {s.id: s for s in all_}
 
 

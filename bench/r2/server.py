@@ -32,6 +32,7 @@ class Bench:
     auth_token: str = ""                   # Twilio request signature; "" only in tests
     runs: Dict[str, dict] = field(default_factory=dict)   # run id -> {"arm": "C", ...}
     current: Optional[str] = None          # the run being dialled (one call at a time)
+    legs: Dict[str, str] = field(default_factory=dict)    # run id -> the answering leg, once Relay is up
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def log(self, event: dict) -> None:
@@ -111,6 +112,7 @@ def make_app(bench: Bench) -> FastAPI:
                         await ws.close()
                         return
                     call = ArmCall(ARMS[bench.runs[run]["arm"]], run=run, sink=bench.log)
+                    bench.legs[run] = str(msg.get("callSid", ""))
                     bench.log({"t": time.time(), "run": run, "leg": msg.get("callSid", ""), "relay": True})
                 async with lock:
                     await send_all(call.on_message(msg, time.monotonic()))

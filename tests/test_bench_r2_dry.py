@@ -33,7 +33,7 @@ def gates(row):
 # ------------------------------------------------------------- the run as planned
 def test_every_row_of_the_plan_is_analysed_and_counts(full):
     rows, s = full
-    assert len(rows) == 390
+    assert len(rows) == 450
     assert all(r["valid"] for r in rows), [(r["clip"], r["arm"], r["drop"]) for r in rows if not r["valid"]][:3]
     assert s["caller_channel"] == 0
 
@@ -178,7 +178,7 @@ def test_the_four_places_a_word_can_go_missing():
     slices = [(float(i), 0.9) for i in range(7)]
     slices[0] = (0.0, 0.1)                                 # second 0 is not in the recording
     lost = lost_words(text, answered="I need", finals="I need my", partials="I need my tablets today",
-                      slices=slices, clip_spans=spans, min_slice=0.4)
+                      slices=slices, clip_spans=spans, min_slice=0.6)
     assert {w["word"]: w["why"] for w in lost} == {
         "hello": "did not reach Twilio",
         "my": "transcribed, not answered by us",
@@ -231,15 +231,16 @@ def test_verdict_rules_follow_the_plan(full):
 def test_plan_is_the_matrix_from_the_plan_file():
     st = [s.stimulus() for s in fake.dry_scripts().values()]
     plan = build_plan(st)
-    assert len(plan) == 390 and plan == build_plan(st)
+    assert len(plan) == 450 and plan == build_plan(st)
     assert plan != build_plan(st, seed=29)
     count = lambda s, a, rep=0: sum(1 for p in plan if p["set"] == s and p["arm"] == a and p["rep"] == rep)
     assert [count("S", a) for a in "ABCD"] == [30] * 4
+    assert [count("L2", a) for a in "ABCD"] == [0, 0, 30, 30]
     assert [count("L6", a) for a in "ABCD"] == [0, 30, 30, 30]
     assert [count("L10", a) for a in "ABCD"] == [0, 0, 30, 30]
     assert [count("F", a) for a in "ABCD"] == [20] * 4
     assert count("L6", "C", 1) == count("L6", "D", 2) == 10
-    assert len({p["run"] for p in plan}) == 390
+    assert len({p["run"] for p in plan}) == 450
     # the arms of one clip run back to back
     first = [p for p in plan if p["rep"] == 0]
     seen = []
@@ -252,11 +253,11 @@ def test_plan_is_the_matrix_from_the_plan_file():
 def test_pilot_plan_and_cost():
     st = [s.stimulus() for s in fake.dry_scripts().values()]
     full, pilot = build_plan(st), build_plan(st, pilot=True)
-    assert 30 <= len(pilot) <= 45
+    assert len(pilot) == 45
     assert {p["clip"].split("-")[1] for p in pilot if p["set"] != "F"} == {"01", "02", "03"}
     c = cost(full, st)
-    assert c["calls"] == 390
-    assert c["usd_per_started_minute"] == pytest.approx(390 * 0.095, abs=0.01)     # every call is under a minute
+    assert c["calls"] == 450
+    assert c["usd_per_started_minute"] == pytest.approx(450 * 0.095, abs=0.01)     # every call is under a minute
     assert 10 < c["usd_per_second"] < c["usd_per_started_minute"]
     assert 2 < c["hours"] < 6
 

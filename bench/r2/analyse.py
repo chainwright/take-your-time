@@ -20,8 +20,10 @@ from .arms import ARMS, echo_mismatch
 @dataclass
 class Rules:
     # gates (the two marked "pilot" in the plan may be tuned once, before the main run)
-    min_score: float = 0.6            # clip found in the caller channel
-    min_slice: float = 0.4            # every second of the clip that has speech
+    # A whole clip scores 0.96+ (all 140 bench clips through mu-law and noise) and 0.88+
+    # in a real call where a browser played it; a clip that is not there scores up to 0.80.
+    min_score: float = 0.85           # clip found in the caller channel
+    min_slice: float = 0.6            # every second of the clip that has speech (whole: 0.89+)
     quiet_before_s: float = 0.5       # the line is silent this long before the caller speaks
     max_load_per_core: float = 1.0
     max_handle_ms: float = 250.0
@@ -146,12 +148,15 @@ def analyse_row(row: dict, events: Sequence[dict], rec: Optional[Tuple[int, Sequ
     out.update({"caller_channel": caller, "clip_at": round(at, 2), "clip_score": round(score, 2),
                 "other_score": round(hits[1 - caller][1], 2), "rec_s": round(len(channels[0]) / rate, 2)})
     slices = A.slice_scores(envs[caller], cenv, at, cspans)
-    if score < rules.min_score or not cspans:
+    missing = [f"{t0:.0f}s" for t0, sc in slices if sc < rules.min_slice]
+    if not cspans or len(missing) == len(slices) or (score < rules.min_score and not missing):
         drop.append(f"2 clip not found in the recording (best match {score:.2f}, other channel {hits[1 - caller][1]:.2f})")
-    else:
-        missing = [f"{t0:.0f}s" for t0, sc in slices if sc < rules.min_slice]
-        if missing:
-            drop.append(f"2 clip not whole in the recording: second {', '.join(missing)} missing")
+    elif missing:
+        drop.append(f"2 clip not whole in the recording: second {', '.join(missing)} missing (match {score:.2f})")
+    clip_s = len(clip[1]) / clip[0]
+    stray = [(a, b) for a, b in A.spans(envs[caller]) if b < at - 0.3 or a > at + clip_s + 0.3]
+    if stray and not any(d.startswith("2") for d in drop):
+        drop.append(f"2 sound in the caller channel outside the clip, at {stray[0][0]:.1f} s")
     first = at + (cspans[0][0] if cspans else 0.0)
     last = at + (cspans[-1][1] if cspans else 0.0)
     out.update({"speech_first": round(first, 2), "speech_last": round(last, 2)})
@@ -290,7 +295,7 @@ def summarise(rows: Sequence[dict], rules: Optional[Rules] = None) -> dict:
     main = pairs(rows, long_sets, "C", "D")
     out = {"caller_channel": channel, "cells": cells, "main": main,
            "S_C_vs_D": pairs(rows, ["S"], "C", "D"), "S_B_vs_C": pairs(rows, ["S"], "B", "C"),
-           "L6_B_vs_C": pairs(rows, ["L6"], "B", "C"), "S_A_vs_B": pairs(rows, ["S"], "A", "B")}
+           "L6_B_vs_C": pairs(rows, ["L6"], "B", "C"), "L2_C_vs_D": pairs(rows, ["L2"], "C", "D"), "S_A_vs_B": pairs(rows, ["S"], "A", "B")}
 
     # the same clip and arm, called again: does the answer change?
     groups: Dict[tuple, List[bool]] = {}
@@ -379,7 +384,8 @@ def report(summary: dict, title: str, note: str = "") -> str:
     L += ["", "## Paired comparisons (same clip, both rows count)", "",
           "| question | pairs | first arm cut | second arm cut | only first | only second | difference, points | one-sided p |",
           "|---|---|---|---|---|---|---|---|"]
-    for name, label in (("main", "long blocks, C vs D (the claim)"), ("S_C_vs_D", "natural blocks, C vs D"),
+    for name, label in (("main", "long blocks (+6 s, +10 s), C vs D (the claim)"), ("S_C_vs_D", "natural blocks, C vs D"),
+                        ("L2_C_vs_D", "blocks made 2 s longer, C vs D"),
                         ("S_B_vs_C", "natural blocks, B vs C"), ("L6_B_vs_C", "6-s blocks, B vs C"),
                         ("S_A_vs_B", "natural blocks, A vs B")):
         p = summary[name]

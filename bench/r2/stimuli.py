@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import json
 import random
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -17,12 +16,13 @@ from typing import Dict, List, Optional
 from . import audio as A
 
 # set -> arms that hear it
-SETS = {"S": "ABCD", "L6": "BCD", "L10": "CD", "F": "ABCD"}
-EXTRA_S = {"L6": 6.0, "L10": 10.0}
+# L2 is secondary: pauses of 3-5 s, where Twilio's own model (not its 5-s limit) decides
+SETS = {"S": "ABCD", "L2": "CD", "L6": "BCD", "L10": "CD", "F": "ABCD"}
+EXTRA_S = {"L2": 2.0, "L6": 6.0, "L10": 10.0}
 REPEAT_SET, REPEAT_CLIPS, REPEAT_TIMES, REPEAT_ARMS = "L6", 10, 2, "CD"
 
 LEAD_S = 7.0                       # silence before the clip: the receptionist's greeting fits in it
-TAIL_S = {"S": 3.0, "L6": 3.0, "L10": 3.0, "F": 12.0}   # F waits out the 8-s "no reply" window
+TAIL_S = {"S": 3.0, "L2": 3.0, "L6": 3.0, "L10": 3.0, "F": 12.0}   # F waits out the 8-s "no reply" window
 OVERHEAD_S = 15.0                  # dial, ring, recording ready, download (estimate until the pilot)
 
 # Twilio US voice prices, USD per minute, price page read 20 Dec 2026
@@ -55,9 +55,9 @@ def build_plan(stimuli: List[dict], seed: int = 28, pilot: bool = False) -> List
     by_set: Dict[str, List[dict]] = {k: [] for k in SETS}
     for s in stimuli:
         by_set[s["set"]].append(s)
-    if pilot:                                         # 3 clips per set, same bases in S, L6 and L10
+    if pilot:                                         # 3 clips per set, same bases in S and every L set
         bases = sorted({s["base"] for s in by_set["S"]})[:3]
-        for k in ("S", "L6", "L10"):
+        for k in ("S", *EXTRA_S):
             by_set[k] = [s for s in by_set[k] if s["base"] in bases]
         by_set["F"] = by_set["F"][:3]
     units = [(s, SETS[k], 0) for k in SETS for s in by_set[k]]
@@ -113,8 +113,8 @@ def eligible(clip_path: Path, block: A.Span) -> Optional[dict]:
 
 
 def build_blocks(sep_dir: Path, out_dir: Path, n: int = 30, seed: int = 28) -> List[dict]:
-    """S: n SEP-28k windows spread over the episodes. L6, L10: the same windows with
-    the pause inside the block made 6 s and 10 s longer."""
+    """S: n SEP-28k windows spread over the episodes. L2, L6, L10: the same windows
+    with the pause inside the block made 2, 6 and 10 s longer."""
     manifest = json.loads((sep_dir / "manifest.json").read_text())
     rng = random.Random(seed)
     by_episode: Dict[str, List[dict]] = {}
@@ -138,14 +138,15 @@ def build_blocks(sep_dir: Path, out_dir: Path, n: int = 30, seed: int = 28) -> L
         src = sep_dir / "clips_8k" / m["file"]
         rate, ch = A.read_wav(str(src))
         base = f"S-{i:02d}"
-        shutil.copyfile(src, out_dir / f"{base}.wav")
+        # 16-bit PCM: the one WAV flavour every player takes; mu-law inside a WAV is not promised by <Play>
+        A.write_wav(str(out_dir / f"{base}.wav"), rate, [ch[0]])
         stimuli.append({"id": base, "set": "S", "base": base, "file": f"{base}.wav", "dur_s": ok["dur_s"],
                         "source": m["file"], "block_votes": m["block_votes"], "pause": ok["pause"],
                         "sha": _sha(out_dir / f"{base}.wav")})
         at = round((ok["pause"][0] + ok["pause"][1]) / 2.0, 2)
         for name, extra in EXTRA_S.items():
             sid = f"{name}-{i:02d}"
-            A.write_mulaw(str(out_dir / f"{sid}.wav"), rate, A.stretch_at(ch[0], rate, at, extra, seed=i))
+            A.write_wav(str(out_dir / f"{sid}.wav"), rate, [A.stretch_at(ch[0], rate, at, extra, seed=i)])
             stimuli.append({"id": sid, "set": name, "base": base, "file": f"{sid}.wav",
                             "dur_s": round(ok["dur_s"] + extra, 2), "source": m["file"],
                             "splice_at": at, "extra_s": extra, "sha": _sha(out_dir / f"{sid}.wav")})
@@ -153,8 +154,8 @@ def build_blocks(sep_dir: Path, out_dir: Path, n: int = 30, seed: int = 28) -> L
 
 
 def build_fluent(out_dir: Path) -> List[dict]:
-    """F: the ten answers in two synthetic voices, as 8 kHz mu-law (what the phone
-    network carries). Needs macOS `say` and `ffmpeg`; nothing leaves this machine."""
+    """F: the ten answers in two synthetic voices, 8 kHz mono like the SEP-28k windows.
+    Needs macOS `say` and `ffmpeg`; nothing leaves this machine."""
     out_dir.mkdir(parents=True, exist_ok=True)
     stimuli = []
     for i, text in enumerate(F_TEXTS, 1):
@@ -163,7 +164,7 @@ def build_fluent(out_dir: Path) -> List[dict]:
             aiff, wav = out_dir / f"{sid}.aiff", out_dir / f"{sid}.wav"
             subprocess.run(["say", "-v", voice, "-o", str(aiff), text], check=True)
             subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(aiff), "-ar", "8000", "-ac", "1",
-                            "-c:a", "pcm_mulaw", str(wav)], check=True)
+                            "-c:a", "pcm_s16le", str(wav)], check=True)
             aiff.unlink()                             # the intermediate file this function just made
             rate, ch = A.read_wav(str(wav))
             stimuli.append({"id": sid, "set": "F", "base": sid, "file": f"{sid}.wav", "text": text, "voice": voice,
