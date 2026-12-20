@@ -50,9 +50,6 @@ BYE_STAR_MID_SECOND = "Okay, stopping here. When you're ready, try the real call
 BYE_STAR_HARD = "Okay, stopping here. The real call can wait until you choose. You can call back any time."
 BYE = "When you're ready, try the real call. Bye for now."
 BYE_HARD = "The real call can wait until you choose. You can call back any time. Bye for now."
-BUSY_GREETING = {"pharmacy": "Riverside Pharmacy, yep, what do you need?",
-                 "doctor": "Park Lane Surgery, morning, it's busy, how can I help?",
-                 "bank": "North Bank, go ahead."}
 MENU = {"1": "pharmacy", "2": "doctor", "3": "bank"}
 MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "pharmacy",
               "doctor": "doctor", "gp": "doctor", "appointment": "doctor",
@@ -299,10 +296,9 @@ class Session:
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(SCENARIOS[self.scenario_key], today=self.today)
+        self.call = Call(SCENARIOS[self.scenario_key], today=self.today, level=2)
         out = self._say(LEVEL_UP, now)
-        out += self._say(BUSY_GREETING.get(self.scenario_key, self.call.opening()), now + len(LEVEL_UP.split()) / 2.4,
-                         "receptionist")
+        out += self._say(self.call.opening(), now + len(LEVEL_UP.split()) / 2.4, "receptionist")
         return out
 
     def _again(self, now: float) -> List[dict]:

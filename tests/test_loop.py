@@ -177,3 +177,50 @@ def test_second_call_is_the_last_and_names_all_three_numbers():
     assert "Before the first call you said 7. After it, 3. After this one, 4." in said(out)[0]
     assert "real call" in said(out)[0] and out[-1]["type"] == "end"
     assert json.loads(out[-1]["handoffData"])["levels_done"] == 2
+
+
+# ---- the busier receptionist: brisker words, the same patience -------------------------------
+
+from tyt.floor import NUDGE_1
+from tyt.receptionist import SCENARIOS, Call
+from tyt.session import PATIENCE
+
+TURNS = ["I need my repeat prescription", "Sam Lee", "sorry what", "the first of May 1991",
+         "no, the first of May 1990", "no", "the first of May 1990", "yes", "can it be delivered", "yes",
+         "no that's all"]
+
+
+def lines_at(level, scen):
+    c = Call(SCENARIOS[scen], today=TODAY, level=level)
+    return [c.opening()] + [c.hear(t) for t in TURNS]
+
+
+@pytest.mark.parametrize("scen", ["pharmacy", "doctor", "bank"])
+def test_every_line_of_the_busier_receptionist_is_its_own_and_shorter(scen):
+    warm, busy = lines_at(1, scen), lines_at(2, scen)
+    assert len(warm) == len(busy) == len(TURNS) + 1
+    for a, b in zip(warm, busy):
+        assert a != b, a                                   # it used to be the same script with one new greeting
+        assert len(b.split()) <= len(a.split()), (a, b)
+        assert not check_wording(b), b
+        assert not any(w in b.lower() for w in ("hello?", "say again", "quick", "waiting", "haven't got")), b
+    assert sum(len(b.split()) for b in busy) <= 0.75 * sum(len(a.split()) for a in warm)
+    assert all("the 1st of May, 199" in b for b in (busy[4], busy[7]))     # the read-back keeps the date in full
+
+
+def test_busier_receptionist_is_spoken_through_the_session_and_patience_is_unchanged():
+    s, _, t = to_debrief("7")
+    s.handle(p("a three"), t)
+    out = s.handle(key("1"), t + 5)
+    assert said(out)[-1] == SCENARIOS["pharmacy"].busy["greeting"]
+    # open question: Relay patience is the long one again, and a block is held exactly as before
+    assert {"type": "config", "session": PATIENCE["long"]} in out
+    assert s.handle(p("I I need a"), t + 15) == []
+    quiet = [m for k in range(1, 16) for m in s.tick(t + 15 + k)]
+    assert said(quiet) == [NUDGE_1]                        # first words after 15 s of silence, the same words
+    out = said(s.handle(p("repeat prescription"), t + 40))
+    assert out == [SCENARIOS["pharmacy"].busy["ask_name"]]
+    out = s.handle(p("Sam Lee"), t + 50)
+    assert "keypad" in said(out)[0] and out[-1]["_voice"]["must_keep"] == "keypad"
+    out = s.handle(p("the first of May 1990"), t + 60)
+    assert out[-1]["_voice"]["must_keep"] == "the 1st of May, 1990" and out[-1]["_voice"]["manner"] == "busy"

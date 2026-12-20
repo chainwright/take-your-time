@@ -45,6 +45,7 @@ class Scenario:
     ask_dob: str
     done: str
     task: str  # what "success" means, in the caller's words
+    busy: Dict[str, str] = field(default_factory=dict)   # the same slots at level 2: brisker, never rude
 
 
 SCENARIOS: Dict[str, Scenario] = {
@@ -55,6 +56,10 @@ SCENARIOS: Dict[str, Scenario] = {
         ask_dob="Thanks. And your date of birth?",
         done="That's all ordered. It'll be ready to collect on Thursday after two.",
         task="you ordered your repeat prescription",
+        busy={"greeting": "Riverside Pharmacy, yep, go ahead.",
+              "ask_name": "Okay. Name, please?",
+              "ask_dob": "Date of birth?",
+              "done": "Ordered. Ready Thursday after two."},
     ),
     "doctor": Scenario(
         key="doctor", place="Park Lane Surgery",
@@ -63,6 +68,10 @@ SCENARIOS: Dict[str, Scenario] = {
         ask_dob="And the date of birth?",
         done="I've got you down for ten forty tomorrow with Doctor Shah.",
         task="you booked an appointment",
+        busy={"greeting": "Park Lane Surgery, morning.",
+              "ask_name": "Patient's name?",
+              "ask_dob": "Date of birth?",
+              "done": "Ten forty tomorrow, Doctor Shah."},
     ),
     "bank": Scenario(
         key="bank", place="North Bank",
@@ -71,7 +80,38 @@ SCENARIOS: Dict[str, Scenario] = {
         ask_dob="And to confirm it's you, your date of birth?",
         done="Thanks, you're verified. I've ordered the new card, it'll arrive in three to five days.",
         task="you got through security and ordered a card",
+        busy={"greeting": "North Bank, go ahead.",
+              "ask_name": "Full name, please?",
+              "ask_dob": "Date of birth?",
+              "done": "You're verified. New card in three to five days."},
     ),
+}
+
+
+# Lines every scenario shares, per level. Level 2 is a receptionist with a queue: fewer
+# words, no small talk, still polite. What does not change with the level is the line's
+# patience: the floor holder, the silence ladder and Relay's turn settings are the same.
+# No "hello? are you there?", no "say again?": the SLP review puts those a level higher,
+# and this line does not go there.
+LINES = {
+    1: {"keypad": "Say it, or type it on the keypad: day, month, year, then hash.",
+        "missed": "Sorry, I missed part of that. Could you give me the day, month and year again?",
+        "readback": "Thank you. That's {date}?",
+        "readback_again": "Sorry about that. Is it {date}?",
+        "once_more": "My mistake. Could you give me the date of birth once more, whenever you're ready?",
+        "anything_else": "Anything else?",
+        "noted": "You asked: {req}. I've noted that, and it'll be checked for you.",
+        "go_ahead": "Sure, go ahead. What else do you need?",
+        "bye": "No problem. Have a good day."},
+    2: {"keypad": "Say it, or use the keypad: day, month, year, then hash.",
+        "missed": "Sorry, missed part of that. Day, month and year?",
+        "readback": "So {date}?",
+        "readback_again": "Sorry. Is it {date}?",
+        "once_more": "My mistake. The date of birth once more?",
+        "anything_else": "Anything else?",
+        "noted": "Noted: {req}. We'll check that.",
+        "go_ahead": "Go ahead.",
+        "bye": "Okay. Bye now."},
 }
 
 
@@ -79,6 +119,7 @@ SCENARIOS: Dict[str, Scenario] = {
 class Call:
     scenario: Scenario
     today: date = field(default_factory=date.today)
+    level: int = 1                   # 2 = the busier receptionist (only ever on the caller's say-so)
     stage: str = "reason"            # reason -> name -> dob -> confirm_dob -> done
     name: Optional[str] = None
     dob_options: List = field(default_factory=list)
@@ -88,8 +129,15 @@ class Call:
     keypad_id: bool = False          # the caller typed the date of birth
     requests: List[str] = field(default_factory=list)   # asked after "Anything else?"
 
+    def _slot(self, name: str) -> str:
+        """A scenario line at this call's level."""
+        return (self.level == 2 and self.scenario.busy.get(name)) or getattr(self.scenario, name)
+
+    def _line(self, name: str, **kw) -> str:
+        return LINES[2 if self.level == 2 else 1][name].format(**kw)
+
     def opening(self) -> str:
-        return self.scenario.greeting
+        return self._slot("greeting")
 
     def hear(self, turn: str) -> str:
         """Caller finished a turn (floor holder decided). Return what to say."""
@@ -97,13 +145,13 @@ class Call:
         s = self.scenario
         if self.stage == "reason":
             self.stage = "name"
-            return s.ask_name
+            return self._slot("ask_name")
         if self.stage == "name":
             self.name = _name_from(text)
             self.stage = "dob"
             # The keypad is offered with the question, before any block, never in the
             # silence after it (judges r1: choosing it up front cost 8 s of every call).
-            return s.ask_dob + " " + KEYPAD_OFFER
+            return self._slot("ask_dob") + " " + self._line("keypad")
         if self.stage == "dob":
             if turn.startswith("[keypad]"):
                 self.keypad_id = True
@@ -112,10 +160,11 @@ class Call:
                 self.dob_options = parse_date(turn, self.today)
                 self.dob_raw = turn
             if not self.dob_options:
-                # Not "please repeat": ask for the part we lack, kindly.
-                return "Sorry, I didn't catch all of that. Take your time. The day, month and year?"
+                # Not "please repeat": ask for the part we lack, kindly. (Wording from the SLP
+                # review: "take your time" from the receptionist reads as a comment on the caller.)
+                return self._line("missed")
             self.stage = "confirm_dob"
-            return f"Thank you. That's {self.dob_options[0].text}?"
+            return self._line("readback", date=self.dob_options[0].text)
         if self.stage == "confirm_dob":
             shown = self.dob_options[0].value
             if _is_no(text):
@@ -123,12 +172,12 @@ class Call:
                 self.readbacks += 1
                 if fixed and fixed != shown:
                     self.dob_options = [DateReading(fixed, _readback(fixed))]
-                    return f"Sorry about that. Is it {self.dob_options[0].text}?"
+                    return self._line("readback_again", date=self.dob_options[0].text)
                 self.dob_options = self.dob_options[1:]
                 if self.dob_options:
-                    return f"Sorry about that. Is it {self.dob_options[0].text}?"
+                    return self._line("readback_again", date=self.dob_options[0].text)
                 self.stage = "dob"
-                return "My mistake. Could you give me the date of birth once more, whenever you're ready?"
+                return self._line("once_more")
             if not _is_yes(text) and _date_words_only(tokens(text)) and _chunks(tokens(text)):
                 # Not yes, not no, and it is made of date words: the caller is still saying
                 # the date. The read-back came inside a block ("nineteen eighty" … "five");
@@ -137,23 +186,23 @@ class Call:
                 if more and more != shown:
                     self.dob_raw = f"{self.dob_raw} {turn}".strip()
                     self.dob_options = [DateReading(more, _readback(more))]
-                    return f"Thank you. That's {self.dob_options[0].text}?"
+                    return self._line("readback", date=self.dob_options[0].text)
             self.dob = self.dob_options[0].value
             self.dob_raw = ""
             self.stage = "done"
-            return s.done + " " + ANYTHING_ELSE
+            return self._slot("done") + " " + self._line("anything_else")
         if self.stage == "done":
             # Only a "no" ends the call. Anything else is a request: say back what it
             # was and ask again (judges r1: "can it be delivered?" got "No problem.
             # Have a good day." and the call ended on an unanswered question).
             if _is_done(text):
                 self.stage = "over"
-                return "No problem. Have a good day."
+                return self._line("bye")
             req = _as_request(text)
             if not req:
-                return "Sure, go ahead. What else do you need?"
+                return self._line("go_ahead")
             self.requests.append(req)
-            return f"You asked: {req}. I've noted that, and it'll be checked for you. {ANYTHING_ELSE}"
+            return self._line("noted", req=req) + " " + self._line("anything_else")
         return ""
 
     def _amended(self, text: str, shown: date) -> Optional[date]:
@@ -192,8 +241,8 @@ class Call:
         return (_mk(year, month, day, self.today) or [None])[0]
 
 
-KEYPAD_OFFER = "Say it, or type it on the keypad: day, month, year, then hash."
-ANYTHING_ELSE = "Anything else?"
+KEYPAD_OFFER = LINES[1]["keypad"]
+ANYTHING_ELSE = LINES[1]["anything_else"]
 _DONE_PHRASES = ("that's all", "that is all", "that's it", "that is it", "nothing else",
                  "all good", "i'm good", "i am good", "i'm fine", "i am fine", "all done")
 _SWAP = {"i": "you", "i'm": "you're", "im": "you're", "me": "you", "my": "your", "mine": "yours",
