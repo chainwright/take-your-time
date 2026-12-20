@@ -38,15 +38,16 @@ def test_full_pharmacy_call_with_blocks():
     assert "ready to collect" in out[0]
     out = s.handle(p("no that's all thanks"), 120)
     msgs = said(out)
-    assert "You did it: you ordered your repeat prescription" in msgs[-1]
+    assert "You ordered your repeat prescription." in msgs[-1]       # the task as a fact, not a verdict
     assert "7 out of ten" in msgs[-1]
     out = said(s.handle(p("better than I thought"), 130))
+    assert "you said 7 out of ten" in out[0] and "better than you expected" in out[0]
     assert "busier receptionist" in out[0]                  # harder level offered, not forced
     out = s.handle(p("no thanks"), 135)
     assert out[-1]["type"] == "end"
     summ = json.loads(out[-1]["handoffData"])
-    assert summ == {"scenario": "pharmacy", "completed": True, "prediction": 7, "requests": 0,
-                    "keypad_id": False, "readback_corrections": 0, "held_turns": 2, "levels_done": 1}
+    assert summ == {"scenario": "pharmacy", "completed": True, "prediction": 7, "after": None, "felt": "better",
+                    "requests": 0, "keypad_id": False, "readback_corrections": 0, "held_turns": 2, "levels_done": 1}
 
 
 def test_busier_level_only_on_consent_and_switches_voice(monkeypatch):
@@ -162,7 +163,7 @@ def test_receptionist_has_its_own_voice_and_a_ring_by_default(monkeypatch):
     out = s.handle(p("no thanks"), 60)
     coach = {"type": "config", "language": {"voice": COACH_VOICE}}
     assert coach in out and "play" not in [m["type"] for m in out]
-    assert out.index(coach) < [i for i, m in enumerate(out) if "You did it" in m.get("token", "")][0]
+    assert out.index(coach) < [i for i, m in enumerate(out) if "end of the practice call" in m.get("token", "")][0]
     assert "Have a good day" in out[0]["token"]                 # receptionist signs off in her voice first
 
 
@@ -262,5 +263,5 @@ def test_anything_else_keeps_going_until_no_and_says_back_the_request():
     out = said(s.handle(p("and is it open on Sunday"), 70))
     assert out[0].startswith("You asked: is it open on sunday.")
     out = said(s.handle(p("no that's all thanks"), 80))
-    assert out[0] == "No problem. Have a good day." and "You did it" in out[-1]
+    assert out[0] == "No problem. Have a good day." and "You ordered your repeat prescription." in out[-1]
     assert s.summary()["requests"] == 2

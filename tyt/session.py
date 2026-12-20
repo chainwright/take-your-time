@@ -33,9 +33,23 @@ INTRO = ("Take Your Time: an AI practice line for people who stammer. "
          "Take all the time you need. Star ends the call. "
          "One: pharmacy. Two: doctor. Three: bank.")
 ASK_PREDICT = "Zero to ten: how badly might it go?"
-OFFER_LEVEL = ("Thanks for telling me. If you like, we can do the same call again with a busier receptionist: "
-               "a bit brisker, never rude, and I'll still wait as long as you need. Press one to try it, or star to stop.")
+# After the call the coach puts the guess and the rating side by side, says what the gap
+# means for the real call, and offers one more go. A harder level is offered only when the
+# call went no worse than feared (SLP review r1, ADV-13-6); otherwise the same call again.
+ASK_AFTER = "Zero to ten, or in your own words: how badly did it go?"
+ASK_AFTER_SECOND = "Zero to ten, or in your own words: how badly did that one go?"
+OFFER_BUSIER = ("Want the same call again with a busier receptionist? Brisker, never rude, and I still wait "
+                "as long as you need. Press one to try it, or star to stop.")
+OFFER_SAME = "Want the same call again, same receptionist? Press one for that, or star to stop."
 LEVEL_UP = "Okay. Same call, busier receptionist."
+SAME_AGAIN = "Okay. Same call again."
+WENT = {"better": "better than you expected", "same": "about as you expected", "worse": "worse than you expected"}
+BYE_FIRST_CALL_UNFINISHED = "Okay, stopping here. You can call back any time."
+BYE_STAR = "Okay, stopping here. If you'd like to try the real call, now is a good time. You can call back any time."
+BYE_STAR_MID_SECOND = "Okay, stopping here. When you're ready, try the real call. You can call back any time."
+BYE_STAR_HARD = "Okay, stopping here. The real call can wait until you choose. You can call back any time."
+BYE = "When you're ready, try the real call. Bye for now."
+BYE_HARD = "The real call can wait until you choose. You can call back any time. Bye for now."
 BUSY_GREETING = {"pharmacy": "Riverside Pharmacy, yep, what do you need?",
                  "doctor": "Park Lane Surgery, morning, it's busy, how can I help?",
                  "bank": "North Bank, go ahead."}
@@ -87,6 +101,10 @@ class Session:
     manner: str = "warm"
     level: int = 1
     levels_done: int = 0
+    calls_done: int = 0          # practice calls carried to their end in this session
+    afters: List[Optional[int]] = field(default_factory=list)   # the rating after each call, if a number
+    felts: List[Optional[str]] = field(default_factory=list)    # better / same / worse than the guess
+    offer: str = ""              # what the coach offered after the call: "busier" or "same"
     ring_url: str = ""           # set by the server from PUBLIC_HOST; no ring without it
     coach_voice: str = field(default_factory=lambda: _env_voice("TYT_COACH_VOICE", COACH_VOICE))
     receptionist_voice: str = field(default_factory=lambda: _env_voice("TYT_RECEPTIONIST_VOICE", RECEPTIONIST_VOICE))
@@ -114,10 +132,10 @@ class Session:
             return self._run(self.floor.on_interrupt(msg.get("utteranceUntilInterrupt", ""), now), now)
         if kind == "dtmf":
             digit = str(msg.get("digit", ""))
-            if self.stage == "predict" and digit.isdigit():
+            if self.stage in ("predict", "debrief") and digit.isdigit():
                 return self._predict_key(digit, now)
-            if self.stage in ("menu", "predict", "offer_level") and digit not in ("*",):
-                return self._run([Action("reply", f"[key] {digit}")], now)
+            if self.stage in ("menu", "predict", "debrief", "offer_level") and digit not in ("*",):
+                return self._key_reply(digit, now)
             return self._run(self.floor.on_dtmf(digit, now), now)
         if kind == "info":     # config-updated echo: proof a voice or patience change took effect
             self.transcript.append({"t": now, "info": msg.get("name"), "value": msg.get("value")})
@@ -128,9 +146,9 @@ class Session:
     def tick(self, now: float) -> List[dict]:
         if self.stage == "over":
             return []
-        if self.stage == "predict" and self._one_at is not None and now - self._one_at >= ONE_WAIT_S:
+        if self.stage in ("predict", "debrief") and self._one_at is not None and now - self._one_at >= ONE_WAIT_S:
             self._one_at = None
-            return self._run([Action("reply", "[key] 1")], now)
+            return self._key_reply("1", now)
         return self._run(self.floor.tick(now), now)
 
     # internals ---------------------------------------------------------
@@ -138,10 +156,14 @@ class Session:
         """One key is the whole answer; only "1" waits briefly in case "0" follows (ten)."""
         if self._one_at is not None:
             self._one_at = None
-            return self._run([Action("reply", "[key] 10" if digit == "0" else "[key] 1")], now)
+            return self._key_reply("10" if digit == "0" else "1", now)
         if digit == "1":
             self._one_at = now
             return []
+        return self._key_reply(digit, now)
+
+    def _key_reply(self, digit: str, now: float) -> List[dict]:
+        self.floor.buffer.clear()      # the key is the answer; a half-said one before it is dropped
         return self._run([Action("reply", f"[key] {digit}")], now)
 
     def _wanted_patience(self) -> str:
@@ -216,19 +238,58 @@ class Session:
                 return out + self._debrief(now + len(reply.split()) / 2.4)
             return out
         if self.stage == "debrief":
-            self.transcript.append({"t": now, "felt": said})
-            self.levels_done = self.level
-            if self.level == 1:
-                # Harder levels only with consent, one step at a time, never rude (research R§8 idea 3)
-                self.stage = "offer_level"
-                self.floor.unfinished = looks_unfinished   # quick patience: a cut "y-" must not read as "no"
-                return self._say(OFFER_LEVEL, now)
-            return self._finish(now)
+            after, felt = _rating(said), _felt(said)
+            if after is not None and self.prediction is not None:
+                felt = "better" if after < self.prediction else "worse" if after > self.prediction else "same"
+            self.afters.append(after)
+            self.felts.append(felt)
+            if self.calls_done >= 2:
+                return self._finish(now, lead=self._reflect())
+            # One more go only with consent, one step at a time, never rude (research R§8 idea 3)
+            self.stage = "offer_level"
+            self.offer = "busier" if self._step_up_fits() else "same"
+            self.floor.unfinished = looks_unfinished   # quick patience: a cut "y-" must not read as "no"
+            return self._say(self._reflect() + " " + (OFFER_BUSIER if self.offer == "busier" else OFFER_SAME), now)
         if self.stage == "offer_level":
             if _yes(said):
-                return self._level_up(now)
-            return self._finish(now)
+                return self._level_up(now) if self.offer == "busier" else self._again(now)
+            return self._finish(now, lead="Okay.")
         return []
+
+    def _step_up_fits(self) -> bool:
+        """A busier receptionist only after a call that went no worse than feared."""
+        before, after, felt = self.prediction, self.afters[-1], self.felts[-1]
+        if felt == "worse":
+            return False
+        if after is not None:
+            return after <= 3 or (before is not None and after <= before - 2)
+        return felt == "better"
+
+    def _reflect(self) -> str:
+        """The guess and the rating side by side, and what the gap means for the real call.
+        About the call and the task, never about how the caller spoke."""
+        before, after, felt = self.prediction, self.afters[-1], self.felts[-1]
+        task = self.call.scenario.task
+        if before is None:
+            if after is None:
+                return "Thanks for telling me."
+            return f"You say {after} out of ten. Before the real call, try guessing a number first, then compare the two."
+        if after is None and felt is None:
+            return (f"Thanks for telling me. Before the call you said {before} out of ten. "
+                    "When you make the real call, see how it compares with that number.")
+        if after is None:
+            head = f"Before the call you said {before} out of ten. Now you say it went {WENT[felt]}."
+            return head + {"better": " That's worth remembering before the real call.",
+                           "same": f" And {task}. Both can be true on the real call too.",
+                           "worse": f" And {task}. One hard practice is not a forecast for the real call."}[felt]
+        if self.calls_done >= 2 and self.afters[0] is not None:
+            head = f"Before the first call you said {before}. After it, {self.afters[0]}. After this one, {after}."
+        else:
+            head = f"Before the call you said {before}. Now you say {after}."
+        return head + {"better": " Lower than you expected: worth remembering before the real call.",
+                       "same": f" It was as hard as you expected, and {task}. Both can be true on the real call too.",
+                       "worse": f" That was harder than you expected, and {task}. "
+                                "One hard practice is not a forecast for the real call."}[felt]
 
     def _date_unfinished(self, t: str) -> bool:
         return looks_unfinished(t) or date_started(t, self.today)
@@ -244,21 +305,41 @@ class Session:
                          "receptionist")
         return out
 
+    def _again(self, now: float) -> List[dict]:
+        """The same call once more, same receptionist: after a call that went worse than feared."""
+        self.stage = "call"
+        self.floor.unfinished = looks_unfinished
+        self.floor.collecting_digits = False
+        self.call = Call(SCENARIOS[self.scenario_key], today=self.today)
+        out = self._say(SAME_AGAIN, now)
+        out += self._say(self.call.opening(), now + len(SAME_AGAIN.split()) / 2.4, "receptionist")
+        return out
+
     def _debrief(self, now: float) -> List[dict]:
         self.stage = "debrief"
         self.floor.collecting_digits = False
-        msg = f"That's the end of the practice call. You did it: {self.call.scenario.task}."
+        self.calls_done += 1
+        self.levels_done = max(self.levels_done, self.level)
+        task = self.call.scenario.task
+        task = task[0].upper() + task[1:]
+        if self.calls_done >= 2:
+            return self._say(f"That's the end of the second call. {task} again. {ASK_AFTER_SECOND}", now)
+        msg = f"That's the end of the practice call. {task}."       # the task as a fact, no verdict on it
         if self.prediction is not None:
-            msg += (f" Before the call you said {self.prediction} out of ten that it would go badly."
-                    " How did it actually go?")
-        else:
-            msg += " How did it actually go?"
-        return self._say(msg, now)
+            msg += f" Before it, you said {self.prediction} out of ten for how badly it might go."
+        return self._say(f"{msg} {ASK_AFTER}", now)
 
-    def _finish(self, now: float, early: bool = False) -> List[dict]:
+    def _finish(self, now: float, early: bool = False, lead: str = "") -> List[dict]:
+        """Say goodbye. Once a practice call has been carried to its end, every way out,
+        star included, keeps the pointer to the real call (it used to be lost on star)."""
+        hard = bool(self.felts) and self.felts[-1] == "worse"
+        if early and not self.calls_done:
+            bye = BYE_FIRST_CALL_UNFINISHED
+        elif early:
+            bye = BYE_STAR_HARD if hard else BYE_STAR_MID_SECOND if self.stage == "call" else BYE_STAR
+        else:
+            bye = f"{lead} {BYE_HARD if hard else BYE}".strip()
         self.stage = "over"
-        bye = ("Okay, stopping here. You can call back any time." if early else
-               "Thanks for telling me. When you're ready, try the real call. Bye for now.")
         out = self._say(bye, now)
         out.append({"type": "end", "handoffData": json.dumps(self.summary())})
         return out
@@ -267,8 +348,10 @@ class Session:
         c = self.call
         return {
             "scenario": self.scenario_key,
-            "completed": bool(c and c.stage == "over"),
+            "completed": self.calls_done >= 1,
             "prediction": self.prediction,
+            "after": self.afters[-1] if self.afters else None,
+            "felt": self.felts[-1] if self.felts else None,
             "keypad_id": bool(c and c.keypad_id),
             "readback_corrections": c.readbacks if c else 0,
             "held_turns": sum(1 for e in self.floor.log if e.get("held")),
@@ -304,14 +387,54 @@ def _menu_choice(said: str) -> Optional[str]:
     return None
 
 
-def _number(said: str) -> Optional[int]:
-    m = re.search(r"\d+", said)
+def _rating(said: str) -> Optional[int]:
+    """A 0-10 rating in a spoken or keyed answer: "about a three", "Maybe a 3.", "[key] 10".
+
+    The last number wins ("I said seven but it was a three"); "out of ten" is the scale,
+    not the answer; "oh" is a word here, not zero; "one of the…" / "one more" is no number.
+    """
+    m = re.match(r"\[key\] (\d+)", said)
     if m:
-        n = int(m.group())
+        n = int(m.group(1))
         return n if 0 <= n <= 10 else None
-    for t in tokens(collapse(said)):
-        if t in UNITS and UNITS[t] <= 10:
-            return UNITS[t]
-        if t == "ten":
-            return 10
+    t = tokens(collapse(said))
+    found = None
+    for i, w in enumerate(t):
+        nxt = t[i + 1] if i + 1 < len(t) else ""
+        if t[max(0, i - 2):i] == ["out", "of"]:
+            continue
+        if w in ("oh", "o") or (w in ("one", "1") and nxt in ("of", "more", "thing", "bit", "time", "second", "moment")):
+            continue
+        n = int(w) if w.isdigit() else UNITS.get(w)
+        if n is not None and 0 <= n <= 10:
+            found = n
+    return found
+
+
+_number = _rating
+
+_WORSE = re.compile(r"\b(not|wasn't|wasnt|isn't|didn't|didnt) (go |very |really |that |so |too |all that )*"
+                    r"(good|great|fine|okay|ok|well|easy)\b|"
+                    r"\b(worse|awful|terrible|horrible|horrid|dreadful|nightmare|disaster|rough|hated)\b")
+_BETTER_NEG = re.compile(r"\b(not|wasn't|wasnt|isn't|no) (as |that |so |too |very |really |all that )*"
+                         r"(bad|hard|difficult|badly)\b")
+_SAME = re.compile(r"\b(the same|same as|as expected|as i expected|what i expected|as i thought|like i thought|"
+                   r"what i thought|about right)\b")
+_BETTER = re.compile(r"\b(better|fine|good|okay|ok|easier|easy|great|alright|all right|well)\b")
+_BAD = re.compile(r"\b(bad|badly|hard|harder|difficult|tough)\b")
+
+
+def _felt(said: str) -> Optional[str]:
+    """How the call went against the guess, from a phrase: better / same / worse / None."""
+    t = " ".join(tokens(collapse(said)))
+    if _WORSE.search(t):
+        return "worse"
+    if _BETTER_NEG.search(t):
+        return "better"
+    if _SAME.search(t):
+        return "same"
+    if _BETTER.search(t):
+        return "better"
+    if _BAD.search(t):
+        return "worse"
     return None

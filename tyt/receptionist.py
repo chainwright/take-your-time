@@ -24,6 +24,10 @@ BANNED = [
     r"\bspit it out\b", r"\bwell done\b", r"\bgreat job\b", r"\bfluent",
     r"\bsmooth(ly)?\b", r"\bslow down\b", r"\bsuffer", r"\bovercome\b",
     r"\bcure\b", r"\bforgot(ten)? your (own )?name\b",
+    # SLP review r1 (word audit, line 10): verdicts on the person or their speech, and hurry-ups
+    r"\bbrave", r"\binspir", r"\bdon't worry\b", r"\bnervous\b", r"\bare you (still )?there\b",
+    r"\byou sound\b", r"\byour speech\b", r"\beveryone stammers\b", r"\byou did it\b", r"\bproud\b",
+    r"\bhurry\b", r"\bcome on\b", r"\bbe quick\b",
 ]
 
 
