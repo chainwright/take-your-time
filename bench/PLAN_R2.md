@@ -189,3 +189,88 @@ and billed per second.
 
 Pilot first: 3 clips, all sets and arms (about 40 calls), to fix the *(pilot)*
 thresholds and confirm which recording channel carries the clip.
+
+## Amendments (20 Dec 2026, before any live call)
+
+Made while writing the code and the dry run. No real call had been placed, so none of
+these could have been chosen by looking at a result. Where an amendment and the text
+above disagree, the amendment holds.
+
+**Matrix: a secondary set L2, 450 calls.** The same 30 windows with the pause stretched
+by 2 s (blocks of about 3.5 to 5 s), arms C and D, 60 calls. It covers the range between
+the natural blocks and Relay's 5-s limit, where Twilio's end-of-turn model decides, not
+the timeout. It is reported and is not part of the verdict: the main test stays the 60
+pairs of L6 + L10. The pilot is 45 calls.
+
+| set | arms | calls |
+|---|---|---|
+| S (30) | A B C D | 120 |
+| L2 (30) | C D | 60 |
+| L6 (30) | B C D | 90 |
+| L10 (30) | C D | 60 |
+| F (20) | A B C D | 80 |
+| repeat: 10 of the L6 clips, twice more | C D | 40 |
+| **total** | | **450** |
+
+**Which windows.** A window is used only if its speech is loud enough to be found in a
+recording (95th-percentile level) and the labelled block has a pause of at least 0.25 s
+to stretch. 185 of the 207 labelled windows pass. The choice looks at the sound only,
+never at a transcript or at what any arm does with the clip. All windows come from one
+podcast and four episodes, so the 30 clips are few speakers and are not independent
+people; the report says so.
+
+**Clip format.** Clips are 16-bit PCM WAV, 8 kHz mono. Twilio's `<Play>` page lists
+`audio/wav` and does not promise mu-law inside a WAV.
+
+**Recording.** The call is recorded with `trim="do-not-trim"`. Twilio's default for a
+recorded call is `trim-silence`; it would cut the silent end of exactly the calls where
+the line never replied, and gate 1 would then drop rows by their outcome. For F rows
+gate 1 also requires the recording to cover the 8-s reply window.
+
+**Which channel is the caller.** Twilio's pages do not say which channel carries which
+leg of a one-leg REST call whose TwiML plays a file. The analysis looks for the clip in
+both channels of every row and settles the caller channel once for the run, by
+majority; a row that finds the clip in the other channel is dropped (gate 2). A first
+version demanded a margin between the two channels in every row. The dry run showed
+that this margin depends on what the line says during the clip, so it dropped rows of
+arm C more often than rows of arm D. A gate must not depend on the arm, so it was
+removed.
+
+If the recording of the calling leg turns out not to hold the played clip, the runner
+can record the answering leg instead (`--record answering`: the recording starts when
+Relay connects). The analysis is the same.
+
+**Gate 2 thresholds** *(pilot)*: envelope match at least 0.85 overall and 0.6 in every
+second that has speech (was 0.6 and 0.4). Evidence, no bench call involved: all 140
+clips passed through mu-law and noise match 0.96+ overall and 0.89+ in the worst
+second; in a real two-channel Twilio recording of a call where a browser played clips,
+clips of 1.5 s and longer matched 0.88 to 1.0; a clip that is not in a channel matched
+up to 0.80 there. Clips shorter than 1.3 s do not separate; every bench clip is 2.9 s
+or longer.
+
+**Gate 2, added:** sound in the caller channel outside the clip drops the row. Twilio
+says it may play a processing sound while it fetches a file for the first time.
+
+**Re-runs.** A call that does not count is dialled once more straight away, so the arms
+of one clip stay next to each other; `--resume --redo-dropped` dials each still-dropped
+row one more time. That is at most three calls a row; the last call is the row. The
+decision to dial again uses the gates only. Five calls in a row that do not count stop
+the run before it spends more.
+
+**"Not tested" as a share.** The floor holder must hold a turn in at least one sixth of
+D's L6 + L10 rows (10 of 60 on the full plan, as written above); a share lets the same
+rule run on a part of the plan.
+
+**A part of the plan gives no verdict.** A pilot, or any run with fewer calls than the
+full plan, reports its tables under "no verdict (pilot)".
+
+**Lost words, a fourth cause:** *in a partial prompt only*: Relay sent the word in a
+partial prompt and never in a final one, so no turn that could be answered held it.
+
+**`diagnose`** shows, for any two-channel recording and clip, where the clip is in each
+channel and how well each second matches: the "did the audio reach Twilio" half. The
+"was it transcribed" half needs the Relay log and is part of `analyse`.
+
+**Cost.** With the built clips, calls last 18 to 28 s. 450 calls: $42.75 if a started
+minute is billed whole, $15.78 if billed by the second, about 4.6 hours one after
+another. Pilot: $4.28 or $1.57, about half an hour. The bench number is $1.15 a month.
