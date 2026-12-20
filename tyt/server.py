@@ -66,6 +66,11 @@ def twiml(host: str) -> str:
     return f'<?xml version="1.0" encoding="UTF-8"?><Response><Connect><ConversationRelay {a}/></Connect></Response>'
 
 
+@app.get("/health")
+async def health() -> dict:
+    return {"ok": True}
+
+
 @app.post("/voice")
 async def voice(request: Request) -> Response:
     host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
