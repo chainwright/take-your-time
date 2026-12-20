@@ -13,7 +13,8 @@ it when somebody presses 1 to practise. No network here; tests drive it with a f
 
 Timing comes from Relay's own events, checked against recordings of five calls (20.12.2026):
 `mediaPlaying off` falls on the end of the clip, a `play` is heard PLAY_LAG_S after it is
-sent, and `clientSpeaking on` arrives SPEECH_LAG_S after the first sound.
+sent, and `clientSpeaking on` arrives SPEECH_LAG_S after the first sound, or FINAL_LAG_S
+after it when a short word comes only as a finished turn.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ from .session import INTRO, PATIENCE, Session, text
 
 PLAY_LAG_S = 0.14
 SPEECH_LAG_S = 0.7
+FINAL_LAG_S = 1.8       # a short word that came only as a finished turn: its length plus Relay's wait
 STAY_ON_S = 2.0         # after the greeting: time to press 1 before the phone rings
 ASK_AGAIN_S = 9.0       # nobody asked for the name: say the one thing to do
 SETTLE_S = 1.6          # "Hello, pharmacy." may still be going on to "can I take your name?"
@@ -85,6 +87,10 @@ def seconds(s: float) -> str:
     return (_WORDS[n] if n < len(_WORDS) else str(n)) + (" second" if n == 1 else " seconds")
 
 
+def _plain(t: str) -> str:
+    return re.sub(r"[^a-z0-9 ]", "", t.lower()).strip()
+
+
 def _num(s: float) -> str:
     return seconds(s).rsplit(" ", 1)[0]
 
@@ -95,6 +101,7 @@ class Listener:
     voice: Voice
     began: Optional[float] = None
     first_sound: Optional[float] = None      # seconds into the silence
+    told_at: float = 0.0
     said: str = ""
     ended: bool = False
 
@@ -105,11 +112,16 @@ class Listener:
         if self.began is None or self.ended or self.first_sound is not None:
             return
         # A sound heard by Relay in the first instant began over the caller's own words.
+        self.told_at = now
         self.first_sound = max(0.0, now - SPEECH_LAG_S - self.began)
 
-    def words(self, t: str) -> None:
-        if self.began is not None and not self.ended:
-            self.said = t.strip() or self.said
+    def words(self, t: str, last: bool, now: float) -> None:
+        if self.began is None or self.ended:
+            return
+        if last and not self.said and self.first_sound is not None and now - self.told_at < 0.3:
+            # No partial came before it, so both events waited for the turn to finish.
+            self.first_sound = max(0.0, self.first_sound - (FINAL_LAG_S - SPEECH_LAG_S))
+        self.said = t.strip() or self.said
 
     @property
     def waited(self) -> bool:
@@ -162,7 +174,8 @@ class OtherEnd:
     _asked: bool = False
     _buffer: str = ""                         # the date, as finished turns
     _partial: str = ""
-    _last_word: Optional[float] = None
+    _last_word: Optional[float] = None        # when it was said, not when we were told
+    _sound_at: Optional[float] = None
     _nudged: bool = False
     _bye: bool = False
     _rang: float = 0.0
@@ -217,7 +230,7 @@ class OtherEnd:
             if self.stage == "hold":
                 self.heard[-1].sound(now)
             elif self.stage == "flip":
-                self._flip_sound(now - SPEECH_LAG_S)
+                self._sound_at = now
         return []
 
     def _prompt(self, t: str, last: bool, now: float) -> List[dict]:
@@ -233,11 +246,14 @@ class OtherEnd:
             self.due = now + (0.3 if _ASKED.search(t) else SETTLE_S)
         elif self.stage == "hold":
             self.heard[-1].sound(now)         # in case the speaker event was lost
-            self.heard[-1].words(t)
+            self.heard[-1].words(t, last, now)
         elif self.stage == "flip":
-            if t != self._partial:
-                self._flip_sound(now - SPEECH_LAG_S)
-                self._last_word = now
+            if _plain(t) != _plain(self._partial):
+                only_final = last and not self._partial
+                heard = self._sound_at if self._sound_at and not self._partial else now
+                self._flip_sound(heard - (FINAL_LAG_S if only_final and now - heard < 0.3 else SPEECH_LAG_S))
+                self._last_word = now - SPEECH_LAG_S - (0.5 if only_final else 0.0)
+                self._sound_at = None
             self._partial = "" if last else t
             if last:
                 self._buffer = f"{self._buffer} {t}".strip()
@@ -317,13 +333,14 @@ class OtherEnd:
         if len(self.heard) == 1:
             return self._ring(now, [line, NEXT_CALLER_WAITED if cur.waited else NEXT_CALLER])
         self.stage, self.due = "flip", now + FLIP_GIVE_UP_S + CLIP_LOST_S
-        return [text(line)] + self._patience("long") + [text(FLIP)]
+        # Relay stays quick here too: it only decides how soon we are told a word was said.
+        # The waiting is ours, and nothing is answered until the date is whole.
+        return [text(line), text(FLIP)]
 
     # ------------------------------------------------------------ the line's turn to wait
     def _flip_sound(self, at: float) -> None:
         if self._last_word is not None:
-            # The recogniser shows a word about as late as it reports a new sound.
-            self.flip_silence = max(self.flip_silence, at - (self._last_word - SPEECH_LAG_S))
+            self.flip_silence = max(self.flip_silence, at - self._last_word)
 
     def _date(self) -> Optional[str]:
         said = f"{self._buffer} {self._partial}".strip()

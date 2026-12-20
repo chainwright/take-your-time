@@ -115,14 +115,14 @@ def test_a_greeting_that_goes_on_is_not_cut_by_the_caller():
 
 
 def test_take_your_time_once_is_waiting_not_a_mistake():
-    l = Listener(J); l.start(0.0); l.sound(3.7); l.words("Take your time, I'm listening.")
+    l = Listener(J); l.start(0.0); l.sound(3.7); l.words("Take your time, I'm listening.", False, 3.7)
     assert l.kind == "encouraged" and "you did the waiting" in reveal(l)
 
 
 def test_second_silence_is_set_beside_the_first():
     a, b = Listener(J), Listener(J)
     for l, t in ((a, 4.7), (b, 7.7)):
-        l.start(0.0); l.sound(t); l.words("Hello?")
+        l.start(0.0); l.sound(t); l.words("Hello?", False, t)
     assert reveal(b, a) == "Four the first time. Seven this time. Jamie needed nine."
 
 
@@ -185,3 +185,19 @@ def test_with_voices_the_line_opens_on_the_other_end_and_serves_only_their_clips
     assert c.get("/voices/j-a.wav").content == b"RIFF"
     assert c.get("/voices/voices.json").status_code == 404
     assert c.get("/ring-us.wav").content[:4] == b"RIFF"
+
+
+def test_a_hello_that_came_only_as_a_finished_turn_is_dated_back_to_when_it_was_said():
+    l = Listener(P); l.start(0.0)                 # call 81af, 20.12.2026: said at 3.58, reported at 5.30
+    l.sound(5.30); l.words("Hello?", True, 5.30)
+    assert abs(l.first_sound - 3.58) < 0.2
+
+
+def test_the_flip_counts_the_stop_the_caller_really_made():
+    s = OtherEnd([J], "https://h", Session(today=TODAY), today=TODAY)
+    s.stage = "flip"                              # call 81af: stopped for 7.94 s
+    on = {"type": "info", "name": "clientSpeaking", "value": "on"}
+    s.handle(on, 10.6); s.handle({"type": "prompt", "voicePrompt": "It's the 20th of", "last": False}, 11.7)
+    s.handle({"type": "prompt", "voicePrompt": "It's the 20th of.", "last": True}, 12.5)
+    s.handle(on, 20.7); s.handle({"type": "prompt", "voicePrompt": "December.", "last": True}, 20.7)
+    assert "You stopped for eight seconds." in s.tick(22.4)[0]["token"]
