@@ -46,13 +46,19 @@ OFFER_SAME = "Want the same call again, same receptionist? Press one for that, o
 OFFER_KEYS = "Press one for the call again, or star to stop."
 LEVEL_UP = "Okay. Same call, busier receptionist."
 SAME_AGAIN = "Okay. Same call again."
-WENT = {"better": "better than you expected", "same": "about as you expected", "worse": "worse than you expected"}
+# A comparison is said back as a comparison. "It was okay" and "it was hard" are not comparisons,
+# and are said back as what they are, in one of a few fixed phrases (see _heard).
+WENT = {"better": "it went better than you expected", "same": "it went about as you expected",
+        "worse": "it went worse than you expected"}
 BYE_FIRST_CALL_UNFINISHED = "Okay, stopping here. You can call back any time."
 BYE_STAR = "Okay, stopping here. If you'd like to try the real call, now is a good time. You can call back any time."
 BYE_STAR_MID_SECOND = "Okay, stopping here. When you're ready, try the real call. You can call back any time."
 BYE_STAR_HARD = "Okay, stopping here. The real call can wait until you choose. You can call back any time."
 BYE = "When you're ready, try the real call. Bye for now."
 BYE_HARD = "The real call can wait until you choose. You can call back any time. Bye for now."
+# After a sentence that has just named the real call, the goodbye does not name it again.
+BYE_AFTER = "Try it when you're ready. Bye for now."
+BYE_HARD_AFTER = "It can wait until you choose. You can call back any time. Bye for now."
 MENU_PROMPT = "Press one for a pharmacy, two for a doctor's appointment, or three for a bank."
 MENU = {"1": "pharmacy", "2": "doctor", "3": "bank"}
 MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "pharmacy",
@@ -135,7 +141,9 @@ class Session:
     levels_done: int = 0
     calls_done: int = 0          # practice calls carried to their end in this session
     afters: List[Optional[int]] = field(default_factory=list)   # the rating after each call, if a number
-    felts: List[Optional[str]] = field(default_factory=list)    # better / same / worse than the guess
+    felts: List[Optional[str]] = field(default_factory=list)    # better / same / worse than the guess, or okay / hard
+    went: str = ""               # how the caller put it, as one of the line's own fixed phrases
+    said_hard: bool = False      # the caller's words for the last call were "hard" or "worse", whatever the number
     offer: str = ""              # what the coach offered after the call: "busier" or "same"
     ring_url: str = ""           # set by the server from PUBLIC_HOST; no ring without it
     coach_voice: str = field(default_factory=lambda: _env_voice("TYT_COACH_VOICE", COACH_VOICE))
@@ -501,10 +509,11 @@ class Session:
                 return []              # "Thank you." over the goodbye is not an answer to the question
             if words & {"bye", "goodbye"} and not _answers_debrief(said):
                 return self._finish(now, lead="Okay.")
-            after, felt = _rating(said), _felt(said)
+            after, (felt, went) = _rating(said), _heard(said)
             if after is None and not keyed and (felt is None or _backchannel(said)) \
                     and not self.floor.question_out(at):
                 return self._pick_up(now)      # "okay" under the summary is not the rating
+            self.went, self.said_hard = went, felt in ("hard", "worse")
             if after is not None and self.prediction is not None:
                 felt = "better" if after < self.prediction else "worse" if after > self.prediction else "same"
             self.afters.append(after)
@@ -545,11 +554,11 @@ class Session:
     def _step_up_fits(self) -> bool:
         """A busier receptionist only after a call that went no worse than feared."""
         before, after, felt = self.prediction, self.afters[-1], self.felts[-1]
-        if felt == "worse":
+        if felt in ("worse", "hard") or self.said_hard:
             return False
         if after is not None:
             return after <= 3 or (before is not None and after <= before - 2)
-        return felt == "better"
+        return felt in ("better", "okay")
 
     def _reflect(self) -> str:
         """The guess and the rating side by side, and what the gap means for the real call.
@@ -564,9 +573,11 @@ class Session:
             return (f"Thanks for telling me. Before the call you said {before} out of ten. "
                     "When you make the real call, see how it compares with that number.")
         if after is None:
-            head = f"Before the call you said {before} out of ten. Now you say it went {WENT[felt]}."
+            head = f"Before the call you said {before} out of ten. Now you say {self.went}."
             return head + {"better": " That's worth remembering before the real call.",
+                           "okay": " That's worth remembering before the real call.",
                            "same": f" And {task}. Both can be true on the real call too.",
+                           "hard": f" And {task}. Both can be true on the real call too.",
                            "worse": f" And {task}. One hard practice is not a forecast for the real call."}[felt]
         if self.calls_done >= 2 and self.afters[0] is not None:
             head = f"Before the first call you said {before}. After it, {self.afters[0]}. After this one, {after}."
@@ -617,7 +628,7 @@ class Session:
     def _finish(self, now: float, early: bool = False, lead: str = "") -> List[dict]:
         """Say goodbye. Once a practice call has been carried to its end, every way out,
         star included, keeps the pointer to the real call (it used to be lost on star)."""
-        hard = (bool(self.felts) and self.felts[-1] == "worse") or self.stage == "stepped_out"
+        hard = (bool(self.felts) and self.felts[-1] in ("worse", "hard")) or self.stage == "stepped_out"
         self.ended = self.ended or ("stopped" if self.stage == "stepped_out" else "star" if early else "done")
         if self.stage == "support":
             bye = care.SUPPORT_STAR
@@ -626,7 +637,8 @@ class Session:
         elif early:
             bye = BYE_STAR_HARD if hard else BYE_STAR_MID_SECOND if self.stage == "call" else BYE_STAR
         else:
-            bye = f"{lead} {BYE_HARD if hard else BYE}".strip()
+            named = "real call" in lead
+            bye = f"{lead} {(BYE_HARD_AFTER if named else BYE_HARD) if hard else (BYE_AFTER if named else BYE)}".strip()
         self.stage = "over"
         out = self._say(bye, now)
         out.append({"type": "end", "handoffData": json.dumps(self.summary())})
@@ -754,29 +766,40 @@ def _rating(said: str) -> Optional[int]:
 
 _number = _rating
 
-_WORSE = re.compile(r"\b(not|wasn't|wasnt|isn't|didn't|didnt) (go |very |really |that |so |too |all that )*"
-                    r"(good|great|fine|okay|ok|well|easy)\b|"
-                    r"\b(worse|awful|terrible|horrible|horrid|dreadful|nightmare|disaster|rough|hated|too much|"
-                    r"overwhelming|gave up|(can't|cant|can t|cannot) do (this|it|that))\b")
-_BETTER_NEG = re.compile(r"\b(not|wasn't|wasnt|isn't|no) (as |that |so |too |very |really |all that )*"
-                         r"(bad|hard|difficult|badly)\b")
-_SAME = re.compile(r"\b(the same|same as|as expected|as i expected|what i expected|as i thought|like i thought|"
-                   r"what i thought|about right)\b")
-_BETTER = re.compile(r"\b(better|fine|good|okay|ok|easier|easy|great|alright|all right|well)\b")
-_BAD = re.compile(r"\b(bad|badly|hard|harder|difficult|tough)\b")
+_NEG = r"(?:not|no|wasn't|wasnt|isn't|isnt|didn't|didnt|don't think it (?:was|went))"
+_SOFT = r"(?:go |went |been |very |really |that |so |too |all that |any |much |as |at all |particularly |especially )*"
+_HEARD = [(re.compile(rx), kind, went) for rx, kind, went in [
+    # said against the guess: a comparison, said back as one
+    (rf"\b{_NEG} {_SOFT}(?:worse|harder|better|easier)\b", "same", WENT["same"]),
+    (r"\b(?:worse|harder|tougher)\b|\bnot as (?:good|well|easy)\b", "worse", WENT["worse"]),
+    (rf"\b(?:better|easier)\b|\b{_NEG} (?:nearly |quite |anywhere near )?(?:as|that|so) (?:bad|hard|difficult|badly|scary)\b",
+     "better", WENT["better"]),
+    (r"\b(?:the same|same as|as expected|as i expected|what i expected|as i thought|like i thought|what i thought|"
+     r"about right)\b", "same", WENT["same"]),
+    # said about the call itself: said back in the caller's own register, no comparison added
+    (rf"\b{_NEG} {_SOFT}(?:bad|badly|hard|difficult)\b", "okay", "it wasn't bad"),
+    (rf"\b{_NEG} {_SOFT}(?:good|great|fine|okay|ok|well|easy)\b", "hard", "it didn't go well"),
+    (r"\b(?:awful|terrible|horrible|horrid|dreadful|nightmare|disaster|hated|bad|badly)\b", "hard", "it went badly"),
+    (r"\b(?:hard|difficult|tough|rough|too much|overwhelming|stressful|scary|a struggle|struggled|gave up|"
+     r"(?:can't|cant|can t|cannot) do (?:this|it|that))\b", "hard", "it was hard"),
+    (r"\bfine\b", "okay", "it went fine"),
+    (r"\b(?:okay|ok|alright|all right)\b", "okay", "it went okay"),
+    (r"\b(?:good|great|well|easy)\b", "okay", "it went well"),
+]]
+
+
+def _heard(said: str) -> tuple:
+    """How the caller says the call went, from a phrase: (kind, the line's words for it).
+
+    kind is "better" / "same" / "worse" when they compared it with what they expected, "okay" /
+    "hard" when they described the call, None when the words say neither. The second value is
+    one of a closed set of phrases, so nothing the caller said is kept."""
+    t = " ".join(tokens(collapse(said)))
+    for rx, kind, went in _HEARD:
+        if rx.search(t):
+            return kind, went
+    return None, ""
 
 
 def _felt(said: str) -> Optional[str]:
-    """How the call went against the guess, from a phrase: better / same / worse / None."""
-    t = " ".join(tokens(collapse(said)))
-    if _WORSE.search(t):
-        return "worse"
-    if _BETTER_NEG.search(t):
-        return "better"
-    if _SAME.search(t):
-        return "same"
-    if _BETTER.search(t):
-        return "better"
-    if _BAD.search(t):
-        return "worse"
-    return None
+    return _heard(said)[0]

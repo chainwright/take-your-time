@@ -30,6 +30,80 @@ def at(stage, scen="1"):
     return s, t
 
 
+# ---------------------------------------------------------------- the caller's own words
+@pytest.mark.parametrize("answer, heard", [("It was okay.", "it went okay"), ("Okay, I guess.", "it went okay"),
+                                           ("It was fine.", "it went fine"), ("Pretty good.", "it went well"),
+                                           ("It went well.", "it went well"), ("Alright.", "it went okay")])
+def test_okay_is_said_back_as_okay_not_as_better_than_expected(answer, heard):
+    s, _, t = to_debrief("5")
+    out = said(s.handle(p(answer), t))[0]
+    assert f"Before the call you said 5 out of ten. Now you say {heard}." in out
+    assert "better than you expected" not in out and "real call" in out
+    assert s.summary()["felt"] == "okay"
+    assert OFFER_BUSIER in out                      # a call that went okay may be tried a step up
+
+
+@pytest.mark.parametrize("answer, heard", [("It was hard.", "it was hard"), ("Quite difficult.", "it was hard"),
+                                           ("That was tough.", "it was hard"), ("It was awful.", "it went badly"),
+                                           ("Pretty bad.", "it went badly"), ("Not great.", "it didn't go well"),
+                                           ("It didn't go well.", "it didn't go well")])
+def test_hard_is_said_back_as_hard_not_as_worse_than_expected(answer, heard):
+    s, _, t = to_debrief("5")
+    out = said(s.handle(p(answer), t))[0]
+    assert f"Before the call you said 5 out of ten. Now you say {heard}." in out
+    assert "worse than you expected" not in out
+    assert "you ordered your repeat prescription" in out and "real call" in out
+    assert s.summary()["felt"] == "hard"
+    assert OFFER_SAME in out                        # never a harder call after a hard one
+
+
+@pytest.mark.parametrize("answer, went", [("Better than I thought.", "better than you expected"),
+                                          ("Not as bad as I expected.", "better than you expected"),
+                                          ("It was worse than I thought.", "worse than you expected"),
+                                          ("Harder than I expected.", "worse than you expected"),
+                                          ("About what I expected.", "about as you expected")])
+def test_a_comparison_is_still_said_back_as_a_comparison(answer, went):
+    s, _, t = to_debrief("5")
+    assert f"Now you say it went {went}." in said(s.handle(p(answer), t))[0]
+
+
+def test_after_a_hard_call_the_goodbye_leaves_the_real_call_to_the_caller():
+    s, _, t = to_debrief("5")
+    s.handle(p("It was hard."), t)
+    out = said(s.handle(p("No thanks."), t + 30))
+    assert out == ["Okay. The real call can wait until you choose. You can call back any time. Bye for now."]
+
+
+# ------------------------------------------------------------ the last thing the line says
+def second_call_done(pred="7"):
+    s, _, t = to_debrief(pred)
+    s.handle(p("about a three"), t)
+    s.handle(key("1"), t + 30)
+    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+        s.handle(p(line), t + 40 + 10 * i)
+    s.handle(p("no that's all"), t + 80)
+    assert s.stage == "debrief" and s.calls_done == 2
+    return s, t + 100
+
+
+@pytest.mark.parametrize("answer", ["It went better than I thought.", "about a two", "It was okay.", "The same.",
+                                    "It was hard.", "Worse than I thought. A nine.", "I don't know.", "[key] 4"])
+def test_the_last_words_name_the_real_call_once_and_still_point_at_it(answer):
+    s, t = second_call_done()
+    msg = key(answer[-1]) if answer.startswith("[key]") else p(answer)
+    out = said(s.handle(msg, t))
+    assert len(out) == 1 and s.stage == "over"
+    assert out[0].count("real call") == 1, out[0]
+    assert out[0].endswith("Bye for now.")
+
+
+def test_after_the_second_call_better_ends_on_trying_it():
+    s, t = second_call_done()
+    out = said(s.handle(p("It went better than I thought."), t))[0]
+    assert out == ("Before the call you said 7 out of ten. Now you say it went better than you expected. "
+                   "That's worth remembering before the real call. Try it when you're ready. Bye for now.")
+
+
 # ------------------------------------------------- a stammered "I can't" is still "I can't"
 @pytest.mark.parametrize("words, kind", [
     ("I I can't do this. Sorry.", "stop"), ("I, I can't do this, sorry.", "stop"), ("I c can't do this", "stop"),

@@ -149,7 +149,8 @@ def test_signals(words, kind):
 def test_after_the_call_too_hard_is_an_answer_not_a_stop():
     s, _, _ = to_debrief()
     out = s.handle(p("It was too much. I can't do this."), 200)
-    assert s.stage == "offer_level" and s.felts == ["worse"] and "Want the same call again, same" in said(out)[0]
+    assert s.stage == "offer_level" and s.felts == ["hard"] and "Want the same call again, same" in said(out)[0]
+    assert "Now you say it was hard. And you ordered your repeat prescription." in said(out)[0]
 
 
 # --------------------------------------------------------------- pause: said, not pressed
