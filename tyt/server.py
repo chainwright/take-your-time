@@ -12,12 +12,14 @@ import asyncio
 import json
 import logging
 import os
+import random
 import time
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
+from .other_end import GREETING, OtherEnd, load_voices
 from .ring import ring_wav
 from .session import COACH_VOICE, INTRO, PATIENCE, Session, _env_voice
 from .voice import ClaudeVoice, Ctx
@@ -26,13 +28,20 @@ log = logging.getLogger("tyt")
 app = FastAPI()
 if os.environ.get("TYT_VOICE", "claude") == "claude" and os.environ.get("TYT_DEV") != "1":
     app.state.voice = ClaudeVoice()
+# Real people's names, kept outside the repository. With none, the line opens straight on
+# the practice call, exactly as it did before there was an other end.
+VOICES_DIR = os.environ.get("TYT_VOICES", "")
+
+
+def line_voices() -> list:
+    return load_voices(VOICES_DIR)
 
 
 def twiml(host: str) -> str:
     long = PATIENCE["long"]
     attrs = {
         "url": f"wss://{host}/relay",
-        "welcomeGreeting": INTRO,
+        "welcomeGreeting": GREETING if line_voices() else INTRO,
         "welcomeGreetingInterruptible": "dtmf",
         "interruptible": "any",
         "dtmfDetection": "true",
@@ -50,7 +59,8 @@ def twiml(host: str) -> str:
         "speechTimeout": str(long["speechTimeout"]),
         # Relay echoes each config change as an `info` message when it takes effect,
         # so the call log shows the voice and patience switches really happened.
-        "events": "config-updated",
+        # Speaker events time the caller's "Hello?" against the silence of The Other End.
+        "events": "speaker-events config-updated" if line_voices() else "config-updated",
         "ttsProvider": "ElevenLabs",
         "voice": _env_voice("TYT_COACH_VOICE", COACH_VOICE),
         "transcriptionProvider": "Deepgram",
@@ -150,6 +160,21 @@ async def ring() -> Response:
     return Response(ring_wav(), media_type="audio/wav")
 
 
+@app.get("/ring-us.wav")
+async def ring_us() -> Response:
+    return Response(ring_wav(us=True), media_type="audio/wav")
+
+
+@app.get("/voices/{name}")
+async def voice_clip(name: str) -> Response:
+    """Half a name, for Relay's `play`. Only the files of voices somebody has listened to."""
+    parts = ("a", "b", "thanks")
+    if name not in {f"{v.id}-{p}.wav" for v in line_voices() for p in parts}:
+        return Response(status_code=404)
+    p = Path(VOICES_DIR) / name
+    return Response(p.read_bytes(), media_type="audio/wav") if p.is_file() else Response(status_code=404)
+
+
 @app.get("/bench/clip/{name}")
 async def bench_clip(name: str, t: str = "") -> Response:
     """Bench R only: serve a stammer clip to Twilio's <Play>. Off unless TYT_BENCH_TOKEN is set."""
@@ -168,6 +193,10 @@ async def relay(ws: WebSocket) -> None:
     await ws.accept()
     host = os.environ.get("PUBLIC_HOST") or ws.headers.get("host", "")
     s = Session(ring_url=f"https://{host}/ring.wav" if host else "")
+    voices = line_voices()
+    if voices and host:
+        random.shuffle(voices)
+        s = OtherEnd(voices, f"https://{host}", s)
     lock = asyncio.Lock()
     voice = app.state.voice if hasattr(app.state, "voice") else None
 
@@ -183,7 +212,8 @@ async def relay(ws: WebSocket) -> None:
 
     async def ticker():
         while s.stage != "over":
-            await asyncio.sleep(TICK_S)
+            due = s.next_due() if isinstance(s, OtherEnd) else None    # a person's own pause ends on time
+            await asyncio.sleep(TICK_S if due is None else min(TICK_S, max(0.01, due - time.monotonic())))
             async with lock:
                 out = s.tick(time.monotonic())
                 for m in out:
@@ -197,8 +227,9 @@ async def relay(ws: WebSocket) -> None:
             now = time.monotonic()
             ev = {"t": time.time(), "call": s.call_sid or msg.get("callSid", ""), "in": msg.get("type"),
                   "text": msg.get("voicePrompt"), "last": msg.get("last")}
-            if msg.get("type") == "info":     # config echo: voice ids and turn settings, no caller words
-                ev["info"] = msg.get("value")
+            if msg.get("type") == "info":     # config echo and on/off events; never what was said
+                ev["name"] = msg.get("name")
+                ev["info"] = msg.get("value") if msg.get("name") != "tokensPlayed" else None
             bench(ev)
             async with lock:
                 out = s.handle(msg, now)
