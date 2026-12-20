@@ -279,3 +279,58 @@ def test_a_cut_off_start_at_the_offer_is_still_held():
     s, _, t = to_debrief("7")
     s.handle(p("about a three"), t)
     assert s.handle(p("I'd like"), t + 30) == [] and s.stage == "offer_level"
+
+
+# ----------------------------------------------------------- the request, said back cleanly
+@pytest.mark.parametrize("words, req", [
+    ("actually one more thing can it be in the morning", "can it be in the morning"),
+    ("one more thing can it be delivered to my house", "can it be delivered to your house"),
+    ("oh and also could i get a text when it's ready", "could you get a text when it's ready"),
+    ("yes one other thing do you open on sundays", "do you open on sundays"),
+    ("one more thing", ""), ("actually one more thing", ""),
+])
+def test_the_lead_in_is_not_part_of_the_request(words, req):
+    assert _as_request(words) == req
+
+
+# ---------------------------------------------------- two-two while the date is being typed
+def test_two_two_and_then_nothing_at_the_date_of_birth_is_the_request_for_more_time():
+    s, t = at("dob")
+    s.handle(key("2"), t)
+    assert s.handle(key("2"), t + 0.4) == []
+    out = []
+    for i in range(1, 30 * 4):
+        out += said(s.tick(t + 0.4 + i * 0.25))
+    assert out == [HOLD_ACK]                         # and no "I'm still here" for the two minutes asked for
+    for d in "01051990":
+        s.handle(key(d), t + 40)
+    assert said(s.handle(key("#"), t + 41)) == ["Thank you. That's the 1st of May, 1990?"]
+
+
+def test_a_date_that_starts_with_twenty_two_typed_slowly_is_still_that_date():
+    s, t = at("dob")
+    for i, d in enumerate("22"):
+        s.handle(key(d), t + 0.4 * i)
+    for i in range(1, 5 * 4):
+        s.tick(t + 0.4 + i * 0.25)
+    for d in "051990":
+        s.handle(key(d), t + 6)
+    assert said(s.handle(key("#"), t + 7)) == ["Thank you. That's the 22nd of May, 1990?"]
+
+
+def test_two_two_typed_straight_into_a_date_gets_no_wait_message():
+    s, t = at("dob")
+    out = []
+    for i, d in enumerate("22051990"):
+        out += said(s.handle(key(d), t + 0.5 * i))
+        out += said(s.tick(t + 0.5 * i + 0.25))
+    assert out == []
+
+
+def test_a_stray_key_before_the_typed_date_does_not_spoil_it():
+    s, t = at("dob")
+    s.handle(key("5"), t)
+    for d in "03031985":
+        s.handle(key(d), t + 20)
+    assert said(s.handle(key("#"), t + 21)) == ["Thank you. That's the 3rd of March, 1985?"]
+    assert s.summary()["keypad_id"] is True

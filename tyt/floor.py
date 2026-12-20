@@ -81,6 +81,8 @@ class Floor:
     last_dtmf: Optional[tuple] = None
     collecting_digits: bool = False  # set while the date-of-birth question is open: keys are the date
     keypad_digits: List[str] = field(default_factory=list)
+    keypad_times: List[float] = field(default_factory=list)
+    tap_held: bool = False            # "2 2" and nothing more while typing was taken as the request for time
     log: List[dict] = field(default_factory=list)
     # Seconds a finished-looking partial must stand still before the line answers it without
     # waiting for Relay to end the turn (None: wait for Relay, or for PARTIAL_FINAL_S).
@@ -316,6 +318,8 @@ class Floor:
                 return [Action("reply", f"[keypad] {typed}")] if typed else []
             if digit.isdigit():
                 self.keypad_digits.append(digit)
+                self.keypad_times = (self.keypad_times + [now])[-2:]
+                self.tap_held = False
             return []
         if digit == "2" and self.last_dtmf and self.last_dtmf[0] == "2" \
                 and now - self.last_dtmf[1] <= DOUBLE_TAP_WINDOW_S:
@@ -344,6 +348,14 @@ class Floor:
                 acts = self._turn_end(text, now, None, from_partial=True)
                 if acts:
                     return acts
+        if self.collecting_digits and self.keypad_digits == ["2", "2"] and not self.tap_held \
+                and len(self.keypad_times) == 2 and self.keypad_times[1] - self.keypad_times[0] <= DOUBLE_TAP_WINDOW_S \
+                and now - self.keypad_times[1] >= DOUBLE_TAP_WINDOW_S:
+            # Two-two and then nothing: not the start of a typed date but the request for more
+            # time that works everywhere else on the call. The digits stay, in case it was the 22nd.
+            self.tap_held = True
+            self.hold(now)
+            return [Action("say", HOLD_ACK)]
         if self.silence_started is None or now < self.agent_speaking_until:
             return []
         if now < self.hold_until:

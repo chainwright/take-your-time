@@ -155,7 +155,12 @@ class Call:
         if self.stage == "dob":
             if turn.startswith("[keypad]"):
                 self.keypad_id = True
-                self.dob_options = parse_date(" ".join(turn.split()[1:]), self.today)
+                typed = "".join(turn.split()[1:])
+                self.dob_options = parse_date(typed, self.today)
+                if not self.dob_options and len(typed) > 8:
+                    # A stray key before the date, a second try without hash, two-two for more
+                    # time: the date is the eight digits at one end. It is read back either way.
+                    self.dob_options = parse_date(typed[-8:], self.today) or parse_date(typed[:8], self.today)
             else:
                 self.dob_options = parse_date(turn, self.today)
                 self.dob_raw = turn
@@ -288,6 +293,12 @@ _OPENER_ONLY = re.compile(
     r"|^(?:can|could|may) i ask(?: you)?(?: something| a question| one more thing)?$")
 
 
+_OPENER_THEN = re.compile(
+    r"^(?:(?:there is|there's|there was|i have|i've got|i had|just)\s+)?"
+    r"(?:one more thing|one other thing|one more question|one thing|something else|another thing|"
+    r"another question|a quick question|a question)\s+")
+
+
 def _as_request(text: str) -> str:
     """The caller's request in the receptionist's mouth: "can I have it delivered to my
     flat" -> "can you have it delivered to your flat". "" when no request has been made
@@ -296,6 +307,12 @@ def _as_request(text: str) -> str:
     while t and t[0] in _LEADS:
         t = t[1:]
     if not t or _OPENER_ONLY.match(" ".join(t)):
+        return ""
+    # "one more thing, can it be in the morning": the announcement is not part of what was asked
+    t = _OPENER_THEN.sub("", " ".join(t)).split()
+    while t and t[0] in _LEADS:
+        t = t[1:]
+    if not t:
         return ""
     words = [_SWAP.get(w, w) for w in t[:16]]
     req = " ".join(words)

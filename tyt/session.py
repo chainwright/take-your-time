@@ -558,6 +558,8 @@ class Session:
     def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
         reply = self.call.hear(said)
         self.floor.collecting_digits = self.call.stage == "dob"
+        if not self.floor.collecting_digits:
+            self.floor.keypad_digits.clear()       # a date said aloud after a key or two: the keys are done with
         # While the date of birth is open, a date that has begun is a held turn too.
         self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
         out = self._say(reply, now, "receptionist", ring=ring)
