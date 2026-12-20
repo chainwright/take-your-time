@@ -15,6 +15,9 @@ if modal.is_local():
     image = image.pip_install_from_requirements(str(ROOT / "requirements.txt")).add_local_dir(
         str(ROOT / "tyt"), "/root/tyt", ignore=["**/__pycache__"])
 
+# Live call of 20.12: Relay cuts an answer sent while it still counts the caller's turn as open.
+# Off here until that is solved; Relay's own end of turn decides.
+image = image.env({"TYT_EARLY_CLOSE": "0"})
 app = modal.App("take-your-time", image=image)
 
 
