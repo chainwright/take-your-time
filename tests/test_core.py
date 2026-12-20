@@ -108,3 +108,12 @@ def test_unfinished_on_real_asr_fragments():
     for whole in ["Yes.", "Ok.", "No.", "Pharmacy, please.", "5.", "Harper.", "I'll say it.",
                   "Yes, that's right.", "March 3. 1985.", "Go.", "That's me.", "My name is Li.", "Wu.", "Bo Smith."]:
         assert not looks_unfinished(whole), whole
+
+
+def test_short_answers_and_ellipsis_are_finished():
+    # judges r1 (20.12): these held the floor forever and stalled the call
+    for done in ["Yes, it is.", "Yes I can", "That is all I need", "yes it is", "No, I can't", "Yeah it was", "I think it is"]:
+        assert not looks_unfinished(done), done
+    # still a block: the slot itself has not been said yet
+    for cut in ["my name is", "My date of birth is", "I need", "I would", "It's", "my number is"]:
+        assert looks_unfinished(cut), cut

@@ -25,6 +25,10 @@ TRAILING_INCOMPLETE = {
     "date", "number", "account", "name's", "names", "called", "it's", "because", "so", "that", "this", "your",
 }
 
+ANSWER_OPENERS = {"yes", "yeah", "yep", "yup", "no", "nope", "sure", "correct", "right"}
+ELLIPTIC_ENDINGS = {"is", "can", "would", "could", "was", "need", "want", "do", "am", "are", "did", "will", "have", "does"}
+PRONOUN_SUBJECTS = {"i", "it", "you", "we", "they", "he", "she", "that", "this"}
+
 UNITS = {
     "zero": 0, "oh": 0, "o": 0, "nought": 0, "one": 1, "two": 2, "three": 3,
     "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
@@ -83,6 +87,15 @@ def looks_unfinished(text: str) -> bool:
     if not toks:
         return True
     last = toks[-1]
+    # A short answer that opens with yes/no is a whole answer even when it ends on
+    # "is" or "can": "Yes, it is." / "No, I can't." (judges r1, 20.12: the line held
+    # "Yes, it is." forever and the call stalled at the confirm step).
+    if toks[0] in ANSWER_OPENERS and len(toks) <= 5:
+        return False
+    # Ellipsis after a pronoun subject ends a sentence: "that is all I need", "I think it is".
+    # "my name is" (no pronoun before "is") still waits for the name.
+    if last in ELLIPTIC_ENDINGS and len(toks) >= 3 and toks[-2] in PRONOUN_SUBJECTS:
+        return False
     if last in TRAILING_INCOMPLETE:
         return True
     # A trailing sound, not a word: "j", "ph", or a stammer the recogniser spells
