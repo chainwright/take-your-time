@@ -36,6 +36,11 @@ PARTIAL_FINAL_S = 7.0
 # Two identical finals closer together than the shortest silence Relay needs to end a turn
 # (700 ms on the yes/no questions) are one phrase reported twice, not a caller repeating it.
 DUPLICATE_S = 0.7
+# A question the caller's own sound cut off before it was asked is said again after this much
+# silence with no words. Longer than any wait Relay allows, so a spoken start would have
+# shown up as a partial by then; far short of the 15 s nudge, which says "I'm still here"
+# without saying what was asked.
+REASK_S = 5.0
 WORDS_PER_SECOND = 2.4    # estimate of our TTS speed, to know when we stopped
 
 NUDGE_1 = "I'm still here. Take all the time you need."
@@ -79,15 +84,23 @@ class Floor:
     partial_at: float = 0.0           # when it last changed: the caller's last sound we know of
     taken: str = ""                   # transcript already acted on from a partial; Relay may repeat it
     pending: Optional[Tuple[str, float]] = None   # (finished turn, second to answer it at)
+    asked: str = ""                   # the line's last question (nudges are not questions)
+    asked_at: float = 0.0
+    asked_until: float = 0.0
+    cut_at: Optional[float] = None    # the caller's sound stopped that question before it was asked
+    reasked: bool = False             # it has been said again once: never a third time
     last_final: Tuple[str, float] = ("", -1e9)
 
     # ------------------------------------------------------------ outbound
-    def agent_said(self, text: str, now: float) -> None:
+    def agent_said(self, text: str, now: float, nudge: bool = False) -> None:
         """We sent `text` to TTS. Silence is counted from when it should end."""
         dur = max(1.0, len(text.split()) / WORDS_PER_SECOND)
         self.agent_speaking_until = now + dur
         self.silence_started = now + dur
         self.nudges_given = 0
+        if not nudge:
+            self.asked, self.asked_at, self.asked_until = text, now, now + dur
+            self.cut_at, self.reasked = None, False
         self.log.append({"t": now, "agent": text})
 
     # ------------------------------------------------------------- inbound
@@ -108,6 +121,8 @@ class Floor:
         self.last_caller_activity = now
         self.silence_started = now
         self.nudges_given = 0
+        if text:
+            self.cut_at = None         # words: the caller is answering, whatever they heard
         if self.pending:               # the caller went on: the turn we were about to answer is not over
             self.buffer.append(self.pending[0])
             self.pending = None
@@ -140,7 +155,13 @@ class Floor:
 
     def on_interrupt(self, spoken_before_cut: str, now: float) -> List[Action]:
         """Caller made a sound while we talked: Relay already stopped TTS."""
+        if self.cut_at is not None:
+            self.cut_at = now          # another sound: they may be trying; wait from here
+        elif self.asked and not self.reasked and now < self.asked_until \
+                and not self._question_heard(spoken_before_cut, now):
+            self.cut_at = now
         self.agent_speaking_until = now
+        self.asked_until = min(self.asked_until, now)
         self.last_caller_activity = now
         self.silence_started = now
         if self.partial:
@@ -150,8 +171,27 @@ class Floor:
         self.log.append({"t": now, "interrupted_after": spoken_before_cut})
         return []
 
+    def _question_heard(self, played: str, now: float) -> bool:
+        """Did the question itself get out before the cut? What follows the question mark
+        (the keypad offer, "press one…") can be lost without the caller being lost."""
+        m = re.match(r".*?\?", self.asked, re.S)
+        core = _norm(m.group(0) if m else self.asked).split()
+        if played.strip():
+            return _norm(played).split()[:len(core)] == core
+        return now >= self.asked_at + len(core) / WORDS_PER_SECOND
+
+    def reask_due(self, now: float) -> bool:
+        """True once, when a cut-off question has met REASK_S of silence and no words."""
+        if self.cut_at is None or now - self.cut_at < REASK_S or now < self.hold_until:
+            return False
+        if self.partial or self.buffer or self.pending or self.keypad_digits:
+            return False
+        self.cut_at = None
+        return True
+
     def on_dtmf(self, digit: str, now: float) -> List[Action]:
         self.log.append({"t": now, "dtmf": digit})
+        self.cut_at = None
         if digit == "*":
             return [Action("end", "caller pressed star")]
         if self.collecting_digits:
@@ -202,7 +242,7 @@ class Floor:
             return []
         n = self.nudges_given + 1
         start = self.silence_started
-        self.agent_said(due, now)
+        self.agent_said(due, now, nudge=True)
         # a nudge is not a new question: keep counting from the same silence
         self.silence_started = start
         self.agent_speaking_until = now + max(1.0, len(due.split()) / WORDS_PER_SECOND)

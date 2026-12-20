@@ -170,6 +170,12 @@ class Session:
         if self.stage in ("predict", "debrief") and self._one_at is not None and now - self._one_at >= ONE_WAIT_S:
             self._one_at = None
             return self._key_reply("1", now)
+        if self.floor.reask_due(now):
+            again = self._asking()
+            if again:
+                out = self._say(again, now, self.speaker)
+                self.floor.reasked = True
+                return out
         return self._run(self.floor.tick(now), now)
 
     # internals ---------------------------------------------------------
@@ -193,6 +199,26 @@ class Session:
         if self.stage == "call" and self.call and self.call.stage == "confirm_dob":
             return "quick"
         return "long"
+
+    def _asking(self) -> str:
+        """What the line was asking, for a caller whose own sound cut the question off.
+        Short, in the voice that asked, and no word about who interrupted whom."""
+        if self.stage == "predict":
+            what = "for a number, zero to ten: how badly might it go?"
+        elif self.stage == "debrief":
+            what = "how badly the call went: zero to ten, or in your own words."
+        elif self.stage == "offer_level":
+            what = "if you'd like the same call again. Press one to try it, or star to stop."
+        elif self.stage == "call":
+            shown = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", self.floor.asked)
+            what = {"reason": "how I can help, whenever you're ready.",
+                    "name": "for your name, whenever you're ready.",
+                    "dob": "for your date of birth. Say it, or type it on the keypad, whenever you're ready.",
+                    "confirm_dob": f"if your date of birth is {shown.group(0)}." if shown else "",
+                    "done": "if there's anything else you need."}.get(self.call.stage, "")
+        else:
+            what = ""
+        return f"I'm still here. I was asking {what}" if what else ""
 
     def _at_anything_else(self) -> bool:
         return self.stage == "call" and bool(self.call) and self.call.stage == "done"
