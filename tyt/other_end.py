@@ -151,7 +151,7 @@ def reveal(now: Listener, before: Optional[Listener] = None) -> str:
         head = f"{_num(max(1, before.first_sound)).capitalize()} the first time. {_num(at).capitalize()} this time."
     line = f"{head} {name} needed {_num(need)}."
     if before is None:
-        line += (" On the phone, silence sounds like a dead line. It wasn't." if now.kind == "hello"
+        line += (" On the phone, silence sounds like the line went dead. It hadn't." if now.kind == "hello"
                  else f" {name} had heard you. The answer was on its way.")
     return line
 

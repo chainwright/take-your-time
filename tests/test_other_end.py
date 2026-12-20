@@ -67,8 +67,8 @@ def test_hello_into_the_silence_does_not_end_it_and_both_numbers_are_told():
     c.wait(8)
     t, name = c.played()[-2]
     assert name == "j-b.wav" and abs(t + 0.14 - silence - 9.0) < 0.1      # heard after their nine seconds
-    assert ("You spoke at four seconds. Jamie needed nine. On the phone, silence sounds like a dead line. "
-            "It wasn't.") in c.texts()
+    assert ("You spoke at four seconds. Jamie needed nine. On the phone, silence sounds like the line went dead. "
+            "It hadn't.") in c.texts()
     assert NEXT_CALLER in c.texts()
 
 
