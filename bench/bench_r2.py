@@ -173,6 +173,8 @@ def cmd_run(a) -> None:
     print(_price(c))
     if c["usd_per_started_minute"] > a.budget:
         sys.exit(f"this run can cost ${c['usd_per_started_minute']:.2f}; --budget is ${a.budget:.2f}. Nothing was called.")
+    max_calls = int(a.budget / c["usd_per_minute_all_parts"] + 1e-9)      # every call is under a minute; redials count
+    print(f"The budget of ${a.budget:.2f} covers {max_calls} calls, redials included; the run stops there.")
     live = os.environ.get("TYT_NUMBER", "")
     if not a.to.startswith("sip:") and a.to == live:
         sys.exit("--to is the practice line (TYT_NUMBER). The bench needs a number or SIP address of its own.")
@@ -221,7 +223,7 @@ def cmd_run(a) -> None:
                 restore = (numbers[0].sid, numbers[0].voice_url, numbers[0].voice_method)
                 client.incoming_phone_numbers(numbers[0].sid).update(voice_url=want, voice_method="POST")
         runner = Runner(client, bench, out, st, to=a.to, from_=a.from_ or a.to, clip_url=clip_url, fetch=fetch,
-                        record=a.record, max_load=a.max_load)
+                        record=a.record, max_load=a.max_load, max_calls=max_calls)
         try:
             runner.run(plan, clips, resume=a.resume, limit=a.limit, redo_dropped=a.redo_dropped)
         except RuntimeError as e:

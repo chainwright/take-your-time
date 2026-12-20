@@ -73,6 +73,7 @@ class Runner:
     def __init__(self, client, bench: Bench, out: Path, stimuli: List[dict], *, to: str, from_: str,
                  clip_url: Callable[[str], str], fetch: Callable[[str], bytes], record: str = "caller",
                  max_load: float = 1.0, load_wait_s: float = 900.0, tries: int = 2, stop_after: int = 5,
+                 max_calls: Optional[int] = None,
                  rules: Optional[Rules] = None, say: Callable[[str], None] = print,
                  sleep: Callable[[float], None] = time.sleep, load: Callable[[], float] = lambda: os.getloadavg()[0]):
         if record not in ("caller", "answering"):
@@ -82,6 +83,7 @@ class Runner:
         self.to, self.from_, self.clip_url, self.fetch, self.record = to, from_, clip_url, fetch, record
         self.max_load, self.load_wait_s, self.tries, self.stop_after = max_load, load_wait_s, tries, stop_after
         self.rules, self.say, self.sleep, self.load = rules, say, sleep, load
+        self.max_calls, self.dialled = max_calls, 0      # redials count: this is the money limit
         self.cores = os.cpu_count() or 1
         (out / "rec").mkdir(parents=True, exist_ok=True)
 
@@ -112,7 +114,11 @@ class Runner:
     def call(self, p: dict, attempt: int) -> dict:
         aid = p["run"] if attempt == 1 else f'{p["run"]}x{attempt}'
         stim = self.stimuli[p["clip"]]
+        if self.max_calls is not None and self.dialled >= self.max_calls:
+            raise RuntimeError(f"the budget covers {self.max_calls} calls and they are made; "
+                               "run again with --resume and a new --budget to carry on")
         load_start = self._wait_for_quiet()
+        self.dialled += 1
         self.bench.runs[aid] = {"arm": p["arm"], "clip": p["clip"]}
         self.bench.current = aid
         kw = {"record": True, "recording_channels": "dual", "trim": "do-not-trim"} if self.record == "caller" else {}

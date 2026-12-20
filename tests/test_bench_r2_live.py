@@ -198,6 +198,15 @@ def test_five_bad_calls_in_a_row_stop_the_run_and_resume_carries_on(rig):
     assert tw.created[-1]["aid"] == "r0006"
 
 
+def test_the_budget_counts_redials_and_stops_the_run(rig):
+    lost = fake.Faults(drop_audio=(1.0, 2.0))
+    tw = FakeTwilio(rig.bench, rig.scripts, rig.tmp, faults=lambda aid: lost if aid == "r0002" else None)
+    runner, tw, _ = rig.make(tw, max_calls=3)
+    with pytest.raises(RuntimeError, match="budget covers 3 calls"):
+        runner.run(rig.plan, rig.clips)
+    assert [c["aid"] for c in tw.created] == ["r0001", "r0002", "r0002x2"]
+
+
 def test_no_call_is_placed_while_the_machine_is_busy(rig):
     runner, tw, said = rig.make(load=lambda: 29.0, load_wait_s=20)
     with pytest.raises(RuntimeError, match="load stayed above"):
