@@ -26,7 +26,7 @@ from typing import List, Optional
 
 from .floor import HOLD_ACK, Action, Floor
 from .normalize import collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks
-from .receptionist import SCENARIOS, Call, _is_bare_closing, _is_done, check_wording
+from .receptionist import SCENARIOS, Call, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
 from . import care
 
@@ -607,7 +607,8 @@ class Session:
         if self.call.stage == "name":
             # "And could it be delivered?" carries the request on. "Daniel Harper", said over
             # the question by someone who knew what was coming, is the name: never asked twice.
-            return t[0] in _GOES_ON or "?" in said
+            # The same when the request is carried on and the name follows it in one breath.
+            return (t[0] in _GOES_ON or "?" in said) and not given_name(collapse(said))
         if self.call.stage == "dob":
             return not _chunks(t)          # no part of a date in it: the rest of the name
         return False

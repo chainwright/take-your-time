@@ -143,11 +143,21 @@ class Call:
         """Caller finished a turn (floor holder decided). Return what to say."""
         text = collapse(turn)
         s = self.scenario
-        if self.stage == "reason":
-            self.stage = "name"
-            return self._slot("ask_name")
-        if self.stage == "name":
-            self.name = _name_from(text)
+        if self.stage in ("reason", "name"):
+            # Many callers rehearse the whole opening and say it in one go. Being asked for a
+            # name they have just got out is the worst thing this line could do to them, so
+            # what was said is taken wherever it was said. The date is read back either way.
+            told = given_name(text)
+            self.name = told or self.name or (_name_from(text) if self.stage == "name" else None)
+            if not self.dob_options and (told or self.stage == "name" or _BIRTH.search(text)):
+                self.dob_options = parse_date(turn, self.today)
+                self.dob_raw = turn if self.dob_options else ""
+            if not self.name:
+                self.stage = "name"
+                return self._slot("ask_name")
+            if self.dob_options:
+                self.stage = "confirm_dob"
+                return self._line("readback", date=self.dob_options[0].text)
             self.stage = "dob"
             # The keypad is offered with the question, before any block, never in the
             # silence after it (judges r1: choosing it up front cost 8 s of every call).
@@ -339,6 +349,19 @@ def _after_no(text: str) -> str:
     while t and (t[0] in _NO or t[0] in DATE_LEAD_INS - {"yes", "yeah", "okay", "ok", "sure"}):
         t = t[1:]
     return " ".join(t)
+
+
+_BIRTH = re.compile(r"\b(?:birth|born|birthday|dob)\b")
+_TOLD = re.compile(r"\b(?:my|the) (?:full )?(?:name is|name's|names)\s+"
+                   r"(?!(?:wrong|not|on|spelled|spelt|missing|misspelled|different|still|a|in|under)\b)(.+)")
+_NAME_ENDS = re.compile(r"\s*\b(?:and|date|born|birth|birthday|dob|the|i|i'd|i'm|i've|my|sorry|calling|from|please|\d\S*)\b.*")
+
+
+def given_name(text: str) -> Optional[str]:
+    """The name in "… my name is Daniel Harper, I'd like …"; None when none was said that plainly.
+    `text` is collapsed. "This is …" is left out: it opens a reason as often as a name."""
+    m = _TOLD.search(text)
+    return (_NAME_ENDS.sub("", m.group(1)).strip().title() or None) if m else None
 
 
 def _name_from(text: str) -> str:

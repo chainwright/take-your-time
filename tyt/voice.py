@@ -220,6 +220,8 @@ def vet(text: str, ctx: Ctx) -> str:
     t = (text or "").strip().strip('"')
     if not t or len(t.split()) > 35 or check_wording(t):
         return ctx.line
+    if re.search(r"\d\s?/\s?\d", t):      # the recogniser's "03/03/1985", read out beside the date itself
+        return ctx.line
     if ctx.must_keep and ctx.must_keep not in t:
         return ctx.line
     return t

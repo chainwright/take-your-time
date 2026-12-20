@@ -428,7 +428,7 @@ def test_server_says_the_scripted_line_when_the_voice_is_late(monkeypatch):
     with TestClient(app).websocket_connect("/relay") as ws:
         start_call(ws)
         t0 = time.monotonic()
-        ws.send_text(json.dumps({"type": "prompt", "voicePrompt": "My name is Daniel Harper.", "last": True}))
+        ws.send_text(json.dumps({"type": "prompt", "voicePrompt": "My repeat prescription, please.", "last": True}))
         m = json.loads(ws.receive_text())
         waited = time.monotonic() - t0
         ws.send_text(json.dumps({"type": "dtmf", "digit": "*"}))
