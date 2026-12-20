@@ -243,31 +243,59 @@ class Call:
 
 KEYPAD_OFFER = LINES[1]["keypad"]
 ANYTHING_ELSE = LINES[1]["anything_else"]
-_DONE_PHRASES = ("that's all", "that is all", "that's it", "that is it", "nothing else",
-                 "all good", "i'm good", "i am good", "i'm fine", "i am fine", "all done")
+# Everything a caller says to mean "nothing else". A turn is a closing only when it is made
+# of these and nothing more: "No. Actually, one more thing" and "no, can it be delivered"
+# are not (a leading "no" used to end the call whatever followed it).
+_CLOSERS = sorted((
+    "no", "nope", "nah", "nothing", "nothing else", "nothing more", "not right now", "not today",
+    "not at the moment", "i don't think so", "i dont think so", "don't think so",
+    "that's all", "that is all", "thats all", "that's it", "that is it", "thats it",
+    "that's everything", "that is everything", "that's all i need", "that's all i needed",
+    "that is all i need", "all good", "all done", "i'm good", "i am good", "im good", "i'm fine",
+    "i am fine", "i'm done", "we're done", "for now", "for today", "thank you very much",
+    "thank you so much", "thanks very much", "thanks a lot", "thank you", "thanks", "cheers",
+    "bye", "goodbye", "bye bye", "ok", "okay", "great", "lovely", "perfect",
+), key=len, reverse=True)
+_CLOSER = re.compile(r"(?:%s)(?:\s+|$)" % "|".join(re.escape(c) for c in _CLOSERS))
+_BARE = {"no", "nope", "nah", "nothing", "ok", "okay", "great", "lovely", "perfect"}
 _SWAP = {"i": "you", "i'm": "you're", "im": "you're", "me": "you", "my": "your", "mine": "yours",
          "myself": "yourself", "i've": "you've", "i'd": "you'd", "i'll": "you'll", "am": "are"}
 
 
 def _is_done(text: str) -> bool:
     """The caller has nothing else: "no", "no thanks", "that's all", "thanks, bye"."""
+    t, seen = text.strip(), False
+    while t:
+        m = _CLOSER.match(t)
+        if not m:
+            return False
+        seen, t = True, t[m.end():]
+    return seen
+
+
+def _is_bare_closing(text: str) -> bool:
+    """A closing of one small word ("No.", "Okay."): the likeliest to be the start of more."""
     t = text.split()
-    if not t:
-        return False
-    if t[0] in {"no", "nope", "nah", "nothing", "bye", "goodbye"} and "but" not in t:
-        return True
-    if any(p in text for p in _DONE_PHRASES):
-        return True
-    return all(w in {"thanks", "thank", "you", "cheers", "bye", "ok", "okay", "great", "lovely"} for w in t)
+    return bool(t) and all(w in _BARE for w in t) and len(t) == 1
+
+
+_LEADS = {"yes", "yeah", "yep", "yup", "sure", "actually", "oh", "and", "also", "please", "no", "wait", "sorry", "well"}
+# The caller announces a request without making it yet: the receptionist says "go ahead".
+_OPENER_ONLY = re.compile(
+    r"^(?:(?:there is|there's|there was|i have|i've got|i had|just)\s+)?"
+    r"(?:one more thing|one other thing|one more|one thing|something else|another thing|"
+    r"a question|another question|one more question|a quick question)$"
+    r"|^(?:can|could|may) i ask(?: you)?(?: something| a question| one more thing)?$")
 
 
 def _as_request(text: str) -> str:
     """The caller's request in the receptionist's mouth: "can I have it delivered to my
-    flat" -> "can you have it delivered to your flat". "" for a bare "yes"."""
+    flat" -> "can you have it delivered to your flat". "" when no request has been made
+    yet: a bare "yes", "actually, one more thing", "can I ask something"."""
     t = text.split()
-    while t and t[0] in {"yes", "yeah", "yep", "yup", "sure", "actually", "oh", "and", "also", "please"}:
+    while t and t[0] in _LEADS:
         t = t[1:]
-    if not t:
+    if not t or _OPENER_ONLY.match(" ".join(t)):
         return ""
     words = [_SWAP.get(w, w) for w in t[:16]]
     req = " ".join(words)

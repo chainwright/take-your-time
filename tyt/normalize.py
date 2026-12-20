@@ -29,6 +29,11 @@ ANSWER_OPENERS = {"yes", "yeah", "yep", "yup", "no", "nope", "sure", "correct", 
 ELLIPTIC_ENDINGS = {"is", "can", "would", "could", "was", "need", "want", "do", "am", "are", "did", "will", "have", "does"}
 PRONOUN_SUBJECTS = {"i", "it", "you", "we", "they", "he", "she", "that", "this"}
 
+# "Yes, it is." / "No, I can." end a short answer; "No, I need" does not.
+SHORT_ANSWER_ENDINGS = {"is", "was", "can", "could", "would", "do", "did", "does", "am", "are", "will", "have"}
+# "can you", "could I": a question that stopped after its first two words.
+QUESTION_STARTS = {"can", "could", "would", "will", "do", "did", "does", "should", "may"}
+
 WHOLE_BEFORE_THAT = {"was", "is", "repeat", "about", "do", "for", "mean", "what's", "whats", "spell", "catch"}
 
 UNITS = {
@@ -83,6 +88,10 @@ def collapse(text: str) -> str:
     return " ".join(out)
 
 
+def _asks_and_stops(toks: List[str]) -> bool:
+    return len(toks) >= 2 and toks[-1] in ("you", "i", "we") and toks[-2] in QUESTION_STARTS
+
+
 def looks_unfinished(text: str) -> bool:
     """True when a turn probably stopped inside a block, not at its end."""
     toks = [t for t in tokens(text) if t not in FILLERS]
@@ -92,11 +101,18 @@ def looks_unfinished(text: str) -> bool:
     # A short answer that opens with yes/no is a whole answer even when it ends on
     # "is" or "can": "Yes, it is." / "No, I can't." (judges r1, 20.12: the line held
     # "Yes, it is." forever and the call stalled at the confirm step).
-    if toks[0] in ANSWER_OPENERS and len(toks) <= 5:
-        return False
+    # But "No, can I" / "No, I need" is a "no" followed by a sentence that has only begun.
+    body = toks[1:] if toks[0] in ANSWER_OPENERS else toks
+    if len(body) < len(toks) and len(toks) <= 5:
+        if not body or body[-1] not in TRAILING_INCOMPLETE:
+            return _asks_and_stops(toks)
+        if len(body) >= 2 and body[-2] in PRONOUN_SUBJECTS and body[-1] in SHORT_ANSWER_ENDINGS:
+            return False
+    if _asks_and_stops(toks):
+        return True
     # Ellipsis after a pronoun subject ends a sentence: "that is all I need", "I think it is".
     # "my name is" (no pronoun before "is") still waits for the name.
-    if last in ELLIPTIC_ENDINGS and len(toks) >= 3 and toks[-2] in PRONOUN_SUBJECTS:
+    if last in ELLIPTIC_ENDINGS and len(body) >= 3 and toks[-2] in PRONOUN_SUBJECTS:
         return False
     # "Sorry, what was that?" / "can you repeat that" end on "that" and are whole questions.
     if last in ("that", "this") and len(toks) >= 2 and toks[-2] in WHOLE_BEFORE_THAT:

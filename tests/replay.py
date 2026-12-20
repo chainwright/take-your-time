@@ -40,8 +40,8 @@ def run(evs: List[dict], until: Optional[float] = None, session: Optional[Sessio
     s = session or Session(today=date(2026, 12, 20))
     out: List[Tuple[float, dict]] = []
     evs = sorted(evs, key=lambda e: e["t"])
-    end = until if until is not None else (evs[-1]["t"] if evs else 0.0)
-    now, i = 0.0, 0
+    end = until if until is not None else (evs[-1]["t"] + step if evs else 0.0)
+    now, i = (evs[0]["t"] if session and evs else 0.0), 0
     while now <= end + 1e-9 and s.stage != "over":
         while i < len(evs) and evs[i]["t"] <= now + 1e-9:
             out += [(evs[i]["t"], m) for m in s.handle(to_message(evs[i]), evs[i]["t"])]

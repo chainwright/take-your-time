@@ -1,5 +1,7 @@
 """The three faults measured on the self-call of 20.12.2026, replayed from its recorded events."""
 from tyt.floor import NUDGE_1, PARTIAL_FINAL_S
+from datetime import date
+
 from tyt.session import Session
 
 from replay import inbound, run, spoken
@@ -49,7 +51,8 @@ def test_a_block_seen_only_as_a_partial_is_still_held():
 
 
 def test_whole_turn_seen_only_as_a_partial_waits_longer_than_relay_would():
-    s, _ = run(inbound("selfcall4_07e51c.jsonl"), until=30)
+    """The safety net on its own (the line's early answers switched off)."""
+    s, _ = run(inbound("selfcall4_07e51c.jsonl"), until=30, session=Session(today=date(2026, 12, 20), early_close=False))
     s, out = run([{"t": 31.0, "in": "prompt", "text": "I need my repeat prescription.", "last": False}], until=45, session=s)
     said = spoken(out, since=31)
     assert [x for _, x in said] == ["Sure. Can I take your name, please?"]

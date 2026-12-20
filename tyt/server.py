@@ -124,6 +124,9 @@ async def phone_token(k: str = "") -> Response:
     return Response(json.dumps({"token": tok.to_jwt()}), media_type="application/json")
 
 
+# How often silence is looked at. The line's own end-of-turn waits (1.5-4 s) are met to
+# within this; at 1 s a "No, that's all" could wait 2.5 s instead of 1.5.
+TICK_S = 0.25
 BENCH_LOG = os.environ.get("TYT_BENCH_LOG")   # bench R: one JSON line per Relay event and per our decision
 
 
@@ -180,7 +183,7 @@ async def relay(ws: WebSocket) -> None:
 
     async def ticker():
         while s.stage != "over":
-            await asyncio.sleep(1.0)
+            await asyncio.sleep(TICK_S)
             async with lock:
                 out = s.tick(time.monotonic())
                 for m in out:

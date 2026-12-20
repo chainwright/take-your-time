@@ -25,7 +25,7 @@ from typing import List, Optional
 
 from .floor import Action, Floor
 from .normalize import collapse, date_started, looks_unfinished, tokens, UNITS, TENS
-from .receptionist import SCENARIOS, Call, check_wording
+from .receptionist import SCENARIOS, Call, _is_bare_closing, _is_done, check_wording
 from .ring import RING_S
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
@@ -55,6 +55,26 @@ MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "ph
               "doctor": "doctor", "gp": "doctor", "appointment": "doctor",
               "bank": "bank", "card": "bank"}
 ONE_WAIT_S = 1.5    # after "1" in the prediction, wait this long for a "0" (ten)
+
+# When the line answers. Relay ends a turn after 2 s of silence when its end-of-turn model is
+# sure (0.9), otherwise after 5 s. On the calls of 20.12 it was unsure after one finished
+# sentence in four ("My name is Daniel Harper.", "No. That's all. Thank you.", "About a 3."),
+# and the caller sat in 5-7 s of dead air. So the line decides for itself, from the partial
+# transcripts, and Relay's long patience stays as it is underneath:
+#   - a turn that looks unfinished is never answered early (the floor holds it, as before);
+#   - a sentence the recogniser has closed with a full stop or question mark is answered
+#     after FINISHED_S of silence: what Relay already gives in three turns out of four;
+#   - words that read as finished but carry no full stop wait UNMARKED_S, nearly Relay's cap:
+#     "Can it be delivered", block, "to my house" keeps its time;
+#   - "No, that's all" after "Anything else?" needs CLOSE_S; nobody adds to that;
+#   - a bare "No." waits BARE_NO_S, even when Relay has ended the turn: "No… actually,
+#     one more thing" is one turn.
+# TYT_EARLY_CLOSE=0 switches all of it off (Relay's timing alone).
+FINISHED_S = 2.5
+UNMARKED_S = 4.0
+CLOSE_S = 1.5
+BARE_NO_S = 3.0
+REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
 
 # ElevenLabs voice ids. Coach: ConversationRelay's documented en-US default. Receptionist:
 # the documented en-GB default (twilio.com/docs/voice/conversationrelay/voice-configuration),
@@ -109,10 +129,14 @@ class Session:
     speaker: str = "coach"       # who is talking now
     voice: str = ""              # the voice id Relay is set to (the TwiML voice = coach)
     patience: str = "long"       # turn-detection settings in force (TwiML starts at long)
+    early_close: bool = field(default_factory=lambda: os.environ.get("TYT_EARLY_CLOSE", "1") != "0")
     _one_at: Optional[float] = None
+    _closed_at: float = -1e9     # when the receptionist last said goodbye
 
     def __post_init__(self) -> None:
         self.voice = self.voice or self.coach_voice
+        self.floor.settle = self._settle
+        self.floor.linger = self._linger
 
     # Relay messages ----------------------------------------------------
     def handle(self, msg: dict, now: float) -> List[dict]:
@@ -170,9 +194,35 @@ class Session:
             return "quick"
         return "long"
 
-    def _say(self, t: str, now: float, speaker: str = "coach") -> List[dict]:
+    def _at_anything_else(self) -> bool:
+        return self.stage == "call" and bool(self.call) and self.call.stage == "done"
+
+    def _settle(self, whole: str) -> Optional[float]:
+        """Seconds a still partial transcript must stand before the line answers it.
+        None: leave the end of the turn to Relay."""
+        if not self.early_close or self._wanted_patience() == "quick":
+            return None                # yes/no questions: Relay ends those turns in 0.7-1.5 s
+        if self.floor.unfinished(whole):
+            return None
+        if self.stage == "menu" and not _menu_choice(whole):
+            return None
+        if self.stage == "predict" and _number(whole) is None:
+            return None
+        if self.stage == "debrief" and not _answers_debrief(whole):
+            return None
+        if self._at_anything_else() and _is_done(collapse(whole)):
+            return BARE_NO_S if _is_bare_closing(collapse(whole)) else CLOSE_S
+        return FINISHED_S if whole.rstrip()[-1:] in ".?!" else UNMARKED_S
+
+    def _linger(self, whole: str) -> float:
+        """Silence a turn needs even after Relay has ended it."""
+        if self.early_close and self._at_anything_else() and _is_bare_closing(collapse(whole)):
+            return BARE_NO_S
+        return 0.0
+
+    def _say(self, t: str, now: float, speaker: str = "coach", ring: bool = True) -> List[dict]:
         out: List[dict] = []
-        ring = False
+        want_ring, ring = ring, False
         if speaker != self.speaker:
             voice = self.coach_voice
             if speaker == "receptionist":
@@ -180,7 +230,7 @@ class Session:
             if voice and voice != self.voice:
                 out.append({"type": "config", "language": {"voice": voice}})   # applies from the next text
                 self.voice = voice
-            if speaker == "receptionist" and self.ring_url:
+            if speaker == "receptionist" and self.ring_url and want_ring:
                 out.append({"type": "play", "source": self.ring_url})
                 ring = True
             self.speaker = speaker
@@ -220,21 +270,21 @@ class Session:
             self.floor.unfinished = looks_unfinished   # blocks matter from here on
             self.call = Call(SCENARIOS[self.scenario_key], today=self.today)
             return self._say(self.call.opening(), now, "receptionist")
+        if self.stage == "debrief" and now - self._closed_at <= REOPEN_S and _reopens(said):
+            # The caller went on after a long pause: the goodbye came too soon. Back to the
+            # receptionist, no ring, and the practice call is not counted twice.
+            self.stage = "call"
+            self.call.stage = "done"
+            self.calls_done -= 1
+            return self._call_turn(said, now, ring=False)
         if self.stage == "call":
-            reply = self.call.hear(said)
-            self.floor.collecting_digits = self.call.stage == "dob"
-            # While the date of birth is open, a date that has begun is a held turn too.
-            self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
-            out = self._say(reply, now, "receptionist")
-            keep = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", reply)
-            out[-1]["_voice"] = {"line": reply, "must_keep": keep.group(0) if keep else
-                                 ("keypad" if self.call.stage == "dob" and "keypad" in reply else None),
-                                 "caller": said, "place": self.call.scenario.place,
-                                 "manner": self.manner}
-            if self.call.stage == "over":
-                return out + self._debrief(now + len(reply.split()) / 2.4)
-            return out
+            return self._call_turn(said, now)
         if self.stage == "debrief":
+            words = set(tokens(collapse(said)))
+            if words and words <= _THANKS:
+                return []              # "Thank you." over the goodbye is not an answer to the question
+            if words & {"bye", "goodbye"} and not _answers_debrief(said):
+                return self._finish(now, lead="Okay.")
             after, felt = _rating(said), _felt(said)
             if after is not None and self.prediction is not None:
                 felt = "better" if after < self.prediction else "worse" if after > self.prediction else "same"
@@ -252,6 +302,22 @@ class Session:
                 return self._level_up(now) if self.offer == "busier" else self._again(now)
             return self._finish(now, lead="Okay.")
         return []
+
+    def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
+        reply = self.call.hear(said)
+        self.floor.collecting_digits = self.call.stage == "dob"
+        # While the date of birth is open, a date that has begun is a held turn too.
+        self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
+        out = self._say(reply, now, "receptionist", ring=ring)
+        keep = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", reply)
+        out[-1]["_voice"] = {"line": reply, "must_keep": keep.group(0) if keep else
+                             ("keypad" if self.call.stage == "dob" and "keypad" in reply else None),
+                             "caller": said, "place": self.call.scenario.place,
+                             "manner": self.manner}
+        if self.call.stage == "over":
+            self._closed_at = now
+            return out + self._debrief(now + len(reply.split()) / 2.4)
+        return out
 
     def _step_up_fits(self) -> bool:
         """A busier receptionist only after a call that went no worse than feared."""
@@ -361,6 +427,22 @@ def _yes(said: str) -> bool:
         return True
     t = tokens(collapse(said))
     return bool(t) and t[0] in {"yes", "yeah", "yep", "sure", "ok", "okay", "one", "1"}
+
+
+_THANKS = {"thanks", "thank", "you", "cheers", "very", "much", "so"}
+_REOPEN = re.compile(r"^(?:no |oh |sorry |wait |well |and |um |uh )*"
+                     r"(?:actually|also|one more thing|one other thing|something else|another thing|"
+                     r"(?:can|could|may|would|will|do|does|is) (?:i|you|it|they|that|there)\b)")
+
+
+def _answers_debrief(said: str) -> bool:
+    return _rating(said) is not None or _felt(said) is not None
+
+
+def _reopens(said: str) -> bool:
+    """Said over the goodbye: a request that belongs to the practice call, not a rating."""
+    t = " ".join(tokens(collapse(said)))
+    return bool(_REOPEN.match(t)) and not _answers_debrief(said)
 
 
 def _only_empty(t: str) -> bool:

@@ -52,6 +52,7 @@ HOLD_ACK = "Of course. I'll wait."
 class Action:
     kind: str                 # "say" | "reply" | "end"
     text: str = ""            # for "say": exact words; for "reply": the caller's full turn
+    early: bool = False       # a "reply" the line decided on a partial, before Relay ended the turn
 
 
 @dataclass
@@ -69,9 +70,11 @@ class Floor:
     collecting_digits: bool = False  # set while the date-of-birth question is open: keys are the date
     keypad_digits: List[str] = field(default_factory=list)
     log: List[dict] = field(default_factory=list)
-    # Seconds of silence a finished turn needs before it is answered (None: no opinion).
-    # The session sets it for the few turns it wants sooner or later than Relay gives them.
+    # Seconds a finished-looking partial must stand still before the line answers it without
+    # waiting for Relay to end the turn (None: wait for Relay, or for PARTIAL_FINAL_S).
     settle: Callable[[str], Optional[float]] = lambda whole: None
+    # Seconds of silence a turn needs even after Relay has ended it (a bare "No." may go on).
+    linger: Callable[[str], float] = lambda whole: 0.0
     partial: str = ""                 # the open turn's latest unfinalized transcript (memory only)
     partial_at: float = 0.0           # when it last changed: the caller's last sound we know of
     taken: str = ""                   # transcript already acted on from a partial; Relay may repeat it
@@ -128,12 +131,12 @@ class Floor:
         if not whole or held:
             return []  # mid-block: hold the floor, say nothing
         self.buffer.clear()
-        need = self.settle(whole) or 0.0
+        need = self.linger(whole)
         # Without partial prompts we cannot time the caller's silence; Relay's own wait stands.
         if spoke_at is not None and now - spoke_at < need:
             self.pending = (whole, spoke_at + need)
             return []
-        return [Action("reply", whole)]
+        return [Action("reply", whole, early=from_partial)]
 
     def on_interrupt(self, spoken_before_cut: str, now: float) -> List[Action]:
         """Caller made a sound while we talked: Relay already stopped TTS."""
@@ -143,7 +146,7 @@ class Floor:
         if self.partial:
             self.partial_at = now
         if self.pending:
-            self.pending = (self.pending[0], max(self.pending[1], now + (self.settle(self.pending[0]) or 0.0)))
+            self.pending = (self.pending[0], max(self.pending[1], now + self.linger(self.pending[0])))
         self.log.append({"t": now, "interrupted_after": spoken_before_cut})
         return []
 
