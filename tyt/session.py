@@ -42,6 +42,7 @@ ASK_AFTER_SECOND = "Zero to ten, or in your own words: how badly did that one go
 OFFER_BUSIER = ("Want the same call again with a busier receptionist? Brisker, never rude, and I still wait "
                 "as long as you need. Press one to try it, or star to stop.")
 OFFER_SAME = "Want the same call again, same receptionist? Press one for that, or star to stop."
+OFFER_KEYS = "Press one for the call again, or star to stop."
 LEVEL_UP = "Okay. Same call, busier receptionist."
 SAME_AGAIN = "Okay. Same call again."
 WENT = {"better": "better than you expected", "same": "about as you expected", "worse": "worse than you expected"}
@@ -177,6 +178,10 @@ class Session:
             self.transcript.append({"t": now, "error": msg.get("description")})
         return []
 
+    def spoke(self, scripted: str, spoken: str, now: float) -> None:
+        """The server reports the words that really went to TTS after the model re-worded a line."""
+        self.floor.voiced(scripted, spoken, now)
+
     def tick(self, now: float) -> List[dict]:
         if self.stage == "over":
             return []
@@ -191,6 +196,7 @@ class Session:
             again = self._asking()
             if again:
                 out = self._say(again, now, self.speaker, keep=False)
+                self.transcript[-1]["reask"] = True
                 self.floor.reasked = True
                 return out
         return self._run(self.floor.tick(now), now)
@@ -220,7 +226,9 @@ class Session:
     def _asking(self) -> str:
         """What the line was asking, for a caller whose own sound cut the question off.
         Short, in the voice that asked, and no word about who interrupted whom."""
-        if self.stage == "predict":
+        if self.stage == "menu":
+            what = "which call you'd like: one for pharmacy, two for doctor, three for bank."
+        elif self.stage == "predict":
             what = "for a number, zero to ten: how badly might it go?"
         elif self.stage == "debrief":
             what = "how badly the call went: zero to ten, or in your own words."
@@ -370,13 +378,24 @@ class Session:
                 out += self._finish(now, early=True)
             elif a.kind == "reply":
                 self.transcript.append({"t": now, "caller": a.text})
-                out += self._turn(a.text, now)
+                out += self._turn(a.text, now, now if a.at is None else a.at)
             elif a.kind == "aside":
                 self.transcript.append({"t": now, "caller": a.text})
                 out += self._aside(a.text, now)
         return out
 
-    def _turn(self, said: str, now: float) -> List[dict]:
+    def _pick_up(self, now: float) -> List[dict]:
+        """The caller made a sound or said "okay" while the coach was still talking. If that
+        stopped the coach, carry on from the sentence that was cut; if not, it plays on."""
+        rest = self.floor.rest()
+        if rest:
+            return self._say(rest, now, keep=False)
+        self.floor.reask_later(now)
+        return []
+
+    def _turn(self, said: str, now: float, at: Optional[float] = None) -> List[dict]:
+        at = now if at is None else at
+        keyed = said.startswith("[key]")
         if self.stage == "stepped_out":
             pick = care.choice(said)
             if pick == "go":
@@ -399,6 +418,9 @@ class Session:
         if self.stage == "menu":
             key = _menu_choice(said)
             if not key:
+                if not keyed and now < self.floor.agent_speaking_until:
+                    self.floor.reask_later(now)
+                    return []          # a word over the welcome: the choices are being said right now
                 return self._say(MENU_PROMPT, now)
             self.scenario_key = key
             self.stage = "predict"
@@ -425,6 +447,9 @@ class Session:
             if words & {"bye", "goodbye"} and not _answers_debrief(said):
                 return self._finish(now, lead="Okay.")
             after, felt = _rating(said), _felt(said)
+            if after is None and not keyed and (felt is None or _backchannel(said)) \
+                    and not self.floor.question_out(at):
+                return self._pick_up(now)      # "okay" under the summary is not the rating
             if after is not None and self.prediction is not None:
                 felt = "better" if after < self.prediction else "worse" if after > self.prediction else "same"
             self.afters.append(after)
@@ -437,9 +462,13 @@ class Session:
             self.floor.unfinished = looks_unfinished   # quick patience: a cut "y-" must not read as "no"
             return self._say(self._reflect() + " " + (OFFER_BUSIER if self.offer == "busier" else OFFER_SAME), now)
         if self.stage == "offer_level":
+            if _no(said):
+                return self._finish(now, lead="Okay.")         # stopping is allowed at any moment
+            if not keyed and not self.floor.question_out(at, strict=True):
+                return self._pick_up(now)      # nothing said before the offer was out is consent
             if _yes(said):
                 return self._level_up(now) if self.offer == "busier" else self._again(now)
-            return self._finish(now, lead="Okay.")
+            return self._say(OFFER_KEYS, now, keep=False)
         return []
 
     def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
@@ -548,6 +577,10 @@ class Session:
         out.append({"type": "end", "handoffData": json.dumps(self.summary())})
         return out
 
+    def diagnostics(self) -> dict:
+        """Counts for the call log: how Relay reported this call. No words."""
+        return _diag(self)
+
     def summary(self) -> dict:
         c = self.call
         return {
@@ -566,11 +599,36 @@ class Session:
         }
 
 
+def _diag(s: "Session") -> dict:
+    f = s.floor
+    return {"over_line": f.over_line, "echoes_dropped": f.echoes, "repeats_dropped": f.repeats,
+            "early_answers": sum(1 for e in f.log if e.get("from_partial")),
+            "reasked": sum(1 for e in s.transcript if e.get("reask"))}
+
+
 def _yes(said: str) -> bool:
     if said.startswith("[key] 1"):
         return True
     t = tokens(collapse(said))
-    return bool(t) and t[0] in {"yes", "yeah", "yep", "sure", "ok", "okay", "one", "1"}
+    return bool(t) and t[0] in {"yes", "yeah", "yep", "sure", "ok", "okay", "alright", "please", "one", "1"}
+
+
+_NO = re.compile(r"^(?:oh |um |uh |well |okay |ok )*(?:no|nope|nah|stop|bye|goodbye|enough|not now|not today|"
+                 r"maybe later|another time|i'm done|i am done|im done|that's all|thats all|that's enough|"
+                 r"thats enough|i don't|i dont|i'd rather not|id rather not|star)\b")
+_BACKCHANNEL = {"okay", "ok", "right", "yeah", "yes", "yep", "mm", "mhm", "mhmm", "mmhmm", "hmm", "hm", "uh",
+                "huh", "um", "oh", "ah", "sure", "thanks", "thank", "you", "alright", "good", "great", "fine",
+                "cool", "got", "it", "i", "see"}
+
+
+def _no(said: str) -> bool:
+    return bool(_NO.match(" ".join(tokens(collapse(said)))))
+
+
+def _backchannel(said: str) -> bool:
+    """Only the small words people say while someone else is still talking."""
+    words = tokens(collapse(said))
+    return bool(words) and set(words) <= _BACKCHANNEL
 
 
 _THANKS = {"thanks", "thank", "you", "cheers", "very", "much", "so"}

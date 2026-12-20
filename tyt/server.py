@@ -28,6 +28,11 @@ if os.environ.get("TYT_VOICE", "claude") == "claude" and os.environ.get("TYT_DEV
     app.state.voice = ClaudeVoice()
 
 
+def _report_input() -> str:
+    v = os.environ.get("TYT_REPORT_INPUT", "speech")
+    return v if v in ("none", "dtmf", "speech", "any") else "speech"
+
+
 def twiml(host: str) -> str:
     long = PATIENCE["long"]
     attrs = {
@@ -51,6 +56,10 @@ def twiml(host: str) -> str:
         # Relay echoes each config change as an `info` message when it takes effect,
         # so the call log shows the voice and patience switches really happened.
         "events": "config-updated",
+        # Report what the caller says while the line itself is talking (Relay's default since
+        # May 2025 is "none": on the self-call of 20.12 "Yes, it is." said under the read-back
+        # never reached us). The floor holder drops the line's own echo and double reports.
+        "reportInputDuringAgentSpeech": _report_input(),
         "ttsProvider": "ElevenLabs",
         "voice": _env_voice("TYT_COACH_VOICE", COACH_VOICE),
         "transcriptionProvider": "Deepgram",
@@ -58,7 +67,7 @@ def twiml(host: str) -> str:
     }
     if os.environ.get("TYT_RELAY_DEFAULTS") == "1":
         # bench R baseline: Relay's own turn-taking, none of our patience settings
-        for k in ("turnDetection", "eotThreshold", "turnMinSilence", "speechTimeout"):
+        for k in ("turnDetection", "eotThreshold", "turnMinSilence", "speechTimeout", "reportInputDuringAgentSpeech"):
             attrs.pop(k, None)
     if not attrs["voice"]:
         attrs.pop("voice")
@@ -177,6 +186,7 @@ async def relay(ws: WebSocket) -> None:
             if ctx and voice is not None:
                 t0 = time.monotonic()
                 m["token"] = await voice.say(Ctx(**ctx))
+                s.spoke(ctx["line"], m["token"], time.monotonic())
                 bench({"t": time.time(), "call": s.call_sid, "voiced": m["token"],
                        "scripted": m["token"] == ctx.get("line"), "ms": round((time.monotonic() - t0) * 1000)})
             await ws.send_text(json.dumps(m))
@@ -213,4 +223,4 @@ async def relay(ws: WebSocket) -> None:
         pass
     finally:
         t.cancel()
-        log.info("call %s summary %s", s.call_sid, json.dumps(s.summary()))
+        log.info("call %s summary %s relay %s", s.call_sid, json.dumps(s.summary()), json.dumps(s.diagnostics()))
