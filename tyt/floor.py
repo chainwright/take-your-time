@@ -152,6 +152,17 @@ class Floor:
         run = " " + " ".join(words) + " "
         return any(run in " " + _norm(line) + " " for line in self.saying)
 
+    def more(self, text: str, now: float) -> bool:
+        """Is the caller saying something beyond the words the line is already answering?
+        The recogniser still polishing those words (same count or fewer) is not it."""
+        text = (text or "").strip()
+        if not text or self.echo(text, now):
+            return False
+        if not self.taken:
+            return True
+        rest = _after(text, self.taken)
+        return bool(rest) if rest is not None else len(_norm(text).split()) > len(_norm(self.taken).split())
+
     # ------------------------------------------------------------- inbound
     def on_prompt(self, text: str, last: bool, now: float) -> List[Action]:
         """Relay `prompt` message. With partial prompts on, `last` marks turn end."""

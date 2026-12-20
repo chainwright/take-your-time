@@ -41,3 +41,14 @@ def ring_wav(us: bool = False) -> bytes:
         w.setframerate(RATE)
         w.writeframes(bytes(frames))
     return buf.getvalue()
+
+
+def hush_wav() -> bytes:
+    """0.1 s of nothing. Playing it is how the line stops itself mid-sentence (Session._hush)."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(b"\0\0" * (RATE // 10))
+    return buf.getvalue()

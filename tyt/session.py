@@ -84,6 +84,7 @@ FINISHED_S = 2.5
 UNMARKED_S = 4.0
 CLOSE_S = 1.5
 BARE_NO_S = 3.0
+HUSH_TAIL_S = 2.0   # our clock of when the line stops talking is an estimate: speech may run a little longer
 REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
 
 # The receptionist's wording comes from a model and takes 0.5-0.8 s (longer on a poor network).
@@ -156,6 +157,11 @@ class Session:
     early_close: bool = field(default_factory=lambda: os.environ.get("TYT_EARLY_CLOSE", "1") != "0")
     stepped_out: int = 0         # times the role was stopped because the caller asked (tyt/care.py)
     ended: str = ""              # done | star | stopped | support
+    hush_url: str = ""           # a moment of silence; played over a guarded answer, it stops it
+    guarded: int = 0             # answers sent while Relay still counted the caller's turn as open
+    hushed: int = 0              # guarded answers the line stopped because the caller went on
+    _relay_open: bool = False    # partials have come and Relay has not ended the turn
+    _guard: bool = False         # the last thing said was sent guarded: stopping it is up to us
     _one_at: Optional[float] = None
     _foreseen: Optional[tuple] = None   # the standing words foresee() has already answered for
     _line: tuple = (MENU_PROMPT, "coach")       # the last question, and who asked it
@@ -173,6 +179,42 @@ class Session:
 
     # Relay messages ----------------------------------------------------
     def handle(self, msg: dict, now: float) -> List[dict]:
+        hush = self._hush(msg, now)
+        if msg.get("type") == "prompt":
+            self._relay_open = not msg.get("last", True)
+        return hush + self._guarded(self._handle(msg, now))
+
+    def _guarded(self, out: List[dict]) -> List[dict]:
+        """Relay cuts anything said while it still counts the caller's turn as open: 10 ms after
+        an early answer came an `interrupt`, and the caller heard nothing for 8 s (live call of
+        20.12). So an early answer goes out as not interruptible, and _hush stops it instead."""
+        said = [m for m in out if m.get("type") in ("text", "play")]
+        if not said:
+            return out
+        self._guard = self._relay_open
+        if self._guard:
+            self.guarded += 1
+            for m in said:
+                m["interruptible"], m["preemptible"] = False, m is said[-1]   # a preemptible ring would be cut by the words after it
+        return out
+
+    def _hush(self, msg: dict, now: float) -> List[dict]:
+        """The caller goes on (or presses a key) over a guarded answer: stop talking.
+        A new message replaces a preemptible one, so the line plays a moment of silence."""
+        if not self._guard or not self.hush_url:
+            return []
+        if now >= self.floor.agent_speaking_until + HUSH_TAIL_S:
+            self._guard = False
+            return []
+        kind = msg.get("type")
+        if kind != "dtmf" and not (kind == "prompt" and self.floor.more(msg.get("voicePrompt", ""), now)):
+            return []
+        self._guard = False
+        self.hushed += 1
+        self.floor.on_interrupt("", now)
+        return [{"type": "play", "source": self.hush_url, "interruptible": False}]
+
+    def _handle(self, msg: dict, now: float) -> List[dict]:
         kind = msg.get("type")
         if kind == "setup":
             self.call_sid = msg.get("callSid", "")
@@ -234,6 +276,9 @@ class Session:
         self.floor.voiced(scripted, spoken, now)
 
     def tick(self, now: float) -> List[dict]:
+        return self._guarded(self._tick(now))
+
+    def _tick(self, now: float) -> List[dict]:
         if self.stage == "over":
             return []
         if self.stage in ("predict", "debrief") and self._one_at is not None and now - self._one_at >= ONE_WAIT_S:
@@ -717,6 +762,7 @@ class Session:
 def _diag(s: "Session") -> dict:
     f = s.floor
     return {"over_line": f.over_line, "echoes_dropped": f.echoes, "repeats_dropped": f.repeats,
+            "guarded": s.guarded, "hushed": s.hushed,
             "early_answers": sum(1 for e in f.log if e.get("from_partial")),
             "reasked": sum(1 for e in s.transcript if e.get("reask"))}
 

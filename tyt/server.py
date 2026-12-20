@@ -23,7 +23,7 @@ from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
 from .ear import Ear
 from .other_end import GREETING, OtherEnd, load_voices
-from .ring import ring_wav
+from .ring import hush_wav, ring_wav
 from .session import COACH_VOICE, INTRO, PATIENCE, Session, _env_voice
 from .voice import BUDGET_S as VOICE_BUDGET_S, Ahead, ClaudeVoice, Ctx
 
@@ -189,6 +189,11 @@ def bench(event: dict) -> None:
             f.write(json.dumps(event) + "\n")
 
 
+@app.get("/hush.wav")
+async def hush() -> Response:
+    return Response(hush_wav(), media_type="audio/wav")
+
+
 @app.get("/ring.wav")
 async def ring() -> Response:
     """The hand-over ring, fetched by Relay's `play` message. Generated, not a stored file."""
@@ -260,7 +265,7 @@ async def ear_stream(ws: WebSocket) -> None:
 async def relay(ws: WebSocket) -> None:
     await ws.accept()
     host = os.environ.get("PUBLIC_HOST") or ws.headers.get("host", "")
-    s = Session(ring_url=f"https://{host}/ring.wav" if host else "")
+    s = Session(ring_url=f"https://{host}/ring.wav" if host else "", hush_url=f"https://{host}/hush.wav" if host else "")
     voices = line_voices()
     if voices and host:
         random.shuffle(voices)
