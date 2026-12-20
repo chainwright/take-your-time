@@ -16,8 +16,9 @@ Pure logic, no I/O: feed events with a clock value, get actions back.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
 from .normalize import looks_unfinished
 
@@ -26,6 +27,15 @@ SECOND_NUDGE_S = 45.0     # then +30 s: offer "tap twice"
 REPEAT_NUDGE_S = 90.0     # afterwards a quiet reminder every 90 s
 HOLD_EXTRA_S = 120.0      # "2 2" pressed: stay silent this much longer
 DOUBLE_TAP_WINDOW_S = 3.0
+# Relay sometimes sends partial prompts and then never the final one (self-call 20.12: the
+# caller's "No. That's all." stayed a partial and the call hung on "I'm still here"). After
+# this much unbroken silence the last partial is taken as the turn. Longer than the longest
+# wait Relay itself allows (speechTimeout 5 s; the slowest final on that call came 5.7 s
+# after its last partial), shorter than the first nudge. An unfinished partial is still held.
+PARTIAL_FINAL_S = 7.0
+# Two identical finals closer together than the shortest silence Relay needs to end a turn
+# (700 ms on the yes/no questions) are one phrase reported twice, not a caller repeating it.
+DUPLICATE_S = 0.7
 WORDS_PER_SECOND = 2.4    # estimate of our TTS speed, to know when we stopped
 
 NUDGE_1 = "I'm still here. Take all the time you need."
@@ -59,6 +69,14 @@ class Floor:
     collecting_digits: bool = False  # set while the date-of-birth question is open: keys are the date
     keypad_digits: List[str] = field(default_factory=list)
     log: List[dict] = field(default_factory=list)
+    # Seconds of silence a finished turn needs before it is answered (None: no opinion).
+    # The session sets it for the few turns it wants sooner or later than Relay gives them.
+    settle: Callable[[str], Optional[float]] = lambda whole: None
+    partial: str = ""                 # the open turn's latest unfinalized transcript (memory only)
+    partial_at: float = 0.0           # when it last changed: the caller's last sound we know of
+    taken: str = ""                   # transcript already acted on from a partial; Relay may repeat it
+    pending: Optional[Tuple[str, float]] = None   # (finished turn, second to answer it at)
+    last_final: Tuple[str, float] = ("", -1e9)
 
     # ------------------------------------------------------------ outbound
     def agent_said(self, text: str, now: float) -> None:
@@ -72,19 +90,49 @@ class Floor:
     # ------------------------------------------------------------- inbound
     def on_prompt(self, text: str, last: bool, now: float) -> List[Action]:
         """Relay `prompt` message. With partial prompts on, `last` marks turn end."""
+        text = (text or "").strip()
+        if self.taken:
+            # Relay's transcript of this turn still starts with words we have already acted on.
+            rest = _after(text, self.taken)
+            if last:
+                self.taken = ""
+            if rest is not None:
+                if not rest:
+                    return []          # nothing new: not the caller speaking again
+                text = rest
+        if last and text and _norm(text) == self.last_final[0] and now - self.last_final[1] < DUPLICATE_S:
+            return []                  # one phrase, reported twice
         self.last_caller_activity = now
         self.silence_started = now
         self.nudges_given = 0
+        if self.pending:               # the caller went on: the turn we were about to answer is not over
+            self.buffer.append(self.pending[0])
+            self.pending = None
         if not last:
+            self.partial, self.partial_at = text, now
             return []
-        text = (text or "").strip()
+        self.last_final = (_norm(text), now)
+        spoke_at = self.partial_at if self.partial else None
+        self.partial = ""
+        return self._turn_end(text, now, spoke_at)
+
+    def _turn_end(self, text: str, now: float, spoke_at: Optional[float], from_partial: bool = False) -> List[Action]:
         if text:
             self.buffer.append(text)
         whole = " ".join(self.buffer).strip()
-        self.log.append({"t": now, "caller": text, "held": self.unfinished(whole)})
-        if not whole or self.unfinished(whole):
+        held = self.unfinished(whole)
+        entry = {"t": now, "caller": text, "held": held}
+        if from_partial:
+            entry["from_partial"] = True
+        self.log.append(entry)
+        if not whole or held:
             return []  # mid-block: hold the floor, say nothing
         self.buffer.clear()
+        need = self.settle(whole) or 0.0
+        # Without partial prompts we cannot time the caller's silence; Relay's own wait stands.
+        if spoke_at is not None and now - spoke_at < need:
+            self.pending = (whole, spoke_at + need)
+            return []
         return [Action("reply", whole)]
 
     def on_interrupt(self, spoken_before_cut: str, now: float) -> List[Action]:
@@ -92,6 +140,10 @@ class Floor:
         self.agent_speaking_until = now
         self.last_caller_activity = now
         self.silence_started = now
+        if self.partial:
+            self.partial_at = now
+        if self.pending:
+            self.pending = (self.pending[0], max(self.pending[1], now + (self.settle(self.pending[0]) or 0.0)))
         self.log.append({"t": now, "interrupted_after": spoken_before_cut})
         return []
 
@@ -119,7 +171,18 @@ class Floor:
         return []
 
     def tick(self, now: float) -> List[Action]:
-        """Call about once a second. Returns a nudge when silence is long."""
+        """Call a few times a second. Answers a turn whose time has come; nudges when silence is long."""
+        if self.pending and now >= self.pending[1]:
+            whole, self.pending = self.pending[0], None
+            return [Action("reply", whole)]
+        if self.partial:
+            wait = self.settle(" ".join(self.buffer + [self.partial]))
+            if now - self.partial_at >= (PARTIAL_FINAL_S if wait is None else wait):
+                text, self.partial = self.partial, ""
+                self.taken = f"{self.taken} {text}".strip()
+                acts = self._turn_end(text, now, None, from_partial=True)
+                if acts:
+                    return acts
         if self.silence_started is None or now < self.agent_speaking_until:
             return []
         if now < self.hold_until:
@@ -142,3 +205,24 @@ class Floor:
         self.agent_speaking_until = now + max(1.0, len(due.split()) / WORDS_PER_SECOND)
         self.nudges_given = n
         return [Action("say", due)]
+
+
+def _norm(text: str) -> str:
+    return " ".join(re.sub(r"[^\w' ]+", " ", (text or "").lower()).split())
+
+
+def _after(text: str, taken: str) -> Optional[str]:
+    """What `text` adds to `taken`, if it starts with the same words ("" = nothing new).
+    None when it is a different transcript. Punctuation and case are the recogniser's."""
+    have, words = _norm(taken).split(), text.split()
+    seen = [_norm(w) for w in words]
+    i = j = 0
+    while i < len(words) and j < len(have):
+        if not seen[i]:
+            i += 1
+            continue
+        if seen[i] != have[j]:
+            return None
+        i += 1
+        j += 1
+    return " ".join(words[i:]).strip() if j == len(have) else ""
