@@ -1,0 +1,266 @@
+"""When the caller is upset, wants to stop, asks for a pause or for help.
+
+Before: every one of these was taken as the answer to the receptionist's question
+("I can't do this." became the caller's name). Now:
+
+  pause  ("give me a moment", "hold on")   the receptionist stays in role and waits 120 s,
+                                           the spoken twin of pressing two twice
+  stop   ("I can't do this", "I want to stop", "this is too much")
+  help   ("I don't know what to say")      the role stops; the coach, in its own voice, offers
+                                           a pause, to carry on, or to finish (keys or words)
+  crisis (the short lexicon of the SLP review, ADV-13-2)
+                                           the role stops, the review's words, no offer of a
+                                           level; the line stays a while and then ends
+
+The line is not a therapist: no advice, no naming of feelings, none of the banned words.
+"""
+import pytest
+
+from tyt import care
+from tyt.floor import FIRST_NUDGE_S, HOLD_ACK, HOLD_EXTRA_S, NUDGE_1
+from tyt.receptionist import check_wording
+from tyt.session import BYE_FIRST_CALL_UNFINISHED, BYE_STAR_HARD, Session
+
+from replay import run
+from test_loop import TODAY, key, p, said, to_debrief
+
+DOB_Q = "Thanks. And your date of birth? Say it, or type it on the keypad: day, month, year, then hash."
+
+
+def at_dob():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle(key("1"), 1)
+    s.handle(key("7"), 2)
+    s.handle(p("repeat prescription"), 10)
+    assert said(s.handle(p("Sam Lee"), 20)) == [DOB_Q]
+    return s
+
+
+def voices(out):
+    return [m["language"]["voice"] for m in out if m.get("type") == "config" and "language" in m]
+
+
+def texts(out):
+    return [m["token"] for t, m in out if m.get("type") == "text"]
+
+
+# ---------------------------------------------------------------- stop: the role steps aside
+@pytest.mark.parametrize("words", ["I can't do this.", "I want to stop.", "This is too much.", "Sorry, I can't.",
+                                   "I'm panicking.", "Stop. Please stop.", "It's too hard.", "I give up."])
+def test_an_upset_caller_stops_the_role_and_gets_three_ways_on(words):
+    s = at_dob()
+    out = s.handle(p(words), 30)
+    assert voices(out) == [s.coach_voice]                       # the receptionist is gone
+    (line,) = said(out)
+    assert line == care.STEP_OUT and not check_wording(line)
+    assert all(w in line for w in ("pause", "carry on", "finish", "two", "one", "star"))
+    assert s.stage == "stepped_out" and s.call.stage == "dob" and s.call.name == "Sam Lee"
+    assert not [m for m in out if m.get("type") == "end"]
+
+
+def test_one_carries_on_from_the_same_question_without_a_ring():
+    s = at_dob()
+    s.ring_url = "https://example.test/ring.wav"
+    s.handle(p("I can't do this."), 30)
+    out = s.handle(key("1"), 40)
+    assert said(out) == [care.BACK, DOB_Q]
+    assert voices(out) == [s.receptionist_voice] and not [m for m in out if m.get("type") == "play"]
+    assert s.stage == "call" and s.call.stage == "dob"
+    assert "the 1st of May, 1990" in said(s.handle(p("the first of May 1990"), 60))[0]
+
+
+@pytest.mark.parametrize("words", ["Carry on.", "Yes, carry on.", "Continue, please.", "I'm ready.", "Go on."])
+def test_carry_on_can_be_said(words):
+    s = at_dob()
+    s.handle(p("I want to stop."), 30)
+    assert said(s.handle(p(words), 40)) == [care.BACK, DOB_Q]
+
+
+def test_two_is_a_pause_with_no_nudges_and_one_ends_it():
+    s = at_dob()
+    s.handle(p("This is too much."), 30)
+    assert said(s.handle(key("2"), 40)) == [care.PAUSED]
+    s, out = run([], until=40 + HOLD_EXTRA_S, session=s)
+    assert texts(out) == []
+    assert said(s.handle(key("1"), 165)) == [care.BACK, DOB_Q]
+
+
+@pytest.mark.parametrize("words", ["Finish.", "Stop.", "No, I'm done.", "I don't want to carry on.", "I can't."])
+def test_finish_ends_gently_with_no_push_to_the_real_call(words):
+    s = at_dob()
+    s.handle(p("I can't do this."), 30)
+    out = s.handle(p(words), 40)
+    assert said(out) == [BYE_FIRST_CALL_UNFINISHED] and out[-1]["type"] == "end"
+    assert "real call" not in said(out)[0]
+
+
+def test_star_ends_and_after_a_finished_call_the_real_call_is_left_to_the_caller():
+    s = at_dob()
+    s.handle(p("I can't do this."), 30)
+    out = s.handle(key("*"), 40)
+    assert said(out) == [BYE_FIRST_CALL_UNFINISHED] and out[-1]["type"] == "end"
+    s, _, _ = to_debrief()                     # one call done, the second one stopped half way
+    s.handle(p("about a three"), 200)
+    s.handle(key("1"), 220)
+    assert s.stage == "call" and s.calls_done == 1
+    s.handle(p("I can't do this."), 240)
+    out = s.handle(p("finish"), 250)
+    assert said(out) == [BYE_STAR_HARD] and "now is a good time" not in said(out)[0]
+
+
+def test_words_that_choose_nothing_get_the_keys_again_briefly():
+    s = at_dob()
+    s.handle(p("I can't do this."), 30)
+    out = s.handle(p("I don't know."), 40)
+    assert said(out) == [care.KEYS] and len(care.KEYS.split()) <= 14 and s.stage == "stepped_out"
+
+
+def test_silence_after_stepping_out_gets_the_usual_patient_nudge_not_a_goodbye():
+    s = at_dob()
+    s.handle(p("I can't do this."), 30)
+    s, out = run([], until=30 + 12 + FIRST_NUDGE_S + 1, session=s)
+    assert texts(out) == [NUDGE_1] and s.stage == "stepped_out"
+
+
+# ------------------------------------------------------------ what must NOT stop the call
+@pytest.mark.parametrize("words", [
+    "I want to stop a payment.", "I can't do it on Thursday.", "I can't go on Thursday.",
+    "Can you help me with a prescription?", "I need help with my repeat prescription.",
+    "I'd like to stop my direct debit.", "Hold on, it's the first of May.", "Wait, no, the second.",
+    "I'm hopeless at phone calls.", "One.", "I can't remember the name of it.", "Can I stop taking them?"])
+def test_ordinary_requests_are_not_signals(words):
+    assert care.signal(words) is None
+
+
+@pytest.mark.parametrize("words,kind", [
+    ("I can't do this", "stop"), ("i cannot do this anymore", "stop"), ("Okay. I want to stop now.", "stop"),
+    ("Can we stop?", "stop"), ("this is all too much for me", "stop"), ("I'm freaking out", "stop"),
+    ("Give me a moment.", "pause"), ("Hold on.", "pause"), ("Hang on a second.", "pause"), ("One moment, please.", "pause"),
+    ("Sorry, just a minute.", "pause"), ("Bear with me.", "pause"), ("I need a break.", "pause"), ("Wait.", "pause"),
+    ("Can you give me a minute?", "pause"), ("I don't know what to say.", "help"), ("What do I say?", "help"),
+    ("I'm stuck.", "help"), ("Help.", "help?"), ("Can you help me?", "help?"),
+    ("I want to kill myself.", "crisis"), ("I can't go on.", "crisis"), ("I just want to end it all", "crisis"),
+    ("it's hopeless", "crisis"), ("sometimes I think about suicide", "crisis"), ("I've been self-harming", "crisis")])
+def test_signals(words, kind):
+    assert care.signal(words) == kind
+
+
+def test_after_the_call_too_hard_is_an_answer_not_a_stop():
+    s, _, _ = to_debrief()
+    out = s.handle(p("It was too much. I can't do this."), 200)
+    assert s.stage == "offer_level" and s.felts == ["hard"] and "Want the same call again, same" in said(out)[0]
+    assert "Now you say it was hard. And you ordered your repeat prescription." in said(out)[0]
+
+
+# --------------------------------------------------------------- pause: said, not pressed
+def test_give_me_a_moment_is_the_spoken_two_two_and_the_receptionist_stays():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle(key("1"), 1)
+    s.handle(key("7"), 2)
+    s.handle(p("repeat prescription"), 10)
+    out = s.handle(p("Give me a moment."), 20)
+    assert said(out) == [HOLD_ACK] and voices(out) == [] and s.stage == "call" and s.call.stage == "name"
+    s, out = run([], until=20 + HOLD_EXTRA_S, session=s)
+    assert texts(out) == []
+    assert said(s.handle(p("Sam Lee"), 145)) == [DOB_Q] and s.call.name == "Sam Lee"
+
+
+def test_hold_on_is_acknowledged_from_the_partial_and_the_half_said_answer_is_kept():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle(key("1"), 1)
+    s.handle(key("7"), 2)
+    s.handle(p("repeat prescription"), 10)
+    assert s.handle(p("My name is"), 20) == []                     # held
+    evs = [{"t": 22.0, "in": "prompt", "text": "Hold on.", "last": False},
+           {"t": 27.0, "in": "prompt", "text": "Hold on.", "last": True}]
+    s, out = run(evs, until=40, session=s)
+    assert texts(out) == [HOLD_ACK] and out[0][0] <= 22.0 + 2.75
+    assert said(s.handle(p("Sam Lee"), 60)) == [DOB_Q] and s.call.name == "Sam Lee"
+
+
+def test_one_moment_is_not_a_yes_to_the_date_read_back():
+    s = at_dob()
+    s.handle(p("the first of May 1990"), 30)
+    assert said(s.handle(p("One moment."), 40)) == [HOLD_ACK] and s.call.stage == "confirm_dob"
+
+
+# ----------------------------------------------------------------------------- help
+def test_i_dont_know_what_to_say_gets_the_question_in_plain_words_from_the_coach():
+    s = at_dob()
+    out = s.handle(p("I don't know what to say."), 30)
+    (line,) = said(out)
+    assert voices(out) == [s.coach_voice] and s.stage == "stepped_out"
+    assert "date of birth" in line and "one to carry on" in line and not check_wording(line)
+    assert said(s.handle(key("1"), 40)) == [care.BACK, DOB_Q]
+
+
+def test_at_how_can_i_help_a_bare_can_you_help_me_stays_in_the_call():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle(key("1"), 1)
+    s.handle(key("7"), 2)
+    s.handle(p("Can you help me?"), 10)
+    assert s.stage == "call" and s.speaker == "receptionist"
+
+
+# --------------------------------------------------------------------------- crisis
+CRISIS = ("It sounds like things are really hard right now. This line is a practice tool and can't support "
+          "you with that. In the US you can call or text 988; in the UK, Samaritans on 116 123. If you're in "
+          "danger, call emergency services. I'll stay on the line while you note that.")
+
+
+def test_the_crisis_words_are_the_reviewed_ones():
+    assert care.CRISIS == CRISIS and not check_wording(CRISIS)
+
+
+@pytest.mark.parametrize("where", ["call", "debrief", "stepped_out", "predict"])
+def test_crisis_words_stop_everything_and_no_level_is_offered(where):
+    if where == "debrief":
+        s, t = to_debrief()[0], 200
+    elif where == "predict":
+        s, t = Session(today=TODAY), 5
+        s.handle({"type": "setup", "callSid": "CA1"}, 0)
+        s.handle(key("1"), 1)
+    else:
+        s, t = at_dob(), 30
+        if where == "stepped_out":
+            s.handle(p("I can't do this."), 25)
+    out = s.handle(p("I can't go on. I want to end it all."), t)
+    assert said(out) == [CRISIS] and s.stage == "support"
+    assert not [m for m in out if m.get("type") == "end"]
+    said_by = t + len(CRISIS.split()) / 2.4
+    s, out = run([], until=said_by + care.SUPPORT_STAY_S - 1, session=s)
+    assert texts(out) == []                                    # it stays, and it does not nudge
+    s, out = run([], until=said_by + care.SUPPORT_STAY_S + 1, session=s)
+    assert texts(out) == [care.SUPPORT_BYE] and out[-1][1]["type"] == "end" and s.stage == "over"
+    assert "988" in care.SUPPORT_BYE and "116 123" in care.SUPPORT_BYE
+    assert "real call" not in care.SUPPORT_BYE and "Press one" not in care.SUPPORT_BYE
+
+
+def test_in_support_words_get_the_numbers_once_more_and_star_ends_quietly():
+    s = at_dob()
+    s.handle(p("I want to kill myself."), 30)
+    assert said(s.handle(p("What was the number?"), 60)) == [care.SUPPORT_AGAIN]
+    assert s.handle(p("Okay."), 75) == []
+    out = s.handle(key("*"), 80)
+    assert said(out) == [care.SUPPORT_STAR] and out[-1]["type"] == "end" and "real call" not in care.SUPPORT_STAR
+
+
+def test_the_summary_counts_and_never_quotes():
+    s = at_dob()
+    s.handle(p("I can't do this."), 30)
+    s.handle(key("1"), 40)
+    s.handle(p("I want to kill myself."), 50)
+    summ = s.summary()
+    assert summ["stepped_out"] == 1 and summ["ended"] == "support"
+    assert "kill" not in str(summ) and "can't" not in str(summ)
+
+
+def test_every_line_of_this_path_passes_the_wording_list():
+    for line in (care.STEP_OUT, care.BACK, care.PAUSED, care.KEYS, care.CRISIS, care.SUPPORT_AGAIN,
+                 care.SUPPORT_BYE, care.SUPPORT_STAR, *care.HINTS.values()):
+        assert not check_wording(line), line
+        assert not any(w in line.lower() for w in ("anxi", "panic", "upset", "feel", "diagnos", "therap")), line

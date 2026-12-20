@@ -68,9 +68,10 @@ def test_a_phrase_without_a_number_is_understood():
     out = said(s.handle(p("better than I thought"), t))[0]
     assert "you said 7 out of ten" in out and "better than you expected" in out and "real call" in out
     assert (s.summary()["after"], s.summary()["felt"]) == (None, "better")
-    for phrase, felt in [("it wasn't that bad", "better"), ("fine", "better"), ("not as bad as I thought", "better"),
-                         ("worse than I expected", "worse"), ("awful", "worse"), ("not good", "worse"),
-                         ("pretty bad", "worse"), ("about the same", "same"), ("as expected really", "same"),
+    # "fine" and "awful" describe the call; they are not a comparison with the guess (read-through, 20.12)
+    for phrase, felt in [("it wasn't that bad", "better"), ("fine", "okay"), ("not as bad as I thought", "better"),
+                         ("worse than I expected", "worse"), ("awful", "hard"), ("not good", "hard"),
+                         ("pretty bad", "hard"), ("about the same", "same"), ("as expected really", "same"),
                          ("I don't know", None)]:
         s, _, t = to_debrief("7")
         s.handle(p(phrase), t)

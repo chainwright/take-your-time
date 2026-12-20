@@ -215,3 +215,43 @@ def flip_call(ear):
 def test_the_flip_tells_the_stop_the_ear_heard_and_no_number_without_one():
     assert "You stopped for five seconds. I didn't say a word." in flip_call(heard((56.3, 57.3), (62.26, 62.84)))
     assert "You stopped halfway. I didn't say a word." in flip_call(None)
+
+
+def test_the_practice_call_behind_the_other_end_keeps_its_model_wording_and_its_log(tmp_path, monkeypatch, caplog):
+    import logging
+
+    from fastapi.testclient import TestClient
+
+    from tyt import server
+
+    class Model:
+        async def say(self, ctx):
+            asked.append(ctx.line)
+            return ctx.line
+
+    asked = []
+    monkeypatch.setattr(server, "line_voices", lambda: [J])
+    monkeypatch.setenv("PUBLIC_HOST", "line.test")
+    monkeypatch.setattr(server.app.state, "voice", Model(), raising=False)
+    caplog.set_level(logging.INFO, "tyt")
+    with TestClient(server.app).websocket_connect("/relay") as ws:
+        def until(words):
+            for _ in range(40):
+                m = ws.receive_json()
+                if words in (m.get("token") or ""):
+                    return m
+            raise AssertionError(words)
+        ws.send_json({"type": "setup", "callSid": "CA1"})
+        ws.send_json({"type": "dtmf", "digit": "1"})
+        until("Take Your Time")
+        ws.send_json({"type": "dtmf", "digit": "1"})
+        until("Zero to ten")
+        ws.send_json({"type": "dtmf", "digit": "5"})
+        until("how can I help")
+        ws.send_json({"type": "prompt", "voicePrompt": "Can I order a repeat prescription please?", "last": True})
+        until("name")                                     # worded through the model, so spoke() and foresee() ran
+        ws.send_json({"type": "dtmf", "digit": "*"})
+        for _ in range(40):
+            if ws.receive_json().get("type") == "end":
+                break
+    assert asked and "relay {" in caplog.text

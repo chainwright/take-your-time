@@ -16,6 +16,7 @@ Patience follows the question: long while the caller says something open
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -23,10 +24,11 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import List, Optional
 
-from .floor import Action, Floor
-from .normalize import collapse, date_started, looks_unfinished, tokens, UNITS, TENS
+from .floor import HOLD_ACK, Action, Floor
+from .normalize import collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks
 from .receptionist import SCENARIOS, Call, _is_bare_closing, _is_done, check_wording
 from .ring import RING_S
+from . import care
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
 INTRO = ("Take Your Time: an AI practice line for people who stammer. "
@@ -41,15 +43,23 @@ ASK_AFTER_SECOND = "Zero to ten, or in your own words: how badly did that one go
 OFFER_BUSIER = ("Want the same call again with a busier receptionist? Brisker, never rude, and I still wait "
                 "as long as you need. Press one to try it, or star to stop.")
 OFFER_SAME = "Want the same call again, same receptionist? Press one for that, or star to stop."
+OFFER_KEYS = "Press one for the call again, or star to stop."
 LEVEL_UP = "Okay. Same call, busier receptionist."
 SAME_AGAIN = "Okay. Same call again."
-WENT = {"better": "better than you expected", "same": "about as you expected", "worse": "worse than you expected"}
+# A comparison is said back as a comparison. "It was okay" and "it was hard" are not comparisons,
+# and are said back as what they are, in one of a few fixed phrases (see _heard).
+WENT = {"better": "it went better than you expected", "same": "it went about as you expected",
+        "worse": "it went worse than you expected"}
 BYE_FIRST_CALL_UNFINISHED = "Okay, stopping here. You can call back any time."
 BYE_STAR = "Okay, stopping here. If you'd like to try the real call, now is a good time. You can call back any time."
 BYE_STAR_MID_SECOND = "Okay, stopping here. When you're ready, try the real call. You can call back any time."
 BYE_STAR_HARD = "Okay, stopping here. The real call can wait until you choose. You can call back any time."
 BYE = "When you're ready, try the real call. Bye for now."
 BYE_HARD = "The real call can wait until you choose. You can call back any time. Bye for now."
+# After a sentence that has just named the real call, the goodbye does not name it again.
+BYE_AFTER = "Try it when you're ready. Bye for now."
+BYE_HARD_AFTER = "It can wait until you choose. You can call back any time. Bye for now."
+MENU_PROMPT = "Press one for a pharmacy, two for a doctor's appointment, or three for a bank."
 MENU = {"1": "pharmacy", "2": "doctor", "3": "bank"}
 MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "pharmacy",
               "doctor": "doctor", "gp": "doctor", "appointment": "doctor",
@@ -75,6 +85,17 @@ UNMARKED_S = 4.0
 CLOSE_S = 1.5
 BARE_NO_S = 3.0
 REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
+
+# The receptionist's wording comes from a model and takes 0.5-0.8 s (longer on a poor network).
+# Asked for when the turn ends, that time is silence on the line. So once the caller's words
+# have stood still this long, the session says what it would answer if they were the whole turn
+# (Session.foresee) and the server asks for the wording then. Relay needs 1.75 s or more of
+# silence to end a turn (0.7 s after a yes-or-no question), so the wording has a head start:
+# replayed on the recorded calls of 20.12 it was asked for 1.1-2.25 s before it was needed,
+# 0.6 s on the yes-or-no turn, with 9 requests for 6 replies. Words in the middle of a
+# sentence stand this long too (half the gaps between partials are over 0.3 s), but those
+# read as unfinished and nothing is asked for them.
+AHEAD_S = 0.3
 
 # ElevenLabs voice ids. Coach: ConversationRelay's documented en-US default. Receptionist:
 # the documented en-GB default (twilio.com/docs/voice/conversationrelay/voice-configuration),
@@ -120,7 +141,10 @@ class Session:
     levels_done: int = 0
     calls_done: int = 0          # practice calls carried to their end in this session
     afters: List[Optional[int]] = field(default_factory=list)   # the rating after each call, if a number
-    felts: List[Optional[str]] = field(default_factory=list)    # better / same / worse than the guess
+    felts: List[Optional[str]] = field(default_factory=list)    # better / same / worse than the guess, or okay / hard
+    went: str = ""               # how the caller put it, as one of the line's own fixed phrases
+    _went_on_at: tuple = ()          # the question said again after the caller went on: once per question
+    said_hard: bool = False      # the caller's words for the last call were "hard" or "worse", whatever the number
     offer: str = ""              # what the coach offered after the call: "busier" or "same"
     ring_url: str = ""           # set by the server from PUBLIC_HOST; no ring without it
     coach_voice: str = field(default_factory=lambda: _env_voice("TYT_COACH_VOICE", COACH_VOICE))
@@ -130,13 +154,22 @@ class Session:
     voice: str = ""              # the voice id Relay is set to (the TwiML voice = coach)
     patience: str = "long"       # turn-detection settings in force (TwiML starts at long)
     early_close: bool = field(default_factory=lambda: os.environ.get("TYT_EARLY_CLOSE", "1") != "0")
+    stepped_out: int = 0         # times the role was stopped because the caller asked (tyt/care.py)
+    ended: str = ""              # done | star | stopped | support
     _one_at: Optional[float] = None
+    _foreseen: Optional[tuple] = None   # the standing words foresee() has already answered for
+    _line: tuple = (MENU_PROMPT, "coach")       # the last question, and who asked it
+    _back: str = ""              # the stage the caller stepped out of
+    _support_until: float = 0.0
+    _support_again: bool = False
     _closed_at: float = -1e9     # when the receptionist last said goodbye
 
     def __post_init__(self) -> None:
         self.voice = self.voice or self.coach_voice
         self.floor.settle = self._settle
         self.floor.linger = self._linger
+        self.floor.aside = self._is_aside       # a bound method, so a copy of the session asks itself
+        self.floor.hollow = self._is_hollow
 
     # Relay messages ----------------------------------------------------
     def handle(self, msg: dict, now: float) -> List[dict]:
@@ -153,6 +186,10 @@ class Session:
             return self._run(self.floor.on_interrupt(msg.get("utteranceUntilInterrupt", ""), now), now)
         if kind == "dtmf":
             digit = str(msg.get("digit", ""))
+            if self.stage == "support" and digit != "*":
+                return []
+            if self.stage == "stepped_out" and digit != "*":
+                return self._key_reply(digit, now)
             if self.stage in ("predict", "debrief") and digit.isdigit():
                 return self._predict_key(digit, now)
             if self.stage in ("menu", "predict", "debrief", "offer_level") and digit not in ("*",):
@@ -164,16 +201,53 @@ class Session:
             self.transcript.append({"t": now, "error": msg.get("description")})
         return []
 
+    def foresee(self, now: float) -> Optional[dict]:
+        """What the receptionist will be asked to say if the caller adds nothing more.
+
+        -> the `_voice` context of that reply (the scripted line, the date that must survive
+        re-wording, the caller's words), or None: nothing is open, the words are still moving,
+        the turn would be held as unfinished, or the answer is not the receptionist's.
+        Asked once per standing set of words. It is worked out on a copy; this session, its
+        floor and its log are not touched, so a wrong guess costs one unused request and can
+        never be spoken (the server matches the line again when the turn really ends).
+        """
+        f = self.floor
+        if self.stage in ("over", "support") or not (f.partial or f.pending):
+            self._foreseen = None
+            return None
+        if f.partial and now - f.partial_at < AHEAD_S - 1e-6:
+            return None
+        mark = (f.partial, len(f.buffer), f.pending, len(f.log))   # the log grows with every turn
+        if mark == self._foreseen:
+            return None
+        self._foreseen = mark
+        twin = copy.deepcopy(self)
+        out: List[dict] = []
+        if f.partial:
+            out = twin.handle({"type": "prompt", "voicePrompt": f.partial, "last": True}, now)
+        if not out and twin.floor.pending:       # a bare "No." that waits for "actually, one more thing"
+            out = twin.tick(max(now, twin.floor.pending[1]))
+        return next((m["_voice"] for m in out if "_voice" in m), None)
+
+    def spoke(self, scripted: str, spoken: str, now: float) -> None:
+        """The server reports the words that really went to TTS after the model re-worded a line."""
+        self.floor.voiced(scripted, spoken, now)
+
     def tick(self, now: float) -> List[dict]:
         if self.stage == "over":
             return []
         if self.stage in ("predict", "debrief") and self._one_at is not None and now - self._one_at >= ONE_WAIT_S:
             self._one_at = None
             return self._key_reply("1", now)
+        if self.stage == "support" and now >= self._support_until:
+            self.stage = "over"
+            out = self._say(care.SUPPORT_BYE, now)
+            return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
         if self.floor.reask_due(now):
             again = self._asking()
             if again:
-                out = self._say(again, now, self.speaker)
+                out = self._say(again, now, self.speaker, keep=False)
+                self.transcript[-1]["reask"] = True
                 self.floor.reasked = True
                 return out
         return self._run(self.floor.tick(now), now)
@@ -203,7 +277,9 @@ class Session:
     def _asking(self) -> str:
         """What the line was asking, for a caller whose own sound cut the question off.
         Short, in the voice that asked, and no word about who interrupted whom."""
-        if self.stage == "predict":
+        if self.stage == "menu":
+            what = "which call you'd like: one for pharmacy, two for doctor, three for bank."
+        elif self.stage == "predict":
             what = "for a number, zero to ten: how badly might it go?"
         elif self.stage == "debrief":
             what = "how badly the call went: zero to ten, or in your own words."
@@ -223,13 +299,100 @@ class Session:
     def _at_anything_else(self) -> bool:
         return self.stage == "call" and bool(self.call) and self.call.stage == "done"
 
+    # the caller steps out of the role (tyt/care.py) ---------------------
+    def _is_aside(self, said: str) -> bool:
+        return self._aside_kind(said) is not None
+
+    def _aside_kind(self, said: str) -> Optional[str]:
+        """Is this turn about the call itself rather than an answer in it?"""
+        if self.stage in ("over", "support"):
+            return None
+        kind = care.signal(said)
+        if kind == "crisis":
+            return kind
+        if self.stage == "stepped_out":
+            return None                # there the words are the caller's choice
+        if kind == "pause":
+            return kind
+        if self.stage not in ("menu", "predict", "call"):
+            return None                # after the call "it was too much" is the answer to "how did it go?"
+        if kind == "help?" and self.stage == "call" and self.call.stage in ("reason", "done"):
+            return None                # "can you help me…" is how a request starts
+        return "help" if kind == "help?" else kind
+
+    def _is_hollow(self, said: str) -> bool:
+        """"Sorry." and "Hi." are sounds a person makes on the way to an answer. Taken as the
+        answer they became the caller's name, their date of birth, their reason for calling.
+        With a question mark ("Sorry?") they ask for the question again, and that is a turn."""
+        if self.stage not in ("predict", "call", "debrief") or said.startswith("[") or "?" in said:
+            return False
+        return bool(_HOLLOW.fullmatch(" ".join(tokens(collapse(said)))))
+
+    def _aside(self, said: str, now: float) -> List[dict]:
+        kind = self._aside_kind(said)
+        if kind == "crisis":
+            return self._support(now)
+        if kind == "pause":            # the spoken twin of two-two: whoever is speaking waits
+            self.floor.hold(now)
+            self.transcript.append({"t": now, "agent": HOLD_ACK, "nudge": True})
+            return [text(HOLD_ACK)]
+        if kind in ("stop", "help"):
+            return self._step_out(kind, now)
+        return self._turn(said, now)
+
+    def _clear_floor(self) -> None:
+        self.floor.buffer.clear()
+        self.floor.keypad_digits.clear()
+        self.floor.partial = ""
+        self.floor.pending = None
+        self.floor.collecting_digits = False
+        self.floor.unfinished = _only_empty
+
+    def _step_out(self, kind: str, now: float) -> List[dict]:
+        """Stop the role. The coach hands the choice back: a pause, carry on, or finish."""
+        where = self.call.stage if self.stage == "call" else self.stage
+        self._back, self.stage = self.stage, "stepped_out"
+        self.stepped_out += 1
+        self._clear_floor()
+        return self._say(care.STEP_OUT if kind == "stop" else care.HELP_OUT.format(hint=care.HINTS[where]), now)
+
+    def _step_in(self, now: float) -> List[dict]:
+        """Carry on: the same question again, from whoever asked it, and no ring."""
+        line, speaker = self._line
+        self.stage, self._back = self._back, ""
+        if self.stage == "call":
+            self.floor.collecting_digits = self.call.stage == "dob"
+            self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
+        if speaker != "receptionist":
+            return self._say(f"Okay. {line}", now)
+        out = self._say(care.BACK, now)
+        return out + self._say(line, now + len(care.BACK.split()) / 2.4, "receptionist", ring=False)
+
+    def _support(self, now: float) -> List[dict]:
+        """The crisis words of the SLP review, then quiet, then the end. No level, no real-call pointer."""
+        self.stage, self.ended = "support", "support"
+        self._clear_floor()
+        out = self._say(care.CRISIS, now)
+        stay = len(care.CRISIS.split()) / 2.4 + care.SUPPORT_STAY_S
+        self._support_until = now + stay
+        self.floor.hold(now, stay + 60.0)          # no "I'm still here" on top of this
+        return out
+
     def _settle(self, whole: str) -> Optional[float]:
         """Seconds a still partial transcript must stand before the line answers it.
         None: leave the end of the turn to Relay."""
-        if not self.early_close or self._wanted_patience() == "quick":
+        if not self.early_close:
+            return None
+        if self._aside_kind(self.floor.partial):
+            return FINISHED_S          # "Hold on." reads unfinished, and is not
+        if self._is_hollow(self.floor.partial):
+            return None                # "Hi." and a block: the request has not been said yet
+        if self._wanted_patience() == "quick":
             return None                # yes/no questions: Relay ends those turns in 0.7-1.5 s
         if self.floor.unfinished(whole):
             return None
+        if self.stage != "menu" and _asks_again(whole):
+            return FINISHED_S
         if self.stage == "menu" and not _menu_choice(whole):
             return None
         if self.stage == "predict" and _number(whole) is None:
@@ -246,8 +409,10 @@ class Session:
             return BARE_NO_S
         return 0.0
 
-    def _say(self, t: str, now: float, speaker: str = "coach", ring: bool = True) -> List[dict]:
+    def _say(self, t: str, now: float, speaker: str = "coach", ring: bool = True, keep: bool = True) -> List[dict]:
         out: List[dict] = []
+        if keep and self.stage not in ("stepped_out", "support", "over"):
+            self._line = (t, speaker)
         want_ring, ring = ring, False
         if speaker != self.speaker:
             voice = self.coach_voice
@@ -279,14 +444,54 @@ class Session:
                 out += self._finish(now, early=True)
             elif a.kind == "reply":
                 self.transcript.append({"t": now, "caller": a.text})
-                out += self._turn(a.text, now)
+                out += self._turn(a.text, now, now if a.at is None else a.at)
+            elif a.kind == "aside":
+                self.transcript.append({"t": now, "caller": a.text})
+                out += self._aside(a.text, now)
         return out
 
-    def _turn(self, said: str, now: float) -> List[dict]:
+    def _pick_up(self, now: float) -> List[dict]:
+        """The caller made a sound or said "okay" while the coach was still talking. If that
+        stopped the coach, carry on from the sentence that was cut; if not, it plays on."""
+        rest = self.floor.rest()
+        if rest:
+            return self._say(rest, now, keep=False)
+        self.floor.reask_later(now)
+        return []
+
+    def _turn(self, said: str, now: float, at: Optional[float] = None) -> List[dict]:
+        at = now if at is None else at
+        keyed = said.startswith("[key]")
+        if self.stage == "stepped_out":
+            pick = care.choice(said)
+            if pick == "go":
+                return self._step_in(now)
+            if pick == "end":
+                return self._finish(now, early=True)
+            out = self._say(care.PAUSED if pick == "pause" else care.KEYS, now)
+            if pick == "pause":
+                self.floor.hold(now)
+            return out
+        if self.stage == "support":
+            if self._support_again:
+                return []
+            self._support_again = True
+            out = self._say(care.SUPPORT_AGAIN, now)
+            stay = len(care.SUPPORT_AGAIN.split()) / 2.4 + care.SUPPORT_STAY_S
+            self._support_until = now + stay
+            self.floor.hold(now, stay + 60.0)
+            return out
+        if not keyed and _asks_again(said):
+            again = self._say_again(now)
+            if again is not None:
+                return again
         if self.stage == "menu":
             key = _menu_choice(said)
             if not key:
-                return self._say("Press one for a pharmacy, two for a doctor's appointment, or three for a bank.", now)
+                if not keyed and now < self.floor.agent_speaking_until:
+                    self.floor.reask_later(now)
+                    return []          # a word over the welcome: the choices are being said right now
+                return self._say(MENU_PROMPT, now)
             self.scenario_key = key
             self.stage = "predict"
             return self._say(ASK_PREDICT, now)
@@ -304,6 +509,12 @@ class Session:
             self.calls_done -= 1
             return self._call_turn(said, now, ring=False)
         if self.stage == "call":
+            if self._went_on(said, at):
+                self._went_on_at = (self.calls_done, self.call.stage)
+                rest = tokens(collapse(said))
+                if self.call.stage == "dob" and self.call.name and len(rest) <= 3 and not set(rest) & _NOT_A_NAME:
+                    self.call.name += " " + " ".join(rest).title()      # "My name is Daniel." … "Harper."
+                return self._say(self._line[0], now, "receptionist", ring=False)
             return self._call_turn(said, now)
         if self.stage == "debrief":
             words = set(tokens(collapse(said)))
@@ -311,7 +522,11 @@ class Session:
                 return []              # "Thank you." over the goodbye is not an answer to the question
             if words & {"bye", "goodbye"} and not _answers_debrief(said):
                 return self._finish(now, lead="Okay.")
-            after, felt = _rating(said), _felt(said)
+            after, (felt, went) = _rating(said), _heard(said)
+            if after is None and not keyed and (felt is None or _backchannel(said)) \
+                    and not self.floor.question_out(at):
+                return self._pick_up(now)      # "okay" under the summary is not the rating
+            self.went, self.said_hard = went, felt in ("hard", "worse")
             if after is not None and self.prediction is not None:
                 felt = "better" if after < self.prediction else "worse" if after > self.prediction else "same"
             self.afters.append(after)
@@ -321,17 +536,56 @@ class Session:
             # One more go only with consent, one step at a time, never rude (research R§8 idea 3)
             self.stage = "offer_level"
             self.offer = "busier" if self._step_up_fits() else "same"
-            self.floor.unfinished = looks_unfinished   # quick patience: a cut "y-" must not read as "no"
+            self.floor.unfinished = _offer_unfinished  # quick patience: a cut "y-" must not read as "no"
             return self._say(self._reflect() + " " + (OFFER_BUSIER if self.offer == "busier" else OFFER_SAME), now)
         if self.stage == "offer_level":
+            if _no(said):
+                return self._finish(now, lead="Okay.")         # stopping is allowed at any moment
+            if not keyed and not self.floor.question_out(at, strict=True):
+                return self._pick_up(now)      # nothing said before the offer was out is consent
             if _yes(said):
                 return self._level_up(now) if self.offer == "busier" else self._again(now)
-            return self._finish(now, lead="Okay.")
+            return self._say(OFFER_KEYS, now, keep=False)
         return []
+
+    def _went_on(self, said: str, at: float) -> bool:
+        """The line answered a sentence that sounded finished; the caller, who was in a block,
+        went on with it and stopped the next question before it was asked. Those words belong
+        to the answer before, not to a question they never heard: the question is said again,
+        word for word, once."""
+        if said.startswith("[") or self._line[1] != "receptionist" or self._went_on_at == (self.calls_done, self.call.stage) \
+                or self.floor.question_out(at):
+            return False
+        t = [w for w in tokens(collapse(said)) if w not in FILLERS]
+        if not t:
+            return False
+        if self.call.stage == "name":
+            # "And could it be delivered?" carries the request on. "Daniel Harper", said over
+            # the question by someone who knew what was coming, is the name: never asked twice.
+            return t[0] in _GOES_ON or "?" in said
+        if self.call.stage == "dob":
+            return not _chunks(t)          # no part of a date in it: the rest of the name
+        return False
+
+    def _say_again(self, now: float) -> Optional[List[dict]]:
+        """"Sorry, what was that?": the question on the table once more, from whoever asked it.
+        The receptionist's is said word for word as scripted: no model, so no wait and no new
+        wording to miss a second time. Nothing about the call moves."""
+        if self.stage == "predict":
+            return self._say(ASK_PREDICT, now)
+        if self.stage == "debrief":
+            return self._say(ASK_AFTER_SECOND if self.calls_done >= 2 else ASK_AFTER, now)
+        if self.stage == "offer_level":        # the whole offer: consent needs to know what it is for
+            return self._say(OFFER_BUSIER if self.offer == "busier" else OFFER_SAME, now)
+        if self.stage == "call" and self._line[1] == "receptionist":
+            return self._say(self._line[0], now, "receptionist", ring=False)
+        return None                            # the menu answers with its own prompt
 
     def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
         reply = self.call.hear(said)
         self.floor.collecting_digits = self.call.stage == "dob"
+        if not self.floor.collecting_digits:
+            self.floor.keypad_digits.clear()       # a date said aloud after a key or two: the keys are done with
         # While the date of birth is open, a date that has begun is a held turn too.
         self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
         out = self._say(reply, now, "receptionist", ring=ring)
@@ -348,11 +602,11 @@ class Session:
     def _step_up_fits(self) -> bool:
         """A busier receptionist only after a call that went no worse than feared."""
         before, after, felt = self.prediction, self.afters[-1], self.felts[-1]
-        if felt == "worse":
+        if felt in ("worse", "hard") or self.said_hard:
             return False
         if after is not None:
             return after <= 3 or (before is not None and after <= before - 2)
-        return felt == "better"
+        return felt in ("better", "okay")
 
     def _reflect(self) -> str:
         """The guess and the rating side by side, and what the gap means for the real call.
@@ -367,9 +621,11 @@ class Session:
             return (f"Thanks for telling me. Before the call you said {before} out of ten. "
                     "When you make the real call, see how it compares with that number.")
         if after is None:
-            head = f"Before the call you said {before} out of ten. Now you say it went {WENT[felt]}."
+            head = f"Before the call you said {before} out of ten. Now you say {self.went}."
             return head + {"better": " That's worth remembering before the real call.",
+                           "okay": " That's worth remembering before the real call.",
                            "same": f" And {task}. Both can be true on the real call too.",
+                           "hard": f" And {task}. Both can be true on the real call too.",
                            "worse": f" And {task}. One hard practice is not a forecast for the real call."}[felt]
         if self.calls_done >= 2 and self.afters[0] is not None:
             head = f"Before the first call you said {before}. After it, {self.afters[0]}. After this one, {after}."
@@ -420,17 +676,25 @@ class Session:
     def _finish(self, now: float, early: bool = False, lead: str = "") -> List[dict]:
         """Say goodbye. Once a practice call has been carried to its end, every way out,
         star included, keeps the pointer to the real call (it used to be lost on star)."""
-        hard = bool(self.felts) and self.felts[-1] == "worse"
-        if early and not self.calls_done:
+        hard = (bool(self.felts) and self.felts[-1] in ("worse", "hard")) or self.stage == "stepped_out"
+        self.ended = self.ended or ("stopped" if self.stage == "stepped_out" else "star" if early else "done")
+        if self.stage == "support":
+            bye = care.SUPPORT_STAR
+        elif early and not self.calls_done:
             bye = BYE_FIRST_CALL_UNFINISHED
         elif early:
             bye = BYE_STAR_HARD if hard else BYE_STAR_MID_SECOND if self.stage == "call" else BYE_STAR
         else:
-            bye = f"{lead} {BYE_HARD if hard else BYE}".strip()
+            named = "real call" in lead
+            bye = f"{lead} {(BYE_HARD_AFTER if named else BYE_HARD) if hard else (BYE_AFTER if named else BYE)}".strip()
         self.stage = "over"
         out = self._say(bye, now)
         out.append({"type": "end", "handoffData": json.dumps(self.summary())})
         return out
+
+    def diagnostics(self) -> dict:
+        """Counts for the call log: how Relay reported this call. No words."""
+        return _diag(self)
 
     def summary(self) -> dict:
         c = self.call
@@ -444,15 +708,96 @@ class Session:
             "readback_corrections": c.readbacks if c else 0,
             "held_turns": sum(1 for e in self.floor.log if e.get("held")),
             "levels_done": self.levels_done,
+            "stepped_out": self.stepped_out,
+            "ended": self.ended,
             "requests": len(c.requests) if c else 0,
         }
+
+
+def _diag(s: "Session") -> dict:
+    f = s.floor
+    return {"over_line": f.over_line, "echoes_dropped": f.echoes, "repeats_dropped": f.repeats,
+            "early_answers": sum(1 for e in f.log if e.get("from_partial")),
+            "reasked": sum(1 for e in s.transcript if e.get("reask"))}
+
+
+_YES_PHRASE = re.compile(r"(?:i think so|i guess so|i suppose so|i'd like to|i would like to|i'd love to|i'll try|i will|"
+                         r"go on|go ahead|why not|let's|let's do it|let's go)(?: then| please)*")
 
 
 def _yes(said: str) -> bool:
     if said.startswith("[key] 1"):
         return True
     t = tokens(collapse(said))
-    return bool(t) and t[0] in {"yes", "yeah", "yep", "sure", "ok", "okay", "one", "1"}
+    return bool(t) and (t[0] in {"yes", "yeah", "yep", "sure", "ok", "okay", "alright", "please", "one", "1"}
+                        or bool(_YES_PHRASE.fullmatch(" ".join(t))))
+
+
+# "I don't know" is not a no: it gets the two keys again, not a goodbye (read-through, 20.12).
+_NO = re.compile(r"^(?:oh |um |uh |well |okay |ok )*(?:no|nope|nah|stop|bye|goodbye|enough|not now|not today|"
+                 r"maybe later|another time|i'm done|i am done|im done|that's all|thats all|that's enough|"
+                 r"thats enough|i (?:don't|dont|do not) (?:think so|want|wanna|feel like|fancy|need)|"
+                 r"i'd rather not|id rather not|star)\b")
+# Anywhere in the answer these mean stop, whatever word it opened with ("Okay, I'd like to stop").
+_NO_ANYWHERE = re.compile(r"\b(?:stop|quit|hang up|end (?:the|this) call|no more|not (?:now|today|again|really)|"
+                          r"rather not|(?:that's|thats|i've had|had) enough|i'm done|im done)\b")
+_BACKCHANNEL = {"okay", "ok", "right", "yeah", "yes", "yep", "mm", "mhm", "mhmm", "mmhmm", "hmm", "hm", "uh",
+                "huh", "um", "oh", "ah", "sure", "thanks", "thank", "you", "alright", "good", "great", "fine",
+                "cool", "got", "it", "i", "see"}
+
+
+_GREETING = r"(?:hi|hello|hey|hiya|(?:hi|hello|hey) there|good (?:morning|afternoon|evening)|morning)"
+_APOLOGY = (r"(?:sorry|so sorry|i'm sorry|im sorry|i am sorry|i'm so sorry|sorry about (?:that|this)|excuse me|pardon me|"
+            r"my apologies|apologies|i apologi[sz]e)")
+_HOLLOW = re.compile(rf"(?:(?:oh|well|so|and) )*(?:{_GREETING}|{_APOLOGY})(?: (?:{_GREETING}|{_APOLOGY}))*")
+
+
+_AGAIN_LEAD = r"(?:(?:sorry|i'm sorry|im sorry|oh|pardon|excuse me|wait|hello|hi|but|and|so) )*"
+_AGAIN = re.compile(_AGAIN_LEAD + r"(?:what|pardon|come again|say again|what was that again|"
+    r"what (?:was|is|'s) (?:that|it|the question)|what(?:'s| is) the question|what (?:did|do) you (?:say|ask|mean)|"
+    r"(?:can|could|would|will) you (?:please |just )?(?:repeat|say) (?:that|it|the question)"
+    r"(?: again| once more| one more time)?(?: please)?|"
+    r"(?:can|could|would|will) you (?:please )?repeat(?: please)?|(?:please )?repeat(?: please)?|"
+    r"(?:please )?(?:repeat|say) (?:that|it|the question)(?: again| once more| one more time)?(?: please)?|"
+    r"(?:i )?(?:didn't|didnt|did not|couldn't|couldnt|could not) (?:quite )?(?:catch|hear|get|understand) "
+    r"(?:that|you|it|the question|what you said)|i missed (?:that|it|the question|what you said)|"
+    r"i (?:didn't|didnt|did not|don't|dont) understand(?: that| the question)?)")
+# With a question mark these ask for the question again; without one they are a sound (see _HOLLOW).
+_AGAIN_MARKED = re.compile(r"(?:oh )?(?:sorry|i'm sorry|im sorry|hello|hi|excuse me|pardon me|huh)(?: (?:sorry|hello))*")
+
+
+def _asks_again(said: str) -> bool:
+    """"Sorry, what was that?", "Pardon?", "Can you repeat that?": the caller did not catch the question."""
+    if said.startswith("["):
+        return False
+    t = " ".join(tokens(collapse(said)))
+    return bool(_AGAIN.fullmatch(t)) or ("?" in said and bool(_AGAIN_MARKED.fullmatch(t)))
+
+
+def _no(said: str) -> bool:
+    t = " ".join(tokens(collapse(said)))
+    return bool(_NO.match(t) or _NO_ANYWHERE.search(t))
+
+
+def _offer_unfinished(t: str) -> bool:
+    """At the offer, "I don't want to." and "I think so." end on a word that usually means a
+    block, and are whole answers."""
+    return looks_unfinished(t) and not (_no(t) or _yes(t))
+
+
+# First words that carry a sentence on and never begin the answer to "your name?".
+# ("Will", "Can", "So" and "Do" are also names, and are left out: a question carries its "?".)
+_GOES_ON = {"and", "also", "plus", "or", "but", "because", "cause", "with", "for", "to", "if", "then", "from",
+            "on", "at", "in", "by", "that", "which", "when", "before", "after", "today", "tomorrow", "please",
+            "thanks", "thank"}
+_NOT_A_NAME = _GOES_ON | {"yes", "yeah", "yep", "okay", "ok", "no", "right", "sure", "you", "it", "the", "a", "my",
+                          "is", "can", "could", "would", "will", "do", "does", "so"}
+
+
+def _backchannel(said: str) -> bool:
+    """Only the small words people say while someone else is still talking."""
+    words = tokens(collapse(said))
+    return bool(words) and set(words) <= _BACKCHANNEL
 
 
 _THANKS = {"thanks", "thank", "you", "cheers", "very", "much", "so"}
@@ -517,28 +862,40 @@ def _rating(said: str) -> Optional[int]:
 
 _number = _rating
 
-_WORSE = re.compile(r"\b(not|wasn't|wasnt|isn't|didn't|didnt) (go |very |really |that |so |too |all that )*"
-                    r"(good|great|fine|okay|ok|well|easy)\b|"
-                    r"\b(worse|awful|terrible|horrible|horrid|dreadful|nightmare|disaster|rough|hated)\b")
-_BETTER_NEG = re.compile(r"\b(not|wasn't|wasnt|isn't|no) (as |that |so |too |very |really |all that )*"
-                         r"(bad|hard|difficult|badly)\b")
-_SAME = re.compile(r"\b(the same|same as|as expected|as i expected|what i expected|as i thought|like i thought|"
-                   r"what i thought|about right)\b")
-_BETTER = re.compile(r"\b(better|fine|good|okay|ok|easier|easy|great|alright|all right|well)\b")
-_BAD = re.compile(r"\b(bad|badly|hard|harder|difficult|tough)\b")
+_NEG = r"(?:not|no|wasn't|wasnt|isn't|isnt|didn't|didnt|don't think it (?:was|went))"
+_SOFT = r"(?:go |went |been |very |really |that |so |too |all that |any |much |as |at all |particularly |especially )*"
+_HEARD = [(re.compile(rx), kind, went) for rx, kind, went in [
+    # said against the guess: a comparison, said back as one
+    (rf"\b{_NEG} {_SOFT}(?:worse|harder|better|easier)\b", "same", WENT["same"]),
+    (r"\b(?:worse|harder|tougher)\b|\bnot as (?:good|well|easy)\b", "worse", WENT["worse"]),
+    (rf"\b(?:better|easier)\b|\b{_NEG} (?:nearly |quite |anywhere near )?(?:as|that|so) (?:bad|hard|difficult|badly|scary)\b",
+     "better", WENT["better"]),
+    (r"\b(?:the same|same as|as expected|as i expected|what i expected|as i thought|like i thought|what i thought|"
+     r"about right)\b", "same", WENT["same"]),
+    # said about the call itself: said back in the caller's own register, no comparison added
+    (rf"\b{_NEG} {_SOFT}(?:bad|badly|hard|difficult)\b", "okay", "it wasn't bad"),
+    (rf"\b{_NEG} {_SOFT}(?:good|great|fine|okay|ok|well|easy)\b", "hard", "it didn't go well"),
+    (r"\b(?:awful|terrible|horrible|horrid|dreadful|nightmare|disaster|hated|bad|badly)\b", "hard", "it went badly"),
+    (r"\b(?:hard|difficult|tough|rough|too much|overwhelming|stressful|scary|a struggle|struggled|gave up|"
+     r"(?:can't|cant|can t|cannot) do (?:this|it|that))\b", "hard", "it was hard"),
+    (r"\bfine\b", "okay", "it went fine"),
+    (r"\b(?:okay|ok|alright|all right)\b", "okay", "it went okay"),
+    (r"\b(?:good|great|well|easy)\b", "okay", "it went well"),
+]]
+
+
+def _heard(said: str) -> tuple:
+    """How the caller says the call went, from a phrase: (kind, the line's words for it).
+
+    kind is "better" / "same" / "worse" when they compared it with what they expected, "okay" /
+    "hard" when they described the call, None when the words say neither. The second value is
+    one of a closed set of phrases, so nothing the caller said is kept."""
+    t = " ".join(tokens(collapse(said)))
+    for rx, kind, went in _HEARD:
+        if rx.search(t):
+            return kind, went
+    return None, ""
 
 
 def _felt(said: str) -> Optional[str]:
-    """How the call went against the guess, from a phrase: better / same / worse / None."""
-    t = " ".join(tokens(collapse(said)))
-    if _WORSE.search(t):
-        return "worse"
-    if _BETTER_NEG.search(t):
-        return "better"
-    if _SAME.search(t):
-        return "same"
-    if _BETTER.search(t):
-        return "better"
-    if _BAD.search(t):
-        return "worse"
-    return None
+    return _heard(said)[0]

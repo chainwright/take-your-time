@@ -398,6 +398,17 @@ class OtherEnd:
             self.stage = "over"
         return out
 
+    # The practice call's own machinery; nothing here is worded by a model before it starts.
+    def foresee(self, now: float) -> Optional[dict]:
+        return self.inner.foresee(now) if self.stage == "practice" else None
+
+    def spoke(self, scripted: str, spoken: str, now: float) -> None:
+        if self.stage == "practice":
+            self.inner.spoke(scripted, spoken, now)
+
+    def diagnostics(self) -> dict:
+        return self.inner.diagnostics()
+
     def _patience(self, want: str) -> List[dict]:
         if want == self.patience:
             return []

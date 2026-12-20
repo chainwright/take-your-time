@@ -41,6 +41,12 @@ DUPLICATE_S = 0.7
 # shown up as a partial by then; far short of the 15 s nudge, which says "I'm still here"
 # without saying what was asked.
 REASK_S = 5.0
+# With reportInputDuringAgentSpeech="speech" Relay also reports what it hears while the line
+# talks. On a loudspeaker that can be the line itself. Three or more words that are a run of
+# what the line is saying right now (or said up to this long ago) are its own, not an answer.
+# Shorter ones are kept: "carry on", "press one", "yes" are things the line says and callers say back.
+ECHO_TAIL_S = 1.0
+ECHO_MIN_WORDS = 3
 WORDS_PER_SECOND = 2.4    # estimate of our TTS speed, to know when we stopped
 
 NUDGE_1 = "I'm still here. Take all the time you need."
@@ -58,6 +64,7 @@ class Action:
     kind: str                 # "say" | "reply" | "end"
     text: str = ""            # for "say": exact words; for "reply": the caller's full turn
     early: bool = False       # a "reply" the line decided on a partial, before Relay ended the turn
+    at: Optional[float] = None  # when the caller began this turn (first transcript of it)
 
 
 @dataclass
@@ -74,6 +81,8 @@ class Floor:
     last_dtmf: Optional[tuple] = None
     collecting_digits: bool = False  # set while the date-of-birth question is open: keys are the date
     keypad_digits: List[str] = field(default_factory=list)
+    keypad_times: List[float] = field(default_factory=list)
+    tap_held: bool = False            # "2 2" and nothing more while typing was taken as the request for time
     log: List[dict] = field(default_factory=list)
     # Seconds a finished-looking partial must stand still before the line answers it without
     # waiting for Relay to end the turn (None: wait for Relay, or for PARTIAL_FINAL_S).
@@ -84,12 +93,25 @@ class Floor:
     partial_at: float = 0.0           # when it last changed: the caller's last sound we know of
     taken: str = ""                   # transcript already acted on from a partial; Relay may repeat it
     pending: Optional[Tuple[str, float]] = None   # (finished turn, second to answer it at)
+    # Words that are not an answer to the question on the table ("hold on", "I can't do this").
+    # They are never held as an unfinished turn and never glued to a half-said answer.
+    aside: Callable[[str], bool] = field(default=lambda t: False)
+    # Words that are a sound from the caller and nothing more: "Sorry.", "Hi." before the
+    # request. Not an answer, not the start of one. The line stays quiet and keeps waiting.
+    hollow: Callable[[str], bool] = field(default=lambda t: False)
     asked: str = ""                   # the line's last question (nudges are not questions)
     asked_at: float = 0.0
     asked_until: float = 0.0
     cut_at: Optional[float] = None    # the caller's sound stopped that question before it was asked
     reasked: bool = False             # it has been said again once: never a third time
     last_final: Tuple[str, float] = ("", -1e9)
+    saying: List[str] = field(default_factory=list)   # the last things sent to TTS, as spoken
+    stopped_at: Optional[float] = None   # the caller's sound stopped the question here
+    played: str = ""                  # what Relay says had been played by then
+    turn_from: Optional[float] = None  # first transcript of the caller's open turn
+    over_line: int = 0                # turns that ended while the line was still talking
+    echoes: int = 0                   # phrases dropped as the line's own words
+    repeats: int = 0                  # finals dropped as one phrase reported twice
 
     # ------------------------------------------------------------ outbound
     def agent_said(self, text: str, now: float, nudge: bool = False) -> None:
@@ -98,10 +120,37 @@ class Floor:
         self.agent_speaking_until = now + dur
         self.silence_started = now + dur
         self.nudges_given = 0
+        self.saying = (self.saying + [text])[-3:]
         if not nudge:
             self.asked, self.asked_at, self.asked_until = text, now, now + dur
             self.cut_at, self.reasked = None, False
+            self.stopped_at, self.played = None, ""
         self.log.append({"t": now, "agent": text})
+
+    def voiced(self, scripted: str, spoken: str, now: float) -> None:
+        """The receptionist's line is re-worded by the model before it is spoken: these are
+        the words that went to TTS, and this is when. Clocks and the echo check follow them."""
+        self.saying = [spoken if x == scripted else x for x in self.saying]
+        if self.asked != scripted:
+            return
+        end = self.asked_until
+        start = max(self.asked_at, now)
+        self.asked, self.asked_at = spoken, start
+        self.asked_until = start + max(1.0, len(spoken.split()) / WORDS_PER_SECOND)
+        if abs(self.agent_speaking_until - end) < 1e-6:
+            self.agent_speaking_until = self.asked_until
+        if self.silence_started is not None and abs(self.silence_started - end) < 1e-6:
+            self.silence_started = self.asked_until
+
+    def echo(self, text: str, now: float) -> bool:
+        """Are these the line's own words, heard back while (or just after) it says them?"""
+        if now > self.agent_speaking_until + ECHO_TAIL_S:
+            return False
+        words = _norm(text).split()
+        if len(words) < ECHO_MIN_WORDS:
+            return False               # "Yes", "March", "Carry on": short answers are the caller's
+        run = " " + " ".join(words) + " "
+        return any(run in " " + _norm(line) + " " for line in self.saying)
 
     # ------------------------------------------------------------- inbound
     def on_prompt(self, text: str, last: bool, now: float) -> List[Action]:
@@ -116,14 +165,25 @@ class Floor:
                 if not rest:
                     return []          # nothing new: not the caller speaking again
                 text = rest
-        if last and text and _norm(text) == self.last_final[0] and now - self.last_final[1] < DUPLICATE_S:
-            return []                  # one phrase, reported twice
+        if last and text and now - self.last_final[1] < DUPLICATE_S \
+                and (" " + self.last_final[0]).endswith(" " + _norm(text)):
+            self.repeats += 1
+            return []                  # one phrase (or its tail), reported twice
+        if text and self.echo(text, now):
+            self.echoes += 1 if last else 0
+            return []                  # the line's own words: not a sound from the caller
+        hollow = bool(text) and self.hollow(text)
+        if text and self.turn_from is None:
+            self.turn_from = now
         self.last_caller_activity = now
         self.silence_started = now
         self.nudges_given = 0
-        if text:
+        if hollow:
+            if self.cut_at is not None and not last:
+                self.cut_at = now      # a sound, not an answer: a cut-off question waits from here
+        elif text:
             self.cut_at = None         # words: the caller is answering, whatever they heard
-        if self.pending:               # the caller went on: the turn we were about to answer is not over
+        if self.pending and not hollow:   # the caller went on: the turn we were about to answer is not over
             self.buffer.append(self.pending[0])
             self.pending = None
         if not last:
@@ -135,6 +195,17 @@ class Floor:
         return self._turn_end(text, now, spoke_at)
 
     def _turn_end(self, text: str, now: float, spoke_at: Optional[float], from_partial: bool = False) -> List[Action]:
+        if text and now < self.agent_speaking_until:
+            self.over_line += 1
+        if text and self.aside(text):
+            self.log.append({"t": now, "caller": text, "held": False, "aside": True})
+            return [self._act("aside", text, now, from_partial)]
+        if text and self.hollow(text):
+            # Dropped, not buffered: the name that follows "Sorry." is only the name.
+            self.log.append({"t": now, "caller": text, "held": False, "hollow": True})
+            if not self.buffer:
+                self.turn_from = None
+            return []
         if text:
             self.buffer.append(text)
         whole = " ".join(self.buffer).strip()
@@ -151,14 +222,20 @@ class Floor:
         if spoke_at is not None and now - spoke_at < need:
             self.pending = (whole, spoke_at + need)
             return []
-        return [Action("reply", whole, early=from_partial)]
+        return [self._act("reply", whole, now, from_partial)]
+
+    def _act(self, kind: str, text: str, now: float, early: bool = False) -> Action:
+        at, self.turn_from = (now if self.turn_from is None else self.turn_from), None
+        return Action(kind, text, early=early, at=at)
 
     def on_interrupt(self, spoken_before_cut: str, now: float) -> List[Action]:
         """Caller made a sound while we talked: Relay already stopped TTS."""
+        cut_question = bool(self.asked) and now < self.asked_until
+        if cut_question:
+            self.stopped_at, self.played = now, spoken_before_cut
         if self.cut_at is not None:
             self.cut_at = now          # another sound: they may be trying; wait from here
-        elif self.asked and not self.reasked and now < self.asked_until \
-                and not self._question_heard(spoken_before_cut, now):
+        elif cut_question and not self.reasked and not self.question_out(now):
             self.cut_at = now
         self.agent_speaking_until = now
         self.asked_until = min(self.asked_until, now)
@@ -171,20 +248,59 @@ class Floor:
         self.log.append({"t": now, "interrupted_after": spoken_before_cut})
         return []
 
-    def _question_heard(self, played: str, now: float) -> bool:
-        """Did the question itself get out before the cut? What follows the question mark
-        (the keypad offer, "press one…") can be lost without the caller being lost."""
+    def _core(self) -> int:
+        """Words up to the first question mark: the question itself. What follows it (the
+        keypad offer, "press one…") can be lost without the caller being lost."""
         m = re.match(r".*?\?", self.asked, re.S)
-        core = _norm(m.group(0) if m else self.asked).split()
-        if played.strip():
-            return _norm(played).split()[:len(core)] == core
-        return now >= self.asked_at + len(core) / WORDS_PER_SECOND
+        return len(_norm(m.group(0) if m else self.asked).split())
+
+    def _out(self) -> int:
+        """How many words of the question got out before the caller's sound stopped it."""
+        asked, played = _norm(self.asked).split(), _norm(self.played).split()
+        if not played:
+            return max(0, min(len(asked), int((self.stopped_at - self.asked_at) * WORDS_PER_SECOND + 1e-6)))
+        # Relay may hand back more than this sentence (the words before it in the same breath)
+        # and may stop mid-word: take the longest end of `played` that begins the question.
+        for k in range(min(len(played), len(asked)), 0, -1):
+            tail = played[-k:]
+            if tail[:-1] == asked[:k - 1] and asked[k - 1].startswith(tail[-1]):
+                return k if asked[k - 1] == tail[-1] else k - 1
+        return 0
+
+    def question_out(self, at: float, strict: bool = False) -> bool:
+        """Had the question itself been said when the caller spoke (at second `at`)?"""
+        if self.stopped_at is not None:
+            if not self.played.strip():
+                return self.stopped_at >= self.asked_at + self._core() / WORDS_PER_SECOND
+            return self._out() >= self._core()
+        # Nothing stopped the line. Relay stops it for any sound while it plays, so it had
+        # most likely finished. `strict` (consent) also asks our own clock; whoever answers
+        # during the question's last three words knows what is being asked.
+        return not strict or at >= self.asked_at + (self._core() - 3) / WORDS_PER_SECOND
+
+    def rest(self) -> str:
+        """The sentences of the question that did not get out before the cut ("" if nothing cut it)."""
+        if self.stopped_at is None:
+            return ""
+        out, done = self._out(), 0
+        sentences = re.split(r"(?<=[.?!])\s+", self.asked)
+        for i, sentence in enumerate(sentences):
+            done += len(_norm(sentence).split())
+            if done > out:
+                return " ".join(sentences[i:])
+        return ""
+
+    def reask_later(self, now: float) -> None:
+        """Words came that were no answer, and the line was not stopped: if nothing follows,
+        say what was being asked (once) rather than leave both sides waiting."""
+        if not self.reasked:
+            self.cut_at = max(now, self.asked_until)
 
     def reask_due(self, now: float) -> bool:
         """True once, when a cut-off question has met REASK_S of silence and no words."""
         if self.cut_at is None or now - self.cut_at < REASK_S or now < self.hold_until:
             return False
-        if self.partial or self.buffer or self.pending or self.keypad_digits:
+        if (self.partial and not self.hollow(self.partial)) or self.buffer or self.pending or self.keypad_digits:
             return False
         self.cut_at = None
         return True
@@ -202,22 +318,28 @@ class Floor:
                 return [Action("reply", f"[keypad] {typed}")] if typed else []
             if digit.isdigit():
                 self.keypad_digits.append(digit)
+                self.keypad_times = (self.keypad_times + [now])[-2:]
+                self.tap_held = False
             return []
         if digit == "2" and self.last_dtmf and self.last_dtmf[0] == "2" \
                 and now - self.last_dtmf[1] <= DOUBLE_TAP_WINDOW_S:
             self.last_dtmf = None
-            self.hold_until = now + HOLD_EXTRA_S
-            self.silence_started = now
-            self.nudges_given = 0
+            self.hold(now)
             return [Action("say", HOLD_ACK)]
         self.last_dtmf = (digit, now)
         return []
+
+    def hold(self, now: float, extra: float = HOLD_EXTRA_S) -> None:
+        """More time, asked for: no nudges until it has passed."""
+        self.hold_until = now + extra
+        self.silence_started = now
+        self.nudges_given = 0
 
     def tick(self, now: float) -> List[Action]:
         """Call a few times a second. Answers a turn whose time has come; nudges when silence is long."""
         if self.pending and now >= self.pending[1]:
             whole, self.pending = self.pending[0], None
-            return [Action("reply", whole)]
+            return [self._act("reply", whole, now)]
         if self.partial:
             wait = self.settle(" ".join(self.buffer + [self.partial]))
             if now - self.partial_at >= (PARTIAL_FINAL_S if wait is None else wait):
@@ -226,6 +348,14 @@ class Floor:
                 acts = self._turn_end(text, now, None, from_partial=True)
                 if acts:
                     return acts
+        if self.collecting_digits and self.keypad_digits == ["2", "2"] and not self.tap_held \
+                and len(self.keypad_times) == 2 and self.keypad_times[1] - self.keypad_times[0] <= DOUBLE_TAP_WINDOW_S \
+                and now - self.keypad_times[1] >= DOUBLE_TAP_WINDOW_S:
+            # Two-two and then nothing: not the start of a typed date but the request for more
+            # time that works everywhere else on the call. The digits stay, in case it was the 22nd.
+            self.tap_held = True
+            self.hold(now)
+            return [Action("say", HOLD_ACK)]
         if self.silence_started is None or now < self.agent_speaking_until:
             return []
         if now < self.hold_until:

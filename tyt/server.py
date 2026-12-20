@@ -25,12 +25,29 @@ from .ear import Ear
 from .other_end import GREETING, OtherEnd, load_voices
 from .ring import ring_wav
 from .session import COACH_VOICE, INTRO, PATIENCE, Session, _env_voice
-from .voice import ClaudeVoice, Ctx
+from .voice import BUDGET_S as VOICE_BUDGET_S, Ahead, ClaudeVoice, Ctx
 
 log = logging.getLogger("tyt")
 app = FastAPI()
+
+
+def _seconds(name: str, default: float, low: float, high: float) -> float:
+    try:
+        v = float(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return v if low <= v <= high else default
+
+
+def voice_budget() -> float:
+    """Seconds one wording request may take before the scripted line is spoken (tyt/voice.py)."""
+    return _seconds("TYT_VOICE_BUDGET_S", VOICE_BUDGET_S, 0.1, 2.5)
+
+
 if os.environ.get("TYT_VOICE", "claude") == "claude" and os.environ.get("TYT_DEV") != "1":
-    app.state.voice = ClaudeVoice()
+    # The request itself may live longer than the budget: it is started before the turn ends.
+    app.state.voice = ClaudeVoice(timeout_s=_seconds("TYT_VOICE_HTTP_S", 4.0, 1.0, 10.0))
+
 # Real people's names, kept outside the repository. With none, the line opens straight on
 # the practice call, exactly as it did before there was an other end.
 VOICES_DIR = os.environ.get("TYT_VOICES", "")
@@ -38,6 +55,11 @@ VOICES_DIR = os.environ.get("TYT_VOICES", "")
 
 def line_voices() -> list:
     return load_voices(VOICES_DIR)
+
+
+def _report_input() -> str:
+    v = os.environ.get("TYT_REPORT_INPUT", "speech")
+    return v if v in ("none", "dtmf", "speech", "any") else "speech"
 
 
 def twiml(host: str) -> str:
@@ -64,6 +86,10 @@ def twiml(host: str) -> str:
         # so the call log shows the voice and patience switches really happened.
         # Speaker events time the caller's "Hello?" against the silence of The Other End.
         "events": "speaker-events config-updated" if line_voices() else "config-updated",
+        # Report what the caller says while the line itself is talking (Relay's default since
+        # May 2025 is "none": on the self-call of 20.12 "Yes, it is." said under the read-back
+        # never reached us). The floor holder drops the line's own echo and double reports.
+        "reportInputDuringAgentSpeech": _report_input(),
         "ttsProvider": "ElevenLabs",
         "voice": _env_voice("TYT_COACH_VOICE", COACH_VOICE),
         "transcriptionProvider": "Deepgram",
@@ -71,7 +97,7 @@ def twiml(host: str) -> str:
     }
     if os.environ.get("TYT_RELAY_DEFAULTS") == "1":
         # bench R baseline: Relay's own turn-taking, none of our patience settings
-        for k in ("turnDetection", "eotThreshold", "turnMinSilence", "speechTimeout"):
+        for k in ("turnDetection", "eotThreshold", "turnMinSilence", "speechTimeout", "reportInputDuringAgentSpeech"):
             attrs.pop(k, None)
     if not attrs["voice"]:
         attrs.pop("voice")
@@ -237,15 +263,19 @@ async def relay(ws: WebSocket) -> None:
         s.ear = lambda: EARS.get(s.call_sid)
     lock = asyncio.Lock()
     voice = app.state.voice if hasattr(app.state, "voice") else None
+    ahead = Ahead(voice, voice_budget()) if voice is not None else None
+    warm = None
 
     async def send_all(msgs):
         for m in msgs:
             ctx = m.pop("_voice", None)
-            if ctx and voice is not None:
+            if ctx and ahead is not None:
                 t0 = time.monotonic()
-                m["token"] = await voice.say(Ctx(**ctx))
+                m["token"] = await ahead.say(Ctx(**ctx))     # at most the budget; usually ready already
+                s.spoke(ctx["line"], m["token"], time.monotonic())
                 bench({"t": time.time(), "call": s.call_sid, "voiced": m["token"],
-                       "scripted": m["token"] == ctx.get("line"), "ms": round((time.monotonic() - t0) * 1000)})
+                       "scripted": m["token"] == ctx.get("line"), "ms": round((time.monotonic() - t0) * 1000),
+                       **ahead.last})
             await ws.send_text(json.dumps(m))
 
     async def ticker():
@@ -253,12 +283,19 @@ async def relay(ws: WebSocket) -> None:
             due = s.next_due() if isinstance(s, OtherEnd) else None    # a person's own pause ends on time
             await asyncio.sleep(TICK_S if due is None else min(TICK_S, max(0.01, due - time.monotonic())))
             async with lock:
+                now = time.monotonic()
                 if s.stage == "practice":
                     forget_ear(s.call_sid)          # a practice call is nobody's to time
-                out = s.tick(time.monotonic())
+                out = s.tick(now)
                 for m in out:
                     bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"), "tick": True})
                 await send_all(out)
+                if ahead is not None and not out:
+                    # the caller's words have stopped moving: ask for the reply's wording now,
+                    # while Relay is still deciding that the turn is over
+                    ctx = s.foresee(now)
+                    if ctx and ahead.start(Ctx(**ctx)):
+                        bench({"t": time.time(), "call": s.call_sid, "ahead": "asked"})
 
     t = asyncio.create_task(ticker())
     try:
@@ -271,6 +308,8 @@ async def relay(ws: WebSocket) -> None:
                 ev["name"] = msg.get("name")
                 ev["info"] = msg.get("value") if msg.get("name") != "tokensPlayed" else None
             bench(ev)
+            if msg.get("type") == "setup" and warm is None and hasattr(voice, "warm"):
+                warm = asyncio.create_task(voice.warm())      # the greeting takes 15 s; the connection is open by then
             async with lock:
                 out = s.handle(msg, now)
                 for m in out:
@@ -285,4 +324,7 @@ async def relay(ws: WebSocket) -> None:
     finally:
         t.cancel()
         forget_ear(s.call_sid)
-        log.info("call %s summary %s", s.call_sid, json.dumps(s.summary()))
+        if ahead is not None:
+            ahead.close()
+        log.info("call %s summary %s relay %s voice %s", s.call_sid, json.dumps(s.summary()),
+                 json.dumps(s.diagnostics()), json.dumps(ahead.counts() if ahead is not None else {}))
