@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from typing import List, Optional
 
+from .normalize import FILLERS
+
 # ------------------------------------------------------------------- the line's words
 STEP_OUT = ("Okay. I've stopped the practice call. Take all the time you need. "
             "You can pause, carry on, or finish: press two, one, or star, or just tell me.")
@@ -94,8 +96,26 @@ _ONLY_FILL = re.compile(r"(?:(?:no|oh|sorry|um|uh|okay|ok|please|actually|look|h
 
 
 def _clauses(text: str) -> List[str]:
+    """The caller's words, clause by clause, as they were meant: without "um", and without the
+    repeated words and word-starts of a stammer ("I, I c can't do this" is one clause, "i can't
+    do this"). The people this line is for are the ones most likely to say it that way."""
     t = (text or "").lower().replace("\u2019", "'")
-    return [c for c in (" ".join(re.findall(r"[a-z0-9']+", part)) for part in re.split(r"[.!?;,:]+", t)) if c]
+    toks: List[str] = []                  # words, with "|" where the recogniser put punctuation
+    for part in re.split(r"[.!?;,:]+", t):
+        toks += [w for w in re.findall(r"[a-z0-9']+", part) if w not in FILLERS] + ["|"]
+    words = [w for w in toks if w != "|"]
+    kept: List[str] = []
+    i = 0                                 # index into `words` of the next real word
+    for w in toks:
+        if w == "|":
+            kept.append(w)
+            continue
+        nxt = words[i + 1] if i + 1 < len(words) else None
+        i += 1
+        if nxt is not None and not w.isdigit() and (w == nxt or (len(w) < len(nxt) and len(w) <= 3 and nxt.startswith(w))):
+            continue                      # "i i", "c can't", "st stop": said once
+        kept.append(w)
+    return [c for c in (" ".join(part.split()) for part in " ".join(kept).split("|")) if c]
 
 
 def signal(text: str) -> Optional[str]:
@@ -110,15 +130,18 @@ def signal(text: str) -> Optional[str]:
         return "crisis"
     if _PAUSE.fullmatch(" ".join(clauses)):
         return "pause"
-    last = clauses[-1]
+    # "I can't do this. Sorry." ends on an apology, and the apology is not what was said.
+    meant = [c for c in clauses if not _ONLY_FILL.fullmatch(c)]
+    if not meant:
+        return None
+    last = meant[-1]
     if _STOP.fullmatch(last):
         return "stop"
-    if all(_STOP_WEAK.fullmatch(c) or _STOP.fullmatch(c) or _ONLY_FILL.fullmatch(c) for c in clauses) \
-            and any(_STOP_WEAK.fullmatch(c) for c in clauses):
+    if all(_STOP_WEAK.fullmatch(c) or _STOP.fullmatch(c) for c in meant) and any(_STOP_WEAK.fullmatch(c) for c in meant):
         return "stop"
     if _HELP.fullmatch(last):
         return "help"
-    if len(clauses) == 1 and _HELP_LOOSE.fullmatch(last):
+    if len(meant) == 1 and _HELP_LOOSE.fullmatch(last):
         return "help?"
     return None
 
