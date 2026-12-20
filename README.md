@@ -67,7 +67,7 @@ The public line runs on [Modal](https://modal.com) in the US, one always-warm co
 modal secret create tyt-line PUBLIC_HOST=<workspace>--tyt.modal.run TWILIO_AUTH_TOKEN=... ANTHROPIC_API_KEY=... TYT_MODEL=claude-haiku-5-5
 modal deploy deploy/modal_app.py
 ```
-In two recorded test calls on that host the receptionist's line was ready 0.5 to 0.8 s after the caller's turn closed (12 of 12 lines).
+Measured on recordings of test calls through the real phone network: 17 of 18 answers began 2.6 to 3.2 s after the caller's last sound. The wait is on purpose, so that a pause is not taken for the end. One answer took 6.3 s: the speech service sent that word late.
 
 ## What it is not
 It is not therapy and makes no clinical claim. It doesn't keep audio. It is a rehearsal room on the real phone network, a step towards the real call, not a substitute for it.
