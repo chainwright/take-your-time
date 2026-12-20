@@ -17,11 +17,11 @@ if modal.is_local():
 
 # Live call of 20.12: Relay cuts an answer sent while it still counts the caller's turn as open.
 # Off here until that is solved; Relay's own end of turn decides.
-image = image.env({"TYT_EARLY_CLOSE": "0"})
+EARLY = {"TYT_EARLY_CLOSE": "0"}
 app = modal.App("take-your-time", image=image)
 
 
-@app.function(secrets=[modal.Secret.from_name("tyt-line")], region="us", cpu=0.25, memory=384,
+@app.function(secrets=[modal.Secret.from_name("tyt-line"), modal.Secret.from_dict(EARLY)], region="us", cpu=0.25, memory=384,
               min_containers=1, max_containers=1, timeout=3600)   # a call holds one WebSocket for minutes
 @modal.concurrent(max_inputs=50)
 @modal.asgi_app(label="tyt")
