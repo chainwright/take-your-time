@@ -334,3 +334,93 @@ def test_a_stray_key_before_the_typed_date_does_not_spoil_it():
         s.handle(key(d), t + 20)
     assert said(s.handle(key("#"), t + 21)) == ["Thank you. That's the 3rd of March, 1985?"]
     assert s.summary()["keypad_id"] is True
+
+
+# ------------------------------------------------- went on after the line had answered
+# A block after a sentence that sounded finished: the line replies 2.5 s after "…my repeat
+# prescription, please." The caller goes on and stops the next question before it is asked.
+# Those words belong to the answer before. They used to become the caller's name, or got
+# "I missed part of that".
+def cut(s, t, played):
+    """The caller's sound stops the line after `played`."""
+    return s.handle({"type": "interrupt", "utteranceUntilInterrupt": played, "durationUntilInterruptMs": 900}, t)
+
+
+@pytest.mark.parametrize("more", ["And could it be delivered?", "Um, and the inhaler too.", "Please.", "Thank you.",
+                                  "For my mother.", "Is that okay?"])
+def test_going_on_with_the_request_over_the_name_question_is_not_the_name(more):
+    s, t = at("name")                                     # "Sure. Can I take your name, please?" asked at t - 10
+    s2, _ = at("reason")
+    asked = said(s2.handle(p("I'd like to order my repeat prescription, please."), 30.0))
+    assert asked == ["Sure. Can I take your name, please?"]
+    cut(s2, 31.0, "Sure. Can I")
+    out = s2.handle(p(more), 33.5)
+    assert said(out) == ["Sure. Can I take your name, please?"] and "_voice" not in out[-1]
+    assert s2.call.stage == "name" and s2.call.name is None
+    assert said(s2.handle(p("Daniel Harper."), 45.0))[0].startswith("Thanks. And your date of birth?")
+    assert s2.call.name == "Daniel Harper"
+
+
+def test_the_name_said_over_the_question_by_someone_who_knew_it_was_coming_is_the_name():
+    s, _ = at("reason")
+    s.handle(p("I'd like to order my repeat prescription, please."), 30.0)
+    cut(s, 31.0, "Sure. Can I")
+    assert said(s.handle(p("Daniel Harper."), 33.5))[0].startswith("Thanks. And your date of birth?")
+    assert s.call.name == "Daniel Harper"                 # never asked for twice
+
+
+@pytest.mark.parametrize("name", ["Will Smith.", "Can Yilmaz.", "So Yeon Kim.", "It's Daniel Harper.", "My name is S Sam Lee."])
+def test_names_that_begin_like_ordinary_words_are_still_names(name):
+    s, _ = at("reason")
+    s.handle(p("I'd like to order my repeat prescription, please."), 30.0)
+    cut(s, 31.0, "Sure. Can I")
+    assert said(s.handle(p(name), 33.5))[0].startswith("Thanks. And your date of birth?")
+
+
+def test_on_the_second_call_the_question_can_be_said_again_too():
+    s, _, t = to_debrief("7")
+    s.handle(p("about a three"), t)
+    s.handle(key("1"), t + 30)                              # the busier receptionist
+    assert s.stage == "call" and s.level == 2 and s.call.stage == "reason"
+    s._went_on_at = (0, "name")                             # as the first call would have left it
+    asked = said(s.handle(p("Repeat prescription, please."), t + 40))
+    cut(s, t + 41, asked[0].split()[0])
+    assert said(s.handle(p("And the inhaler."), t + 43)) == asked and s.call.stage == "name"
+
+
+def test_the_question_is_said_again_once_not_in_a_loop():
+    s, _ = at("reason")
+    s.handle(p("I'd like to order my repeat prescription, please."), 30.0)
+    cut(s, 31.0, "Sure. Can I")
+    assert said(s.handle(p("And the inhaler."), 33.5)) == ["Sure. Can I take your name, please?"]
+    cut(s, 34.5, "Sure. Can I")
+    assert said(s.handle(p("And the cream."), 37.0))[0].startswith("Thanks. And your date of birth?")
+
+
+def test_the_rest_of_the_name_over_the_date_question_is_the_rest_of_the_name():
+    s, _ = at("name")
+    asked = said(s.handle(p("My name is Daniel."), 40.0))
+    assert asked[0].startswith("Thanks. And your date of birth?")
+    cut(s, 41.0, "Thanks. And your")
+    out = s.handle(p("Harper."), 43.5)
+    assert said(out) == [asked[0]] and "_voice" not in out[-1]         # the question, not "I missed part of that"
+    assert s.call.stage == "dob" and s.call.name == "Daniel Harper"
+    assert said(s.handle(p("The third of March nineteen eighty five."), 60.0)) == ["Thank you. That's the 3rd of March, 1985?"]
+
+
+def test_a_date_said_over_the_date_question_is_the_date():
+    s, _ = at("name")
+    s.handle(p("Daniel Harper."), 40.0)
+    cut(s, 41.0, "Thanks. And your")
+    assert said(s.handle(p("The third of March nineteen eighty five."), 46.0)) == ["Thank you. That's the 3rd of March, 1985?"]
+
+
+def test_words_after_the_whole_date_question_are_weighed_as_before():
+    s, _ = at("name")
+    s.handle(p("Daniel Harper."), 40.0)
+    out = said(s.handle(p("Harper."), 55.0))                # nothing stopped the question: it was heard
+    assert out == ["Sorry, I missed part of that. Could you give me the day, month and year again?"]
+    s, _ = at("name")
+    s.handle(p("Daniel Harper."), 40.0)
+    cut(s, 43.0, "Thanks. And your date of birth? Say it, or")        # the question was out, the keypad offer was not
+    assert said(s.handle(p("Harper."), 45.0)) == ["Sorry, I missed part of that. Could you give me the day, month and year again?"]

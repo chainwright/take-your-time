@@ -25,7 +25,7 @@ from datetime import date
 from typing import List, Optional
 
 from .floor import HOLD_ACK, Action, Floor
-from .normalize import collapse, date_started, looks_unfinished, tokens, UNITS, TENS
+from .normalize import collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks
 from .receptionist import SCENARIOS, Call, _is_bare_closing, _is_done, check_wording
 from .ring import RING_S
 from . import care
@@ -143,6 +143,7 @@ class Session:
     afters: List[Optional[int]] = field(default_factory=list)   # the rating after each call, if a number
     felts: List[Optional[str]] = field(default_factory=list)    # better / same / worse than the guess, or okay / hard
     went: str = ""               # how the caller put it, as one of the line's own fixed phrases
+    _went_on_at: tuple = ()          # the question said again after the caller went on: once per question
     said_hard: bool = False      # the caller's words for the last call were "hard" or "worse", whatever the number
     offer: str = ""              # what the coach offered after the call: "busier" or "same"
     ring_url: str = ""           # set by the server from PUBLIC_HOST; no ring without it
@@ -508,6 +509,12 @@ class Session:
             self.calls_done -= 1
             return self._call_turn(said, now, ring=False)
         if self.stage == "call":
+            if self._went_on(said, at):
+                self._went_on_at = (self.calls_done, self.call.stage)
+                rest = tokens(collapse(said))
+                if self.call.stage == "dob" and self.call.name and len(rest) <= 3 and not set(rest) & _NOT_A_NAME:
+                    self.call.name += " " + " ".join(rest).title()      # "My name is Daniel." … "Harper."
+                return self._say(self._line[0], now, "receptionist", ring=False)
             return self._call_turn(said, now)
         if self.stage == "debrief":
             words = set(tokens(collapse(said)))
@@ -540,6 +547,25 @@ class Session:
                 return self._level_up(now) if self.offer == "busier" else self._again(now)
             return self._say(OFFER_KEYS, now, keep=False)
         return []
+
+    def _went_on(self, said: str, at: float) -> bool:
+        """The line answered a sentence that sounded finished; the caller, who was in a block,
+        went on with it and stopped the next question before it was asked. Those words belong
+        to the answer before, not to a question they never heard: the question is said again,
+        word for word, once."""
+        if said.startswith("[") or self._line[1] != "receptionist" or self._went_on_at == (self.calls_done, self.call.stage) \
+                or self.floor.question_out(at):
+            return False
+        t = [w for w in tokens(collapse(said)) if w not in FILLERS]
+        if not t:
+            return False
+        if self.call.stage == "name":
+            # "And could it be delivered?" carries the request on. "Daniel Harper", said over
+            # the question by someone who knew what was coming, is the name: never asked twice.
+            return t[0] in _GOES_ON or "?" in said
+        if self.call.stage == "dob":
+            return not _chunks(t)          # no part of a date in it: the rest of the name
+        return False
 
     def _say_again(self, now: float) -> Optional[List[dict]]:
         """"Sorry, what was that?": the question on the table once more, from whoever asked it.
@@ -757,6 +783,15 @@ def _offer_unfinished(t: str) -> bool:
     """At the offer, "I don't want to." and "I think so." end on a word that usually means a
     block, and are whole answers."""
     return looks_unfinished(t) and not (_no(t) or _yes(t))
+
+
+# First words that carry a sentence on and never begin the answer to "your name?".
+# ("Will", "Can", "So" and "Do" are also names, and are left out: a question carries its "?".)
+_GOES_ON = {"and", "also", "plus", "or", "but", "because", "cause", "with", "for", "to", "if", "then", "from",
+            "on", "at", "in", "by", "that", "which", "when", "before", "after", "today", "tomorrow", "please",
+            "thanks", "thank"}
+_NOT_A_NAME = _GOES_ON | {"yes", "yeah", "yep", "okay", "ok", "no", "right", "sure", "you", "it", "the", "a", "my",
+                          "is", "can", "could", "would", "will", "do", "does", "so"}
 
 
 def _backchannel(said: str) -> bool:
