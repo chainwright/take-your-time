@@ -14,6 +14,36 @@ def test_twiml_connects_relay():
     assert 'url="wss://tyt.test/relay"' in r.text
     assert 'interruptible="any"' in r.text and 'dtmfDetection="true"' in r.text
     assert 'turnDetection="true"' in r.text and 'turnMinSilence="2000"' in r.text
+    # coach voice set explicitly; Relay echoes config changes so the log proves the switches
+    assert 'voice="UgBBYS2sOqTuMpoF3BR0"' in r.text and 'events="config-updated"' in r.text
+    assert "AI practice line for people who stammer" in r.text
+
+
+def test_ring_is_a_short_valid_wav():
+    import io
+    import wave
+    from tyt.ring import RING_S
+    c = TestClient(app)
+    r = c.get("/ring.wav")
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+    w = wave.open(io.BytesIO(r.content))
+    assert w.getframerate() == 8000 and abs(w.getnframes() / 8000 - RING_S) < 0.01
+    assert max(r.content[44:]) > 0                    # not silence
+
+
+def test_websocket_sends_ring_and_voice_switch(monkeypatch):
+    monkeypatch.setenv("PUBLIC_HOST", "tyt.test")
+    monkeypatch.delenv("TYT_RECEPTIONIST_VOICE", raising=False)
+    c = TestClient(app)
+    with c.websocket_connect("/relay") as ws:
+        ws.send_text(json.dumps({"type": "setup", "callSid": "CA1"}))
+        ws.send_text(json.dumps({"type": "dtmf", "digit": "1"}))
+        ws.receive_text()
+        ws.send_text(json.dumps({"type": "dtmf", "digit": "4"}))
+        msgs = [json.loads(ws.receive_text()) for _ in range(3)]
+        assert [m["type"] for m in msgs] == ["config", "play", "text"]
+        assert msgs[1]["source"] == "https://tyt.test/ring.wav"
+        ws.send_text(json.dumps({"type": "dtmf", "digit": "*"}))
 
 
 def test_websocket_round_trip():
@@ -22,7 +52,7 @@ def test_websocket_round_trip():
         ws.send_text(json.dumps({"type": "setup", "callSid": "CA1"}))
         ws.send_text(json.dumps({"type": "dtmf", "digit": "1"}))
         m = json.loads(ws.receive_text())
-        assert m["type"] == "text" and "keypad" in m["token"]
+        assert m["type"] == "text" and "zero to ten" in m["token"].lower()
         ws.send_text(json.dumps({"type": "dtmf", "digit": "*"}))
         msgs = [json.loads(ws.receive_text()), json.loads(ws.receive_text())]
         assert msgs[-1]["type"] == "end"

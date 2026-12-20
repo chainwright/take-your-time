@@ -79,7 +79,8 @@ class Call:
     dob_options: List = field(default_factory=list)
     dob: Optional[date] = None
     readbacks: int = 0
-    keypad_id: bool = False
+    keypad_id: bool = False          # the caller typed the date of birth
+    requests: List[str] = field(default_factory=list)   # asked after "Anything else?"
 
     def opening(self) -> str:
         return self.scenario.greeting
@@ -94,11 +95,12 @@ class Call:
         if self.stage == "name":
             self.name = _name_from(text)
             self.stage = "dob"
-            if self.keypad_id:
-                return "Thanks. Please type your date of birth on the keypad, day, month, year, then the hash key."
-            return s.ask_dob
+            # The keypad is offered with the question, before any block, never in the
+            # silence after it (judges r1: choosing it up front cost 8 s of every call).
+            return s.ask_dob + " " + KEYPAD_OFFER
         if self.stage == "dob":
             if turn.startswith("[keypad]"):
+                self.keypad_id = True
                 self.dob_options = parse_date(" ".join(turn.split()[1:]), self.today)
             else:
                 self.dob_options = parse_date(turn, self.today)
@@ -117,11 +119,53 @@ class Call:
                 return "My mistake. Could you give me the date of birth once more, whenever you're ready?"
             self.dob = self.dob_options[0].value
             self.stage = "done"
-            return s.done + " Anything else?"
+            return s.done + " " + ANYTHING_ELSE
         if self.stage == "done":
-            self.stage = "over"
-            return "No problem. Have a good day."
+            # Only a "no" ends the call. Anything else is a request: say back what it
+            # was and ask again (judges r1: "can it be delivered?" got "No problem.
+            # Have a good day." and the call ended on an unanswered question).
+            if _is_done(text):
+                self.stage = "over"
+                return "No problem. Have a good day."
+            req = _as_request(text)
+            if not req:
+                return "Sure, go ahead. What else do you need?"
+            self.requests.append(req)
+            return f"You asked: {req}. I've noted that, and it'll be checked for you. {ANYTHING_ELSE}"
         return ""
+
+
+KEYPAD_OFFER = "Say it, or type it on the keypad: day, month, year, then hash."
+ANYTHING_ELSE = "Anything else?"
+_DONE_PHRASES = ("that's all", "that is all", "that's it", "that is it", "nothing else",
+                 "all good", "i'm good", "i am good", "i'm fine", "i am fine", "all done")
+_SWAP = {"i": "you", "i'm": "you're", "im": "you're", "me": "you", "my": "your", "mine": "yours",
+         "myself": "yourself", "i've": "you've", "i'd": "you'd", "i'll": "you'll", "am": "are"}
+
+
+def _is_done(text: str) -> bool:
+    """The caller has nothing else: "no", "no thanks", "that's all", "thanks, bye"."""
+    t = text.split()
+    if not t:
+        return False
+    if t[0] in {"no", "nope", "nah", "nothing", "bye", "goodbye"} and "but" not in t:
+        return True
+    if any(p in text for p in _DONE_PHRASES):
+        return True
+    return all(w in {"thanks", "thank", "you", "cheers", "bye", "ok", "okay", "great", "lovely"} for w in t)
+
+
+def _as_request(text: str) -> str:
+    """The caller's request in the receptionist's mouth: "can I have it delivered to my
+    flat" -> "can you have it delivered to your flat". "" for a bare "yes"."""
+    t = text.split()
+    while t and t[0] in {"yes", "yeah", "yep", "yup", "sure", "actually", "oh", "and", "also", "please"}:
+        t = t[1:]
+    if not t:
+        return ""
+    words = [_SWAP.get(w, w) for w in t[:16]]
+    req = " ".join(words)
+    return req if not check_wording(req) else "something you need"
 
 
 def _is_no(text: str) -> bool:

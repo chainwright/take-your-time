@@ -5,8 +5,14 @@ returns the messages to send back. `Session.tick(now)` handles silence. The
 FastAPI server only pumps these; tests drive them directly with a fake clock.
 
 Call shape:
-  menu (pick a call) -> keypad choice for ID -> prediction 0-10
-  -> the practice call (floor holder + receptionist) -> debrief -> end
+  menu (pick a call) -> prediction 0-10 (one key) -> ring -> the practice call
+  (floor holder + receptionist; keypad offered at the date-of-birth question)
+  -> debrief -> end
+
+Two voices: the coach (welcome, prediction, debrief) and the receptionist,
+switched with ConversationRelay `config` messages, with a ring between them.
+Patience follows the question: long while the caller says something open
+(reason, name, date of birth), short when the line waits for a yes or no.
 """
 from __future__ import annotations
 
@@ -20,18 +26,16 @@ from typing import List, Optional
 from .floor import Action, Floor
 from .normalize import collapse, looks_unfinished, tokens, UNITS, TENS
 from .receptionist import SCENARIOS, Call, check_wording
+from .ring import RING_S
 
-INTRO = ("Hi, this is Take Your Time, a practice line. Nobody here will rush you, "
-         "and I won't finish your words. Press star any time to stop. "
-         "Which call do you want to practise? Press one for a pharmacy, "
-         "two for a doctor's appointment, or three for a bank.")
-ASK_KEYPAD = ("Good. When they ask for your date of birth, do you want to say it, "
-              "or type it on the keypad? Press one to say it, two to type it.")
-ASK_PREDICT = ("Before we start: from zero to ten, how likely is it this call goes badly? "
-               "Say a number or press it.")
-RINGING = "Thanks. Putting you through now."
+# Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
+INTRO = ("Take Your Time: an AI practice line for people who stammer. "
+         "Take all the time you need. Star ends the call. "
+         "One: pharmacy. Two: doctor. Three: bank.")
+ASK_PREDICT = "Zero to ten: how badly might it go?"
 OFFER_LEVEL = ("Thanks for telling me. If you like, we can do the same call again with a busier receptionist: "
                "a bit brisker, never rude, and I'll still wait as long as you need. Press one to try it, or star to stop.")
+LEVEL_UP = "Okay. Same call, busier receptionist."
 BUSY_GREETING = {"pharmacy": "Riverside Pharmacy, yep, what do you need?",
                  "doctor": "Park Lane Surgery, morning, it's busy, how can I help?",
                  "bank": "North Bank, go ahead."}
@@ -39,6 +43,22 @@ MENU = {"1": "pharmacy", "2": "doctor", "3": "bank"}
 MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "pharmacy",
               "doctor": "doctor", "gp": "doctor", "appointment": "doctor",
               "bank": "bank", "card": "bank"}
+ONE_WAIT_S = 1.5    # after "1" in the prediction, wait this long for a "0" (ten)
+
+# ElevenLabs voice ids. Coach: ConversationRelay's documented en-US default. Receptionist:
+# the documented en-GB default (twilio.com/docs/voice/conversationrelay/voice-configuration),
+# a different voice for a UK pharmacy, surgery and bank. "off" keeps one voice.
+COACH_VOICE = "UgBBYS2sOqTuMpoF3BR0"
+RECEPTIONIST_VOICE = "Fahco4VZzobUeiPqni1S"
+
+# Turn-detection settings per question, sent as `config` {"session": {...}}
+# (twilio.com/docs/voice/conversationrelay/turn-detection: turnMinSilence 100-2000 ms,
+# speechTimeout 600-5000 ms and >= turnMinSilence + 300, eotThreshold 0.5-0.9).
+# LONG is also the TwiML starting point: the most patience Relay allows.
+PATIENCE = {
+    "long": {"turnMinSilence": 2000, "speechTimeout": 5000, "eotThreshold": 0.9},
+    "quick": {"turnMinSilence": 700, "speechTimeout": 1500, "eotThreshold": 0.8},
+}
 
 
 def text(t: str) -> dict:
@@ -48,10 +68,15 @@ def text(t: str) -> dict:
     return {"type": "text", "token": t, "last": True}
 
 
+def _env_voice(name: str, default: str) -> str:
+    v = os.environ.get(name, default)
+    return "" if v.lower() in ("", "off", "none") else v
+
+
 @dataclass
 class Session:
     today: date = field(default_factory=date.today)
-    stage: str = "menu"          # menu, keypad, predict, call, debrief, over
+    stage: str = "menu"          # menu, predict, call, debrief, offer_level, over
     call: Optional[Call] = None
     floor: Floor = field(default_factory=lambda: Floor(unfinished=_only_empty))
     prediction: Optional[int] = None
@@ -62,6 +87,17 @@ class Session:
     manner: str = "warm"
     level: int = 1
     levels_done: int = 0
+    ring_url: str = ""           # set by the server from PUBLIC_HOST; no ring without it
+    coach_voice: str = field(default_factory=lambda: _env_voice("TYT_COACH_VOICE", COACH_VOICE))
+    receptionist_voice: str = field(default_factory=lambda: _env_voice("TYT_RECEPTIONIST_VOICE", RECEPTIONIST_VOICE))
+    adaptive_patience: bool = field(default_factory=lambda: os.environ.get("TYT_RELAY_DEFAULTS") != "1")
+    speaker: str = "coach"       # who is talking now
+    voice: str = ""              # the voice id Relay is set to (the TwiML voice = coach)
+    patience: str = "long"       # turn-detection settings in force (TwiML starts at long)
+    _one_at: Optional[float] = None
+
+    def __post_init__(self) -> None:
+        self.voice = self.voice or self.coach_voice
 
     # Relay messages ----------------------------------------------------
     def handle(self, msg: dict, now: float) -> List[dict]:
@@ -78,9 +114,13 @@ class Session:
             return self._run(self.floor.on_interrupt(msg.get("utteranceUntilInterrupt", ""), now), now)
         if kind == "dtmf":
             digit = str(msg.get("digit", ""))
-            if self.stage in ("menu", "keypad", "predict", "offer_level") and digit not in ("*",):
+            if self.stage == "predict" and digit.isdigit():
+                return self._predict_key(digit, now)
+            if self.stage in ("menu", "predict", "offer_level") and digit not in ("*",):
                 return self._run([Action("reply", f"[key] {digit}")], now)
             return self._run(self.floor.on_dtmf(digit, now), now)
+        if kind == "info":     # config-updated echo: proof a voice or patience change took effect
+            self.transcript.append({"t": now, "info": msg.get("name"), "value": msg.get("value")})
         if kind == "error":
             self.transcript.append({"t": now, "error": msg.get("description")})
         return []
@@ -88,13 +128,51 @@ class Session:
     def tick(self, now: float) -> List[dict]:
         if self.stage == "over":
             return []
+        if self.stage == "predict" and self._one_at is not None and now - self._one_at >= ONE_WAIT_S:
+            self._one_at = None
+            return self._run([Action("reply", "[key] 1")], now)
         return self._run(self.floor.tick(now), now)
 
     # internals ---------------------------------------------------------
-    def _say(self, t: str, now: float) -> List[dict]:
-        self.floor.agent_said(t, now)
+    def _predict_key(self, digit: str, now: float) -> List[dict]:
+        """One key is the whole answer; only "1" waits briefly in case "0" follows (ten)."""
+        if self._one_at is not None:
+            self._one_at = None
+            return self._run([Action("reply", "[key] 10" if digit == "0" else "[key] 1")], now)
+        if digit == "1":
+            self._one_at = now
+            return []
+        return self._run([Action("reply", f"[key] {digit}")], now)
+
+    def _wanted_patience(self) -> str:
+        if self.stage == "offer_level":
+            return "quick"
+        if self.stage == "call" and self.call and self.call.stage == "confirm_dob":
+            return "quick"
+        return "long"
+
+    def _say(self, t: str, now: float, speaker: str = "coach") -> List[dict]:
+        out: List[dict] = []
+        ring = False
+        if speaker != self.speaker:
+            voice = self.coach_voice
+            if speaker == "receptionist":
+                voice = (self.level == 2 and _env_voice("TYT_BUSY_VOICE", "")) or self.receptionist_voice or voice
+            if voice and voice != self.voice:
+                out.append({"type": "config", "language": {"voice": voice}})   # applies from the next text
+                self.voice = voice
+            if speaker == "receptionist" and self.ring_url:
+                out.append({"type": "play", "source": self.ring_url})
+                ring = True
+            self.speaker = speaker
+        want = self._wanted_patience()
+        if self.adaptive_patience and want != self.patience:
+            out.append({"type": "config", "session": dict(PATIENCE[want])})
+            self.patience = want
+        self.floor.agent_said(t, now + (RING_S if ring else 0.0))
         self.transcript.append({"t": now, "agent": t})
-        return [text(t)]
+        out.append(text(t))
+        return out
 
     def _run(self, acts: List[Action], now: float) -> List[dict]:
         out: List[dict] = []
@@ -115,30 +193,25 @@ class Session:
             if not key:
                 return self._say("Press one for a pharmacy, two for a doctor's appointment, or three for a bank.", now)
             self.scenario_key = key
-            self.stage = "keypad"
-            return self._say(ASK_KEYPAD, now)
-        if self.stage == "keypad":
-            typed = said.endswith(" 2") or "type" in said.lower() or "keypad" in said.lower()
-            self.floor.keypad_id = typed
             self.stage = "predict"
             return self._say(ASK_PREDICT, now)
         if self.stage == "predict":
             self.prediction = _number(said)
             self.stage = "call"
             self.floor.unfinished = looks_unfinished   # blocks matter from here on
-            self.call = Call(SCENARIOS[self.scenario_key], today=self.today,
-                             keypad_id=self.floor.keypad_id)
-            return self._say(RINGING + " " + self.call.opening(), now)
+            self.call = Call(SCENARIOS[self.scenario_key], today=self.today)
+            return self._say(self.call.opening(), now, "receptionist")
         if self.stage == "call":
             reply = self.call.hear(said)
-            self.floor.collecting_digits = self.call.keypad_id and self.call.stage == "dob"
-            out = self._say(reply, now)
+            self.floor.collecting_digits = self.call.stage == "dob"
+            out = self._say(reply, now, "receptionist")
             keep = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", reply)
-            out[0]["_voice"] = {"line": reply, "must_keep": keep.group(0) if keep else None,
-                                "caller": said, "place": self.call.scenario.place,
-                                "manner": self.manner}
+            out[-1]["_voice"] = {"line": reply, "must_keep": keep.group(0) if keep else
+                                 ("keypad" if self.call.stage == "dob" and "keypad" in reply else None),
+                                 "caller": said, "place": self.call.scenario.place,
+                                 "manner": self.manner}
             if self.call.stage == "over":
-                return out + self._debrief(now)
+                return out + self._debrief(now + len(reply.split()) / 2.4)
             return out
         if self.stage == "debrief":
             self.transcript.append({"t": now, "felt": said})
@@ -146,7 +219,7 @@ class Session:
             if self.level == 1:
                 # Harder levels only with consent, one step at a time, never rude (research R§8 idea 3)
                 self.stage = "offer_level"
-                self.floor.unfinished = _only_empty
+                self.floor.unfinished = looks_unfinished   # quick patience: a cut "y-" must not read as "no"
                 return self._say(OFFER_LEVEL, now)
             return self._finish(now)
         if self.stage == "offer_level":
@@ -159,17 +232,16 @@ class Session:
         self.level, self.manner = 2, "busy"
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
-        self.call = Call(SCENARIOS[self.scenario_key], today=self.today, keypad_id=self.floor.keypad_id)
-        out: List[dict] = []
-        voice = os.environ.get("TYT_BUSY_VOICE")
-        if voice:   # mid-call voice change through ConversationRelay's config message
-            out.append({"type": "config", "language": {"voice": voice}})
-        line = "Okay. Same call, busier receptionist. Putting you through. " + BUSY_GREETING.get(self.scenario_key, self.call.opening())
-        out += self._say(line, now)
+        self.floor.collecting_digits = False
+        self.call = Call(SCENARIOS[self.scenario_key], today=self.today)
+        out = self._say(LEVEL_UP, now)
+        out += self._say(BUSY_GREETING.get(self.scenario_key, self.call.opening()), now + len(LEVEL_UP.split()) / 2.4,
+                         "receptionist")
         return out
 
     def _debrief(self, now: float) -> List[dict]:
         self.stage = "debrief"
+        self.floor.collecting_digits = False
         msg = f"That's the end of the practice call. You did it: {self.call.scenario.task}."
         if self.prediction is not None:
             msg += (f" Before the call you said {self.prediction} out of ten that it would go badly."
@@ -192,10 +264,11 @@ class Session:
             "scenario": self.scenario_key,
             "completed": bool(c and c.stage == "over"),
             "prediction": self.prediction,
-            "keypad_id": self.floor.keypad_id,
+            "keypad_id": bool(c and c.keypad_id),
             "readback_corrections": c.readbacks if c else 0,
             "held_turns": sum(1 for e in self.floor.log if e.get("held")),
             "levels_done": self.levels_done,
+            "requests": len(c.requests) if c else 0,
         }
 
 

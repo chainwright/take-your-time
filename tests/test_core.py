@@ -86,14 +86,14 @@ def test_double_tap_two_holds_silence():
     assert all(f.tick(float(t)) == [] for t in range(5, 120))
 
 
-def test_star_ends_and_keypad_only_if_chosen():
+def test_star_ends_and_keypad_only_while_dob_is_asked():
     f = Floor()
     assert f.on_dtmf("*", now=1)[0].kind == "end"
     g = Floor()
     for d in "0303":
         assert g.on_dtmf(d, now=1) == []
-    assert g.on_dtmf("#", now=2) == []          # keypad ID not chosen: ignored
-    h = Floor(keypad_id=True, collecting_digits=True)
+    assert g.on_dtmf("#", now=2) == []          # no date-of-birth question open: ignored
+    h = Floor(collecting_digits=True)
     for d in "03031985":
         h.on_dtmf(d, now=1)
     assert h.on_dtmf("#", now=2)[0].text == "[keypad] 03031985"

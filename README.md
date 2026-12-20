@@ -15,16 +15,17 @@ What the first live calls changed: with `partialPrompts` off, a 9-second block i
 ## How Twilio powers it
 | Twilio | What we do with it |
 |---|---|
-| Phone number + `<Connect><ConversationRelay>` | Any phone, no app. The welcome line says the rules: nobody will rush you, press star to stop. |
+| Phone number + `<Connect><ConversationRelay>` | Any phone, no app. The welcome line says what it is and the rules: an AI practice line for people who stammer, take all the time you need, star ends the call. |
 | ConversationRelay turn detection (`turnDetection`, `turnMinSilence=2000`, `speechTimeout=5000`, `eotThreshold=0.9`) | The most patience Relay allows. It still isn't enough for a 10-second block, so our own floor holder sits on top (below). |
 | `interruptible="any"` | Any sound from the caller stops the receptionist mid-sentence. |
-| DTMF over the WebSocket | Menu, star to stop, "press two twice" to ask for more time, and a keypad route for ID that the caller chooses before the call. It is never offered in the middle of a block. |
-| `config` message mid-call | After a finished call, and only if the caller agrees, the same call again with a busier receptionist: a different voice and manner, the same patience. |
+| DTMF over the WebSocket | Menu, a one-key prediction, star to stop, "press two twice" to ask for more time, and a keypad route for the date of birth, offered with the question itself. It is never offered in the middle of a block. |
+| `config` message mid-call | Patience follows the question: `turnMinSilence=700`, `speechTimeout=1500`, `eotThreshold=0.8` while the line waits for a yes or no, back to the maximum for names, dates and requests. The receptionist has her own voice, the coach's returns for the debrief. After a finished call, and only if the caller agrees, the same call again with a busier receptionist. |
+| `play` message | A short ring between the coach and the receptionist. |
 
 ## The floor holder (`tyt/floor.py`)
 Relay hands us a "finished" turn after at most 5 seconds of silence. For someone in a block that turn is often a fragment ("my date of birth is"). The floor holder:
 - keeps a turn that looks unfinished and says nothing until the rest arrives;
-- answers silence with the script STAMMA recommends: wait at least 15 seconds, then "I'm still here. Take all the time you need.", then offer "press two twice" for more time. It never hangs up;
+- answers silence with the script STAMMA recommends: wait at least 15 seconds, then "I'm still here. Take all the time you need.", then offer more time ("press two twice"; at the date-of-birth question, where keys are the date, "carry on whenever you're ready"). It never hangs up;
 - reads names, dates and numbers by meaning, not word by word (`tyt/normalize.py`): "the th third of March nineteen nineteen eighty five" is the 3rd of March 1985. It reads the date back to confirm instead of asking the caller to repeat it.
 
 ## The receptionist (`tyt/receptionist.py`, `tyt/voice.py`)
@@ -35,7 +36,7 @@ The call's structure (what to ask, which date to read back) is code. Claude only
 - answered within 2.5 s.
 
 ## Tests
-- `pytest`: 20 unit tests (floor holder, normalizer, session, server, voice rails).
+- `pytest`: 39 unit tests (floor holder, normalizer, session, server, voice rails).
 - `bench/bench.py`: 101 generated hostile calls in 8 classes (dates with stammer repeats, split names, blocks of 5–600 s, wrong read-backs, real repeated digits like 11/11/1999, interruptions, keypad, wording). 101/101 pass on transcripts from our stammer model; real recordings are in Bench R below.
 - `bench/bench_r.py` (next, needs the live number): 207 windows of real stammered speech from the SEP-28k dataset (Apple, block-labelled podcast clips) played through a real phone call, Relay's own turn-taking vs ours inside each labelled block.
 

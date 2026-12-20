@@ -18,7 +18,8 @@ from xml.sax.saxutils import quoteattr
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
-from .session import INTRO, Session
+from .ring import ring_wav
+from .session import COACH_VOICE, INTRO, PATIENCE, Session, _env_voice
 from .voice import ClaudeVoice, Ctx
 
 log = logging.getLogger("tyt")
@@ -28,6 +29,7 @@ if os.environ.get("TYT_VOICE", "claude") == "claude" and os.environ.get("TYT_DEV
 
 
 def twiml(host: str) -> str:
+    long = PATIENCE["long"]
     attrs = {
         "url": f"wss://{host}/relay",
         "welcomeGreeting": INTRO,
@@ -39,13 +41,18 @@ def twiml(host: str) -> str:
         # (live call 14.12: with "false" Deepgram merged "It's the th … third of March"
         # into one turn and our 15 s nudge cut in while the caller was speaking).
         "partialPrompts": "true",
-        # Longest patience Relay allows; our floor holder covers the rest.
+        # Longest patience Relay allows; our floor holder covers the rest. The session
+        # shortens it with a `config` message only while it waits for a yes or no.
         # turnMinSilence only applies with turnDetection on (Relay noun docs).
         "turnDetection": "true",
-        "eotThreshold": "0.9",
-        "turnMinSilence": "2000",
-        "speechTimeout": "5000",
+        "eotThreshold": str(long["eotThreshold"]),
+        "turnMinSilence": str(long["turnMinSilence"]),
+        "speechTimeout": str(long["speechTimeout"]),
+        # Relay echoes each config change as an `info` message when it takes effect,
+        # so the call log shows the voice and patience switches really happened.
+        "events": "config-updated",
         "ttsProvider": "ElevenLabs",
+        "voice": _env_voice("TYT_COACH_VOICE", COACH_VOICE),
         "transcriptionProvider": "Deepgram",
         "hints": "prescription,pharmacy,appointment,surgery,date of birth",
     }
@@ -53,6 +60,8 @@ def twiml(host: str) -> str:
         # bench R baseline: Relay's own turn-taking, none of our patience settings
         for k in ("turnDetection", "eotThreshold", "turnMinSilence", "speechTimeout"):
             attrs.pop(k, None)
+    if not attrs["voice"]:
+        attrs.pop("voice")
     a = " ".join(f"{k}={quoteattr(v)}" for k, v in attrs.items())
     return f'<?xml version="1.0" encoding="UTF-8"?><Response><Connect><ConversationRelay {a}/></Connect></Response>'
 
@@ -132,6 +141,12 @@ def bench(event: dict) -> None:
             f.write(json.dumps(event) + "\n")
 
 
+@app.get("/ring.wav")
+async def ring() -> Response:
+    """The hand-over ring, fetched by Relay's `play` message. Generated, not a stored file."""
+    return Response(ring_wav(), media_type="audio/wav")
+
+
 @app.get("/bench/clip/{name}")
 async def bench_clip(name: str, t: str = "") -> Response:
     """Bench R only: serve a stammer clip to Twilio's <Play>. Off unless TYT_BENCH_TOKEN is set."""
@@ -148,7 +163,8 @@ async def bench_clip(name: str, t: str = "") -> Response:
 @app.websocket("/relay")
 async def relay(ws: WebSocket) -> None:
     await ws.accept()
-    s = Session()
+    host = os.environ.get("PUBLIC_HOST") or ws.headers.get("host", "")
+    s = Session(ring_url=f"https://{host}/ring.wav" if host else "")
     lock = asyncio.Lock()
     voice = app.state.voice if hasattr(app.state, "voice") else None
 
@@ -176,12 +192,17 @@ async def relay(ws: WebSocket) -> None:
         while True:
             msg = json.loads(await ws.receive_text())
             now = time.monotonic()
-            bench({"t": time.time(), "call": s.call_sid or msg.get("callSid", ""), "in": msg.get("type"),
-                   "text": msg.get("voicePrompt"), "last": msg.get("last")})
+            ev = {"t": time.time(), "call": s.call_sid or msg.get("callSid", ""), "in": msg.get("type"),
+                  "text": msg.get("voicePrompt"), "last": msg.get("last")}
+            if msg.get("type") == "info":     # config echo: voice ids and turn settings, no caller words
+                ev["info"] = msg.get("value")
+            bench(ev)
             async with lock:
                 out = s.handle(msg, now)
                 for m in out:
-                    bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token")})
+                    bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"),
+                           **({"config": {k: m[k] for k in ("language", "session") if k in m}}
+                              if m.get("type") == "config" else {})})
                 await send_all(out)
             if s.stage == "over":
                 break

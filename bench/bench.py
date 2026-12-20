@@ -7,7 +7,7 @@ Classes
   D  wrong first readback (caller says no; next reading offered, no "repeat that")
   E  digit-only dates with real repeated digits (11/11/1999 must survive)
   F  caller interrupts our nudges (no double talk, silence restarts)
-  G  keypad: chosen -> works; not chosen -> digits ignored, nothing suggested mid-block
+  G  keypad: offered at the date-of-birth question; typed -> works; said -> silence never suggests keys
   H  every line the agent says passes the banned-wording check
 
 Run: .venv/bin/python bench/bench.py  -> table + bench/RESULTS.md
@@ -84,11 +84,10 @@ def p(t):
     return {"type": "prompt", "voicePrompt": t, "last": True}
 
 
-def start(s: Session, scen="1", keypad="1", t=0.0):
+def start(s: Session, scen="1", t=0.0):
     s.handle({"type": "setup", "callSid": "CAbench"}, t)
     s.handle({"type": "dtmf", "digit": scen}, t + 1)
-    s.handle({"type": "dtmf", "digit": keypad}, t + 2)
-    out = s.handle(p("five"), t + 3)
+    out = s.handle({"type": "dtmf", "digit": "5"}, t + 2)   # prediction: one key
     return out
 
 
@@ -239,22 +238,23 @@ def keypad_cases():
 
         def fn(typed=typed, chosen=chosen, d=d):
             s = Session(today=TODAY)
-            start(s, keypad="2" if chosen else "1")
+            start(s)
             s.handle(p("appointment please"), 10)
             ask = texts(s.handle(p("Sam Lee"), 20))
-            for k in typed:
-                s.handle({"type": "dtmf", "digit": k}, 25)
-            out = texts(s.handle({"type": "dtmf", "digit": "#"}, 26))
-            # mid-block silence must never suggest the keypad when not chosen
+            # the caller blocks before answering: silence must never suggest keys
             nudges = []
-            for t in range(27, 120):
+            for t in range(21, 120):
                 nudges += texts(s.tick(float(t)))
-            suggests = any("keypad" in x.lower() or "type" in x.lower() for x in nudges)
+            suggests = any(w in x.lower() for x in nudges for w in ("keypad", "type", "press"))
             if chosen:
-                ok = "keypad" in ask[0] and bool(out) and str(d.year) in out[0]
+                for k in typed:
+                    s.handle({"type": "dtmf", "digit": k}, 125)
+                out = texts(s.handle({"type": "dtmf", "digit": "#"}, 126))
             else:
-                ok = "keypad" not in ask[0] and out == [] and not suggests
-            return ok, f"chosen={chosen} ask={ask} out={out}"
+                out = texts(s.handle(p(f"{ordinal(d.day)} of {d.strftime('%B')} {d.year}"), 125))
+            ok = "keypad" in ask[0] and bool(out) and str(d.year) in out[0] and not suggests \
+                and s.call.keypad_id == chosen
+            return ok, f"chosen={chosen} ask={ask} out={out} nudges={nudges}"
         CASES.append(Case("G", f"keypad chosen={chosen} {typed}", fn))
 
 
@@ -264,12 +264,16 @@ def wording_cases():
             def fn(scen=scen, kp=kp):
                 s = Session(today=TODAY)
                 try:
-                    out = texts(start(s, scen, kp))
+                    out = texts(start(s, scen))
                     out += texts(s.handle(p("hello I I need help"), 10))
                     out += texts(s.handle(p("Jo Jo Jo Brown"), 20))
                     for t in range(21, 200):
                         out += texts(s.tick(float(t)))
-                    out += texts(s.handle(p("the first of May nineteen ninety"), 210))
+                    if kp == "2":
+                        for k in "01051990#":
+                            out += texts(s.handle({"type": "dtmf", "digit": k}, 210))
+                    else:
+                        out += texts(s.handle(p("the first of May nineteen ninety"), 210))
                     out += texts(s.handle(p("yes"), 220))
                     out += texts(s.handle(p("no thanks"), 230))
                     out += texts(s.handle(p("fine"), 240))

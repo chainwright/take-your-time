@@ -9,7 +9,8 @@ a caller stuck mid-word. This class sits between Relay and the receptionist:
 * silence is met with STAMMA's ladder (wait at least 15 s, then a short
   "I'm still here", then an offer to tap twice), and never with a hang-up;
 * the caller can interrupt anything we say;
-* the keypad is only used the way the caller chose before the session.
+* the keypad is offered with the date-of-birth question, never in the
+  silence of a block.
 
 Pure logic, no I/O: feed events with a clock value, get actions back.
 """
@@ -30,6 +31,9 @@ WORDS_PER_SECOND = 2.4    # estimate of our TTS speed, to know when we stopped
 NUDGE_1 = "I'm still here. Take all the time you need."
 NUDGE_2 = ("No rush at all. If you'd like me to keep waiting, press two twice. "
            "Or just carry on whenever you're ready.")
+# While the line is listening for a typed date of birth, digits are the date,
+# so the "press two twice" offer would collide with it (and with "22nd").
+NUDGE_2_TYPING = "No rush at all. Carry on whenever you're ready."
 NUDGE_REPEAT = "Still here, whenever you're ready."
 HOLD_ACK = "Of course. I'll wait."
 
@@ -52,8 +56,7 @@ class Floor:
     nudges_given: int = 0
     hold_until: float = 0.0
     last_dtmf: Optional[tuple] = None
-    keypad_id: bool = False   # chosen before the session, never offered mid-block
-    collecting_digits: bool = False  # set while the caller types an ID on the keypad
+    collecting_digits: bool = False  # set while the date-of-birth question is open: keys are the date
     keypad_digits: List[str] = field(default_factory=list)
     log: List[dict] = field(default_factory=list)
 
@@ -96,7 +99,7 @@ class Floor:
         self.log.append({"t": now, "dtmf": digit})
         if digit == "*":
             return [Action("end", "caller pressed star")]
-        if self.keypad_id and self.collecting_digits:
+        if self.collecting_digits:
             self.silence_started = now
             if digit == "#":
                 typed = "".join(self.keypad_digits)
@@ -126,7 +129,7 @@ class Floor:
         if self.nudges_given == 0 and quiet >= FIRST_NUDGE_S:
             due = NUDGE_1
         elif self.nudges_given == 1 and quiet >= SECOND_NUDGE_S:
-            due = NUDGE_2
+            due = NUDGE_2_TYPING if self.collecting_digits else NUDGE_2
         elif self.nudges_given >= 2 and quiet >= SECOND_NUDGE_S + REPEAT_NUDGE_S * (self.nudges_given - 1):
             due = NUDGE_REPEAT
         if due is None:

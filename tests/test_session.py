@@ -1,8 +1,10 @@
 import json
 from datetime import date
 
-from tyt.session import Session, INTRO, ASK_KEYPAD, ASK_PREDICT
-from tyt.floor import NUDGE_1
+from tyt.session import (Session, INTRO, ASK_PREDICT, PATIENCE, COACH_VOICE, RECEPTIONIST_VOICE,
+                         ONE_WAIT_S)
+from tyt.floor import NUDGE_1, NUDGE_2, NUDGE_2_TYPING, WORDS_PER_SECOND
+from tyt.ring import RING_S
 
 TODAY = date(2026, 12, 11)
 
@@ -18,8 +20,7 @@ def said(out):
 def test_full_pharmacy_call_with_blocks():
     s = Session(today=TODAY)
     assert s.handle({"type": "setup", "callSid": "CA1", "from": "+15550001"}, 0) == []
-    assert said(s.handle({"type": "dtmf", "digit": "1"}, 20)) == [ASK_KEYPAD]
-    assert said(s.handle(p("say it"), 30)) == [ASK_PREDICT]
+    assert said(s.handle({"type": "dtmf", "digit": "1"}, 20)) == [ASK_PREDICT]
     out = said(s.handle(p("seven"), 40))
     assert "Riverside Pharmacy" in out[0]
     # caller blocks on the first word: Relay ends the turn after 5 s with a fragment
@@ -44,7 +45,7 @@ def test_full_pharmacy_call_with_blocks():
     out = s.handle(p("no thanks"), 135)
     assert out[-1]["type"] == "end"
     summ = json.loads(out[-1]["handoffData"])
-    assert summ == {"scenario": "pharmacy", "completed": True, "prediction": 7,
+    assert summ == {"scenario": "pharmacy", "completed": True, "prediction": 7, "requests": 0,
                     "keypad_id": False, "readback_corrections": 0, "held_turns": 2, "levels_done": 1}
 
 
@@ -52,31 +53,34 @@ def test_busier_level_only_on_consent_and_switches_voice(monkeypatch):
     monkeypatch.setenv("TYT_BUSY_VOICE", "voice-busy")
     s = Session(today=TODAY)
     s.handle({"type": "setup"}, 0)
-    for d in "112":
+    for d in "12":
         s.handle({"type": "dtmf", "digit": d}, 1)
     for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes", "no thanks", "fine"]):
         s.handle(p(line), 10 + t * 10)
     assert s.stage == "offer_level"
     out = s.handle({"type": "dtmf", "digit": "1"}, 80)
-    assert out[0] == {"type": "config", "language": {"voice": "voice-busy"}}
-    assert "Riverside Pharmacy, yep" in out[1]["token"] and s.manner == "busy"
+    assert "busier receptionist" in said(out)[0]                     # coach voice says it
+    assert {"type": "config", "language": {"voice": "voice-busy"}} in out
+    assert "Riverside Pharmacy, yep" in out[-1]["token"] and s.manner == "busy"
+    assert out.index({"type": "config", "language": {"voice": "voice-busy"}}) < len(out) - 1
     # the busier receptionist still holds the floor through a block
     assert s.handle(p("I I need a"), 90) == []
 
 
-def test_keypad_id_only_when_chosen_and_star_stops():
+def test_keypad_offered_at_the_dob_question_and_star_stops():
     s = Session(today=TODAY)
     s.handle({"type": "setup"}, 0)
     s.handle({"type": "dtmf", "digit": "2"}, 1)
-    s.handle({"type": "dtmf", "digit": "2"}, 2)       # chooses keypad
-    s.handle({"type": "dtmf", "digit": "5"}, 3)       # prediction
-    s.handle(p("I'd like to book an appointment"), 10)
+    s.handle({"type": "dtmf", "digit": "5"}, 3)       # prediction: one key
+    out = said(s.handle(p("I'd like to book an appointment"), 10))
+    assert "keypad" not in out[0]                     # not before the question that needs it
     out = said(s.handle(p("Sam Lee"), 20))
-    assert "keypad" in out[0]
+    assert "date of birth" in out[0] and "keypad" in out[0]
     for d in "21031990":
         s.handle({"type": "dtmf", "digit": d}, 25)
     out = said(s.handle({"type": "dtmf", "digit": "#"}, 26))
     assert out == ["Thank you. That's the 21st of March, 1990?"]
+    assert s.summary()["keypad_id"] is True
     out = s.handle({"type": "dtmf", "digit": "*"}, 30)
     assert out[-1]["type"] == "end"
 
@@ -85,10 +89,178 @@ def test_wrong_readback_offers_next_reading():
     s = Session(today=TODAY)
     s.handle({"type": "setup"}, 0)
     s.handle({"type": "dtmf", "digit": "3"}, 1)
-    s.handle({"type": "dtmf", "digit": "1"}, 2)
     s.handle(p("three"), 3)
     s.handle(p("I lost my card"), 10)
     s.handle(p("Ana Silva"), 20)
     first = said(s.handle(p("one one one one ninety"), 30))[0]
     second = said(s.handle(p("no"), 40))[0]
     assert first != second and "repeat" not in (first + second).lower()
+
+
+# ---------------------------------------------------------------- opening (judges r1, fix 5)
+
+def _to_receptionist(s, scen="1", pred="4", t=0.0):
+    s.handle({"type": "setup", "callSid": "CA1"}, t)
+    s.handle({"type": "dtmf", "digit": scen}, t + 1)
+    return s.handle({"type": "dtmf", "digit": pred}, t + 2)
+
+
+def test_opening_discloses_ai_names_the_caller_says_time_and_stop():
+    low = INTRO.lower()
+    assert "ai practice line" in low and "people who stammer" in low
+    assert "take all the time you need" in low and "star" in low
+    assert all(k in low for k in ("one", "two", "three"))
+
+
+def test_receptionist_speaks_by_about_15_seconds_after_pickup():
+    """Pickup -> intro -> one key -> prediction -> one key -> ring -> receptionist.
+    Speech timed at the floor's own conservative 2.4 words/s, keys pressed as soon as
+    each line ends (the old opening took about 40 s: 3 questions and 99 words)."""
+    s = Session(today=TODAY, ring_url="https://h/ring.wav")
+    t = len(INTRO.split()) / WORDS_PER_SECOND
+    s.handle({"type": "setup"}, 0)
+    s.handle({"type": "dtmf", "digit": "1"}, t)
+    t += len(ASK_PREDICT.split()) / WORDS_PER_SECOND
+    out = s.handle({"type": "dtmf", "digit": "6"}, t)
+    t += RING_S
+    assert "Riverside Pharmacy" in said(out)[0]
+    assert t <= 16.0, t
+
+
+def test_prediction_is_one_key_and_ten_is_one_then_zero():
+    s = Session(today=TODAY)
+    out = _to_receptionist(s, pred="7")
+    assert s.prediction == 7 and said(out)                     # no wait after a single key
+    s = Session(today=TODAY)
+    _to_receptionist(s, pred="1")
+    assert s.stage == "predict"                                 # "1" might be the start of "10"
+    assert said(s.handle({"type": "dtmf", "digit": "0"}, 3)) and s.prediction == 10
+    s = Session(today=TODAY)
+    _to_receptionist(s, pred="1")
+    assert s.tick(2 + ONE_WAIT_S - 0.5) == []
+    out = s.tick(2 + ONE_WAIT_S)
+    assert s.prediction == 1 and "Riverside Pharmacy" in said(out)[0]
+
+
+def test_receptionist_has_its_own_voice_and_a_ring_by_default(monkeypatch):
+    for k in ("TYT_COACH_VOICE", "TYT_RECEPTIONIST_VOICE", "TYT_BUSY_VOICE"):
+        monkeypatch.delenv(k, raising=False)
+    s = Session(today=TODAY, ring_url="https://h/ring.wav")
+    out = _to_receptionist(s)
+    kinds = [m["type"] for m in out]
+    assert out[kinds.index("config")] == {"type": "config", "language": {"voice": RECEPTIONIST_VOICE}}
+    assert out[kinds.index("play")] == {"type": "play", "source": "https://h/ring.wav"}
+    # voice change before the ring, the ring before the receptionist's first word
+    assert kinds.index("config") < kinds.index("play") < kinds.index("text")
+    assert RECEPTIONIST_VOICE != COACH_VOICE
+    # the floor counts silence from after the ring and the greeting, not from the key press
+    greeting = said(out)[0]
+    assert abs(s.floor.silence_started - (2 + RING_S + len(greeting.split()) / WORDS_PER_SECOND)) < 1e-6
+    # back to the coach voice for the debrief, without a ring
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+        s.handle(p(line), 10 + t * 10)
+    out = s.handle(p("no thanks"), 60)
+    coach = {"type": "config", "language": {"voice": COACH_VOICE}}
+    assert coach in out and "play" not in [m["type"] for m in out]
+    assert out.index(coach) < [i for i, m in enumerate(out) if "You did it" in m.get("token", "")][0]
+    assert "Have a good day" in out[0]["token"]                 # receptionist signs off in her voice first
+
+
+def test_star_mid_call_says_goodbye_in_the_coach_voice():
+    s = Session(today=TODAY)
+    _to_receptionist(s)
+    out = s.handle({"type": "dtmf", "digit": "*"}, 5)
+    assert out[0] == {"type": "config", "language": {"voice": COACH_VOICE}} and out[-1]["type"] == "end"
+
+
+def test_no_ring_without_a_public_host_and_one_voice_when_switched_off(monkeypatch):
+    monkeypatch.setenv("TYT_RECEPTIONIST_VOICE", "off")
+    s = Session(today=TODAY)
+    out = _to_receptionist(s)
+    assert [m["type"] for m in out] == ["text"]
+
+
+def test_nudges_at_the_dob_question_never_mention_keys():
+    """Silence after "your date of birth?": the STAMMA ladder, but no keypad and no
+    "press two twice" (keys there are the date, and the keypad is never offered mid-block)."""
+    s = Session(today=TODAY)
+    _to_receptionist(s)
+    s.handle(p("repeat prescription"), 10)
+    s.handle(p("Sam Lee"), 20)
+    nudges = said([m for t in range(21, 200) for m in s.tick(float(t))])
+    assert nudges[:2] == [NUDGE_1, NUDGE_2_TYPING] and NUDGE_2 not in nudges
+    assert not any(w in n.lower() for n in nudges for w in ("keypad", "type", "press"))
+
+
+# ---------------------------------------------------------------- adaptive patience (fix 6)
+
+def _patience(out):
+    return [m["session"] for m in out if m["type"] == "config" and "session" in m]
+
+
+def test_patience_is_short_for_yes_no_and_long_for_open_questions(monkeypatch):
+    monkeypatch.delenv("TYT_RELAY_DEFAULTS", raising=False)
+    s = Session(today=TODAY)
+    assert _patience(_to_receptionist(s)) == []                 # reason: TwiML's long patience stays
+    assert _patience(s.handle(p("repeat prescription"), 10)) == []   # name: long
+    out = s.handle(p("Sam Lee"), 20)
+    assert _patience(out) == []                                  # date of birth: long
+    out = s.handle(p("the first of May 1990"), 30)               # read-back waits for yes/no
+    assert _patience(out) == [PATIENCE["quick"]]
+    assert out.index({"type": "config", "session": PATIENCE["quick"]}) < len(out) - 1   # before the question
+    out = s.handle(p("Yes, it is."), 40)                         # "Anything else?" is open again
+    assert _patience(out) == [PATIENCE["long"]]
+    s.handle(p("no thanks"), 50)
+    out = s.handle(p("better than I thought"), 60)               # level offer: yes/no
+    assert _patience(out) == [PATIENCE["quick"]]
+
+
+def test_quick_patience_still_holds_a_cut_off_yes():
+    s = Session(today=TODAY)
+    _to_receptionist(s)
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990"]):
+        s.handle(p(line), 10 + t * 10)
+    assert s.patience == "quick"
+    assert s.handle(p("y"), 45) == []                            # Relay ended the turn early: we hold
+    out = said(s.handle(p("yes"), 52))
+    assert "ready to collect" in out[0]
+
+
+def test_patience_values_are_inside_twilio_documented_ranges():
+    for v in PATIENCE.values():
+        assert 100 <= v["turnMinSilence"] <= 2000
+        assert 600 <= v["speechTimeout"] <= 5000
+        assert v["speechTimeout"] >= v["turnMinSilence"] + 300
+        assert 0.5 <= v["eotThreshold"] <= 0.9
+    assert PATIENCE["quick"]["speechTimeout"] < PATIENCE["long"]["speechTimeout"]
+
+
+def test_bench_baseline_sends_no_patience_changes(monkeypatch):
+    monkeypatch.setenv("TYT_RELAY_DEFAULTS", "1")
+    s = Session(today=TODAY)
+    _to_receptionist(s)
+    outs = []
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+        outs += s.handle(p(line), 10 + t * 10)
+    assert _patience(outs) == []
+
+
+# ---------------------------------------------------------------- "Anything else?" (fix 8)
+
+def test_anything_else_keeps_going_until_no_and_says_back_the_request():
+    s = Session(today=TODAY)
+    _to_receptionist(s)
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990"]):
+        s.handle(p(line), 10 + t * 10)
+    assert "Anything else?" in said(s.handle(p("yes"), 40))[0]
+    out = said(s.handle(p("can I have it de de delivered to my new flat"), 50))
+    assert out == ["You asked: can you have it delivered to your new flat. "
+                   "I've noted that, and it'll be checked for you. Anything else?"]
+    assert s.stage == "call"                                     # the call did not end on the question
+    out = said(s.handle(p("yes"), 60))
+    assert "what else" in out[0].lower() and s.stage == "call"
+    out = said(s.handle(p("and is it open on Sunday"), 70))
+    assert out[0].startswith("You asked: is it open on sunday.")
+    out = said(s.handle(p("no that's all thanks"), 80))
+    assert out[0] == "No problem. Have a good day." and "You did it" in out[-1]
+    assert s.summary()["requests"] == 2
