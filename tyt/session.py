@@ -523,7 +523,7 @@ class Session:
             # One more go only with consent, one step at a time, never rude (research R§8 idea 3)
             self.stage = "offer_level"
             self.offer = "busier" if self._step_up_fits() else "same"
-            self.floor.unfinished = looks_unfinished   # quick patience: a cut "y-" must not read as "no"
+            self.floor.unfinished = _offer_unfinished  # quick patience: a cut "y-" must not read as "no"
             return self._say(self._reflect() + " " + (OFFER_BUSIER if self.offer == "busier" else OFFER_SAME), now)
         if self.stage == "offer_level":
             if _no(said):
@@ -673,16 +673,26 @@ def _diag(s: "Session") -> dict:
             "reasked": sum(1 for e in s.transcript if e.get("reask"))}
 
 
+_YES_PHRASE = re.compile(r"(?:i think so|i guess so|i suppose so|i'd like to|i would like to|i'd love to|i'll try|i will|"
+                         r"go on|go ahead|why not|let's|let's do it|let's go)(?: then| please)*")
+
+
 def _yes(said: str) -> bool:
     if said.startswith("[key] 1"):
         return True
     t = tokens(collapse(said))
-    return bool(t) and t[0] in {"yes", "yeah", "yep", "sure", "ok", "okay", "alright", "please", "one", "1"}
+    return bool(t) and (t[0] in {"yes", "yeah", "yep", "sure", "ok", "okay", "alright", "please", "one", "1"}
+                        or bool(_YES_PHRASE.fullmatch(" ".join(t))))
 
 
+# "I don't know" is not a no: it gets the two keys again, not a goodbye (read-through, 20.12).
 _NO = re.compile(r"^(?:oh |um |uh |well |okay |ok )*(?:no|nope|nah|stop|bye|goodbye|enough|not now|not today|"
                  r"maybe later|another time|i'm done|i am done|im done|that's all|thats all|that's enough|"
-                 r"thats enough|i don't|i dont|i'd rather not|id rather not|star)\b")
+                 r"thats enough|i (?:don't|dont|do not) (?:think so|want|wanna|feel like|fancy|need)|"
+                 r"i'd rather not|id rather not|star)\b")
+# Anywhere in the answer these mean stop, whatever word it opened with ("Okay, I'd like to stop").
+_NO_ANYWHERE = re.compile(r"\b(?:stop|quit|hang up|end (?:the|this) call|no more|not (?:now|today|again|really)|"
+                          r"rather not|(?:that's|thats|i've had|had) enough|i'm done|im done)\b")
 _BACKCHANNEL = {"okay", "ok", "right", "yeah", "yes", "yep", "mm", "mhm", "mhmm", "mmhmm", "hmm", "hm", "uh",
                 "huh", "um", "oh", "ah", "sure", "thanks", "thank", "you", "alright", "good", "great", "fine",
                 "cool", "got", "it", "i", "see"}
@@ -695,7 +705,14 @@ _HOLLOW = re.compile(rf"(?:(?:oh|well|so|and) )*(?:{_GREETING}|{_APOLOGY})(?: (?
 
 
 def _no(said: str) -> bool:
-    return bool(_NO.match(" ".join(tokens(collapse(said)))))
+    t = " ".join(tokens(collapse(said)))
+    return bool(_NO.match(t) or _NO_ANYWHERE.search(t))
+
+
+def _offer_unfinished(t: str) -> bool:
+    """At the offer, "I don't want to." and "I think so." end on a word that usually means a
+    block, and are whole answers."""
+    return looks_unfinished(t) and not (_no(t) or _yes(t))
 
 
 def _backchannel(said: str) -> bool:

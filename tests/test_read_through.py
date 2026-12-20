@@ -181,3 +181,34 @@ def test_sorry_over_a_question_that_was_cut_off_still_gets_the_question_again():
         out += said(s.tick(t + 3.0 + i * 0.25))
     assert len(out) == 1 and out[0].startswith("I'm still here. I was asking for your date of birth.")
     assert s.call.stage == "dob"
+
+
+# --------------------------------------------------------------- "I don't know" is not no
+@pytest.mark.parametrize("words", ["Um, I don't know.", "I don't know.", "I'm not sure.", "Maybe."])
+def test_not_sure_at_the_offer_gets_the_two_keys_not_a_goodbye(words):
+    s, _, t = to_debrief("7")
+    s.handle(p("about a three"), t)
+    out = said(s.handle(p(words), t + 30))
+    assert out == [OFFER_KEYS] and s.stage == "offer_level"
+
+
+@pytest.mark.parametrize("words", ["I don't think so.", "No thanks.", "I don't want to.", "Not now.",
+                                   "Okay, I'd like to stop.", "Yeah, no more today.", "I'd rather not."])
+def test_no_at_the_offer_is_still_no(words):
+    s, _, t = to_debrief("7")
+    s.handle(p("about a three"), t)
+    assert s.handle(p(words), t + 30)[-1]["type"] == "end"
+
+
+@pytest.mark.parametrize("words", ["I think so.", "I'd like to.", "Go on then.", "Yes please.", "Okay."])
+def test_yes_at_the_offer_in_words_that_end_like_a_block_is_still_yes(words):
+    s, _, t = to_debrief("7")
+    s.handle(p("about a three"), t)
+    out = said(s.handle(p(words), t + 30))
+    assert out[0] == "Okay. Same call, busier receptionist." and s.stage == "call" and s.level == 2
+
+
+def test_a_cut_off_start_at_the_offer_is_still_held():
+    s, _, t = to_debrief("7")
+    s.handle(p("about a three"), t)
+    assert s.handle(p("I'd like"), t + 30) == [] and s.stage == "offer_level"
