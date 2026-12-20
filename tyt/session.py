@@ -160,6 +160,7 @@ class Session:
         self.floor.settle = self._settle
         self.floor.linger = self._linger
         self.floor.aside = self._is_aside       # a bound method, so a copy of the session asks itself
+        self.floor.hollow = self._is_hollow
 
     # Relay messages ----------------------------------------------------
     def handle(self, msg: dict, now: float) -> List[dict]:
@@ -310,6 +311,14 @@ class Session:
             return None                # "can you help me…" is how a request starts
         return "help" if kind == "help?" else kind
 
+    def _is_hollow(self, said: str) -> bool:
+        """"Sorry." and "Hi." are sounds a person makes on the way to an answer. Taken as the
+        answer they became the caller's name, their date of birth, their reason for calling.
+        With a question mark ("Sorry?") they ask for the question again, and that is a turn."""
+        if self.stage not in ("predict", "call", "debrief") or said.startswith("[") or "?" in said:
+            return False
+        return bool(_HOLLOW.fullmatch(" ".join(tokens(collapse(said)))))
+
     def _aside(self, said: str, now: float) -> List[dict]:
         kind = self._aside_kind(said)
         if kind == "crisis":
@@ -367,6 +376,8 @@ class Session:
             return None
         if self._aside_kind(self.floor.partial):
             return FINISHED_S          # "Hold on." reads unfinished, and is not
+        if self._is_hollow(self.floor.partial):
+            return None                # "Hi." and a block: the request has not been said yet
         if self._wanted_patience() == "quick":
             return None                # yes/no questions: Relay ends those turns in 0.7-1.5 s
         if self.floor.unfinished(whole):
@@ -663,6 +674,12 @@ _NO = re.compile(r"^(?:oh |um |uh |well |okay |ok )*(?:no|nope|nah|stop|bye|good
 _BACKCHANNEL = {"okay", "ok", "right", "yeah", "yes", "yep", "mm", "mhm", "mhmm", "mmhmm", "hmm", "hm", "uh",
                 "huh", "um", "oh", "ah", "sure", "thanks", "thank", "you", "alright", "good", "great", "fine",
                 "cool", "got", "it", "i", "see"}
+
+
+_GREETING = r"(?:hi|hello|hey|hiya|(?:hi|hello|hey) there|good (?:morning|afternoon|evening)|morning)"
+_APOLOGY = (r"(?:sorry|so sorry|i'm sorry|im sorry|i am sorry|i'm so sorry|sorry about (?:that|this)|excuse me|pardon me|"
+            r"my apologies|apologies|i apologi[sz]e)")
+_HOLLOW = re.compile(rf"(?:(?:oh|well|so|and) )*(?:{_GREETING}|{_APOLOGY})(?: (?:{_GREETING}|{_APOLOGY}))*")
 
 
 def _no(said: str) -> bool:

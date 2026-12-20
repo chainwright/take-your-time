@@ -62,3 +62,48 @@ def test_a_stammered_request_for_help_stops_the_role():
     out = said(s.handle(p("I I need help."), t))
     assert len(out) == 1 and "I've stopped the practice call for a moment." in out[0]
     assert said(s.handle(p("Finish."), t + 20))[-1].startswith("Okay, stopping here.")
+
+
+# ------------------------------------------------- "Hi." and "Sorry." are not the answer
+@pytest.mark.parametrize("hello", ["Hi.", "Hello.", "Hi there.", "Good morning.", "Oh, hello. Hi.", "Hi, sorry."])
+def test_a_greeting_alone_is_not_the_reason_for_calling(hello):
+    s, t = at("reason")
+    assert s.handle(p(hello), t) == [] and s.call.stage == "reason"
+    out = said(s.handle(p("I'd like to order my repeat prescription."), t + 8))
+    assert out == ["Sure. Can I take your name, please?"]
+
+
+def test_a_greeting_that_stands_as_a_partial_is_waited_on_like_a_block():
+    s, t = at("reason")
+    s.handle(p("Hi.", last=False), t)
+    for i in range(1, 14 * 4):                      # 14 s: nothing from the line
+        assert s.tick(t + i * 0.25) == []
+    assert s.call.stage == "reason"
+    assert said(s.tick(t + 15.25)) == [NUDGE_1]
+
+
+@pytest.mark.parametrize("stage", ["reason", "name", "dob", "confirm_dob", "done"])
+@pytest.mark.parametrize("sorry", ["Sorry.", "Sorry", "I'm sorry.", "Sorry, sorry.", "Sorry about that.", "Excuse me."])
+def test_an_apology_alone_is_not_an_answer_at_any_question(stage, sorry):
+    s, t = at(stage)
+    assert s.handle(p(sorry), t) == [] and s.call.stage == stage
+
+
+def test_the_name_that_follows_an_apology_is_only_the_name():
+    s, t = at("name")
+    s.handle(p("Sorry."), t)
+    s.handle(p("D Daniel Harper."), t + 6)
+    assert s.call.name == "Daniel Harper" and s.call.stage == "dob"
+
+
+def test_sorry_over_a_question_that_was_cut_off_still_gets_the_question_again():
+    s, t = at("name")                               # the line is asking for the date of birth
+    s.handle(p("Daniel Harper."), t)
+    s.handle({"type": "interrupt", "utteranceUntilInterrupt": "Thanks. And"}, t + 0.8)
+    s.handle(p("Sorry", last=False), t + 0.9)
+    assert s.handle(p("Sorry"), t + 3.0) == []
+    out = []
+    for i in range(1, 40):
+        out += said(s.tick(t + 3.0 + i * 0.25))
+    assert len(out) == 1 and out[0].startswith("I'm still here. I was asking for your date of birth.")
+    assert s.call.stage == "dob"

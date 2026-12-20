@@ -94,6 +94,9 @@ class Floor:
     # Words that are not an answer to the question on the table ("hold on", "I can't do this").
     # They are never held as an unfinished turn and never glued to a half-said answer.
     aside: Callable[[str], bool] = field(default=lambda t: False)
+    # Words that are a sound from the caller and nothing more: "Sorry.", "Hi." before the
+    # request. Not an answer, not the start of one. The line stays quiet and keeps waiting.
+    hollow: Callable[[str], bool] = field(default=lambda t: False)
     asked: str = ""                   # the line's last question (nudges are not questions)
     asked_at: float = 0.0
     asked_until: float = 0.0
@@ -167,14 +170,18 @@ class Floor:
         if text and self.echo(text, now):
             self.echoes += 1 if last else 0
             return []                  # the line's own words: not a sound from the caller
+        hollow = bool(text) and self.hollow(text)
         if text and self.turn_from is None:
             self.turn_from = now
         self.last_caller_activity = now
         self.silence_started = now
         self.nudges_given = 0
-        if text:
+        if hollow:
+            if self.cut_at is not None and not last:
+                self.cut_at = now      # a sound, not an answer: a cut-off question waits from here
+        elif text:
             self.cut_at = None         # words: the caller is answering, whatever they heard
-        if self.pending:               # the caller went on: the turn we were about to answer is not over
+        if self.pending and not hollow:   # the caller went on: the turn we were about to answer is not over
             self.buffer.append(self.pending[0])
             self.pending = None
         if not last:
@@ -191,6 +198,12 @@ class Floor:
         if text and self.aside(text):
             self.log.append({"t": now, "caller": text, "held": False, "aside": True})
             return [self._act("aside", text, now, from_partial)]
+        if text and self.hollow(text):
+            # Dropped, not buffered: the name that follows "Sorry." is only the name.
+            self.log.append({"t": now, "caller": text, "held": False, "hollow": True})
+            if not self.buffer:
+                self.turn_from = None
+            return []
         if text:
             self.buffer.append(text)
         whole = " ".join(self.buffer).strip()
@@ -285,7 +298,7 @@ class Floor:
         """True once, when a cut-off question has met REASK_S of silence and no words."""
         if self.cut_at is None or now - self.cut_at < REASK_S or now < self.hold_until:
             return False
-        if self.partial or self.buffer or self.pending or self.keypad_digits:
+        if (self.partial and not self.hollow(self.partial)) or self.buffer or self.pending or self.keypad_digits:
             return False
         self.cut_at = None
         return True
