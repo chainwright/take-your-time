@@ -98,3 +98,41 @@ def test_bench_log_keeps_no_caller_words(tmp_path, monkeypatch):
     row = _json.loads(log.read_text())
     assert "Maya" not in log.read_text() and "1985" not in log.read_text()
     assert row["text"] == len("Maya Lee, third of March 1985") and row["call"] == "CA1"
+
+
+def _sign(url: str, token: str) -> str:
+    from twilio.request_validator import RequestValidator
+    return RequestValidator(token).compute_signature(url, {})
+
+
+def test_ws_signature_enforced(monkeypatch):
+    import pytest
+    from fastapi.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+    import tyt.server as srv
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "t0ken")
+    monkeypatch.setenv("PUBLIC_HOST", "line.example")
+    monkeypatch.delenv("TYT_DEV", raising=False)
+    monkeypatch.setattr(srv, "WS_SIGNATURE", "enforce")
+    c = TestClient(srv.app)
+    for path in ("/relay", "/ear"):
+        with pytest.raises(WebSocketDisconnect):
+            with c.websocket_connect(path) as ws:
+                ws.receive_text()
+        with pytest.raises(WebSocketDisconnect):
+            with c.websocket_connect(path, headers={"X-Twilio-Signature": "bad"}) as ws:
+                ws.receive_text()
+    good = _sign("wss://line.example/ear", "t0ken")
+    with c.websocket_connect("/ear", headers={"X-Twilio-Signature": good}) as ws:
+        ws.send_text('{"event": "stop"}')
+
+
+def test_ws_signature_check_mode_lets_in(monkeypatch):
+    from fastapi.testclient import TestClient
+    import tyt.server as srv
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "t0ken")
+    monkeypatch.setenv("PUBLIC_HOST", "line.example")
+    monkeypatch.delenv("TYT_DEV", raising=False)
+    monkeypatch.setattr(srv, "WS_SIGNATURE", "check")
+    with TestClient(srv.app).websocket_connect("/ear") as ws:
+        ws.send_text('{"event": "stop"}')

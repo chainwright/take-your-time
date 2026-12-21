@@ -228,6 +228,36 @@ async def bench_clip(name: str, t: str = "") -> Response:
         return Response(f.read(), media_type="audio/wav")
 
 
+WS_SIGNATURE = os.environ.get("TYT_WS_SIGNATURE", "check")   # check: log only; enforce: refuse unsigned
+
+
+def ws_signed(ws: WebSocket) -> bool:
+    """Twilio signs the WebSocket handshake the same way as a webhook: X-Twilio-Signature over
+    the wss URL with no form fields. Without the auth token (tests, TYT_DEV) there is nothing to check."""
+    token = os.environ.get("TWILIO_AUTH_TOKEN")
+    if not token or os.environ.get("TYT_DEV") == "1":
+        return True
+    from twilio.request_validator import RequestValidator  # type: ignore
+    sig = ws.headers.get("x-twilio-signature", "")
+    host = os.environ.get("PUBLIC_HOST") or ws.headers.get("host", "")
+    q = f"?{ws.url.query}" if ws.url.query else ""
+    v = RequestValidator(token)
+    return bool(sig) and any(v.validate(f"{scheme}://{host}{ws.url.path}{q}", {}, sig) for scheme in ("wss", "https"))
+
+
+async def ws_admit(ws: WebSocket) -> bool:
+    """Accept the socket if Twilio signed it. In check mode an unsigned one is logged and let in,
+    so a live call can show the header arrives before anything is refused."""
+    ok = ws_signed(ws)
+    if not ok:
+        log.warning("ws %s: signature %s", ws.url.path, "missing" if not ws.headers.get("x-twilio-signature") else "wrong")
+        if WS_SIGNATURE == "enforce":
+            await ws.close(code=1008)
+            return False
+    await ws.accept()
+    return True
+
+
 EARS: dict = {}          # call sid -> Ear, for as long as the call needs one
 
 
@@ -240,7 +270,8 @@ def forget_ear(sid: str) -> None:
 @app.websocket("/ear")
 async def ear_stream(ws: WebSocket) -> None:
     """Twilio Media Stream, one way. The call sid in `start` is the key, and only Twilio knows it."""
-    await ws.accept()
+    if not await ws_admit(ws):
+        return
     sid, e = "", Ear()
     try:
         while not e.done:
@@ -263,7 +294,8 @@ async def ear_stream(ws: WebSocket) -> None:
 
 @app.websocket("/relay")
 async def relay(ws: WebSocket) -> None:
-    await ws.accept()
+    if not await ws_admit(ws):
+        return
     host = os.environ.get("PUBLIC_HOST") or ws.headers.get("host", "")
     s = Session(ring_url=f"https://{host}/ring.wav" if host else "", hush_url=f"https://{host}/hush.wav" if host else "")
     voices = line_voices()
