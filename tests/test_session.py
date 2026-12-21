@@ -266,3 +266,20 @@ def test_anything_else_keeps_going_until_no_and_says_back_the_request():
     out = said(s.handle(p("no that's all thanks"), 80))
     assert out[0] == "No problem. Have a good day." and "You ordered your repeat prescription." in out[-1]
     assert s.summary()["requests"] == 2
+
+
+def test_a_spelled_name_is_taken_at_once_and_the_call_moves_on():
+    s = Session(today=TODAY)
+    _to_receptionist(s)
+
+    def caller(words, t):
+        out = s.handle({"type": "prompt", "voicePrompt": words, "last": True}, t)
+        for k in range(1, 5):
+            out += s.tick(t + k * 0.5)
+        return out
+
+    caller("I'd like to pick up my prescription.", 20.0)
+    assert s.call.stage == "name"
+    out = caller("Harper. H, A, R, P, E, R.", 35.0)
+    assert s.call.name == "Harper" and s.call.stage == "dob"
+    assert "date of birth" in said(out)[0]

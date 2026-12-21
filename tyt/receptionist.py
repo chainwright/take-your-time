@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Dict, List, Optional
 
-from .normalize import (DATE_LEAD_INS, DateReading, _chunks, _date_words_only, _mk, _readback, _year,
+from .normalize import (DATE_LEAD_INS, DateReading, _chunks, _date_words_only, _mk, _readback, _year, spelled_span,
                         collapse, parse_date, tokens)
 
 BANNED = [
@@ -361,9 +361,24 @@ def given_name(text: str) -> Optional[str]:
     """The name in "… my name is Daniel Harper, I'd like …"; None when none was said that plainly.
     `text` is collapsed. "This is …" is left out: it opens a reason as often as a name."""
     m = _TOLD.search(text)
-    return (_NAME_ENDS.sub("", m.group(1)).strip().title() or None) if m else None
+    return (_NAME_ENDS.sub("", spelled_name(m.group(1))).strip().title() or None) if m else None
 
 
 def _name_from(text: str) -> str:
     t = re.sub(r"^((um|uh|er)\s+)*(it's|it is|my name is|my name's|my names|i'm|i am|this is|name's)\s+", "", text)
-    return t.strip().title()
+    return spelled_name(t.strip()).title()
+
+
+def spelled_name(text: str) -> str:
+    """The name as spelled, when part of it was: "harper h a r p e r" -> "harper";
+    "daniel p e a r s o n" -> "daniel pearson"; "daniel pearsen p e a r s o n" -> "daniel
+    pearson" (the letters correct what the recogniser heard). Else `text` as it was."""
+    toks = text.split()
+    span = spelled_span(toks)
+    if not span:
+        return text
+    word = "".join(toks[span[0]:span[1]])
+    before, after = toks[:span[0]], toks[span[1]:]
+    if before and before[-1][0] == word[0]:
+        before = before[:-1]
+    return " ".join(before + [word] + after)

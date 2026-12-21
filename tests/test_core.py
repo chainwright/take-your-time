@@ -125,3 +125,25 @@ def test_a_question_that_ends_on_that_is_a_whole_turn():
         assert not looks_unfinished(whole), whole
     for cut in ["I was told that", "it's just that", "I think that"]:
         assert looks_unfinished(cut), cut
+
+
+def test_a_name_spelled_out_is_a_finished_turn_and_the_letters_are_the_name():
+    # A receptionist asks callers to spell names, and spelling is a way round a block on the
+    # whole word. "H, A, R, P, E, R." ends on a letter like the stammer "the t h." does, but
+    # three or more different letters in a row are a spelling: held, the caller would sit
+    # through 15 s of silence and a nudge after saying their name clearly.
+    from tyt.normalize import spelled_span
+    from tyt.receptionist import _name_from, given_name
+    for done in ["Harper. H, A, R, P, E, R.", "P E A R S O N.", "Daniel Pearson. P-E-A-R-S-O-N.",
+                 "Lloyd, L L O Y D."]:
+        assert not looks_unfinished(done), done
+    for block in ["the t h.", "p p p", "s s s", "My name is D d d", "It's the th"]:
+        assert looks_unfinished(block), block
+    assert spelled_span("p p p pearson".split()) is None
+    assert collapse("Lloyd, L L O Y D.") == "lloyd l l o y d"       # the double letter stays
+    assert collapse("M m my name") == "my name"                     # a stammer still collapses
+    assert _name_from(collapse("Harper. H, A, R, P, E, R.")) == "Harper"
+    assert _name_from(collapse("It's Daniel Pearsen, P E A R S O N.")) == "Daniel Pearson"
+    assert _name_from(collapse("Daniel. P E A R S O N.")) == "Daniel Pearson"
+    assert _name_from(collapse("Lloyd, L L O Y D.")) == "Lloyd"
+    assert given_name(collapse("My name is John S M I T H and my date of birth is")) == "John Smith"
