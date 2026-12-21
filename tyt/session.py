@@ -497,6 +497,8 @@ class Session:
             return kind
         if self.stage in ("stepped_out", "urgent"):
             return None                # there the words are the caller's choice
+        if kind == "low":
+            return kind                # during the call or after it, "hopeless" is never only an answer
         if kind == "pause":
             return kind
         if self.stage not in ("menu", "describe", "predict", "disclose_offer", "disclose", "call"):
@@ -521,7 +523,7 @@ class Session:
             self.floor.hold(now)
             self.transcript.append({"t": now, "agent": HOLD_ACK, "nudge": True})
             return [text(HOLD_ACK)]
-        if kind in ("stop", "help"):
+        if kind in ("stop", "help", "low"):
             return self._step_out(kind, now)
         return self._turn(said, now)
 
@@ -539,6 +541,8 @@ class Session:
         self._back, self.stage = self.stage, "stepped_out"
         self.stepped_out += 1
         self._clear_floor()
+        if kind == "low":
+            return self._say(care.LOW_OUT, now)
         return self._say(care.STEP_OUT if kind == "stop" else care.HELP_OUT.format(hint=care.HINTS[where]), now)
 
     def _step_in(self, now: float) -> List[dict]:

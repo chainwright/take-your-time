@@ -141,7 +141,7 @@ def test_ordinary_requests_are_not_signals(words):
     ("Can you give me a minute?", "pause"), ("I don't know what to say.", "help"), ("What do I say?", "help"),
     ("I'm stuck.", "help"), ("Help.", "help?"), ("Can you help me?", "help?"),
     ("I want to kill myself.", "crisis"), ("I can't go on.", "crisis"), ("I just want to end it all", "crisis"),
-    ("it's hopeless", "crisis"), ("sometimes I think about suicide", "crisis"), ("I've been self-harming", "crisis")])
+    ("it's hopeless", "low"), ("I feel hopeless", "low"), ("sometimes I think about suicide", "crisis"), ("I've been self-harming", "crisis")])
 def test_signals(words, kind):
     assert care.signal(words) == kind
 
@@ -279,3 +279,32 @@ def test_every_line_of_this_path_passes_the_wording_list():
                  care.SUPPORT_STILL, care.SUPPORT_TIME_UP, care.SUPPORT_STAR, *care.HINTS.values()):
         assert not check_wording(line), line
         assert not any(w in line.lower() for w in ("anxi", "panic", "upset", "feel", "diagnos", "therap")), line
+
+
+# ------------------------------------------- a bare "hopeless": numbers once, the call stays theirs
+def test_hopeless_in_the_call_gives_the_numbers_and_one_carries_on():
+    """Judge review r2 (SLP ADV-13-9): it took the crisis path and ended the practice."""
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle(key("1"), 1)
+    s.handle(key("7"), 2)
+    s.handle(p("repeat prescription"), 10)
+    out = s.handle(p("It's hopeless."), 20)
+    assert said(out) == [care.LOW_OUT] and s.stage == "stepped_out" and s.ended != "support"
+    assert "988" in care.LOW_OUT and "116 123" in care.LOW_OUT
+    out = s.handle(key("1"), 30)
+    assert s.stage == "call" and s.call.stage == "name"
+
+
+def test_hopeless_after_the_call_is_not_taken_as_how_it_went():
+    s, _, _ = to_debrief()
+    out = s.handle(p("Honestly, hopeless."), 200)
+    assert said(out) == [care.LOW_OUT] and s.stage == "stepped_out" and s.felts == []
+
+
+def test_the_crisis_words_still_take_the_crisis_path():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle(key("1"), 1)
+    out = s.handle(p("I feel hopeless and I want to die."), 5)
+    assert said(out) == [care.CRISIS] and s.stage == "support"

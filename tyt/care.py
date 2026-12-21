@@ -35,6 +35,8 @@ HINTS = {
 BACK = "Okay. Back to the call."
 PAUSED = "Of course. I'll wait. Press one when you'd like to carry on."
 KEYS = "Press one to carry on, two for a pause, or star to finish."
+LOW_OUT = ("Okay. I've stopped the practice call. If you'd like someone to talk to, in the US you can call or "
+           "text 988; in the UK, Samaritans on 116 123. Press one to carry on, two for a pause, or star to finish.")
 
 # The line does not end a call on someone who has just said this (judge review r2, W10): it stays
 # until they press star or hang up, or until the call cap (server.CALL_CAP_S) ends every call.
@@ -67,7 +69,11 @@ _CRISIS = re.compile(
     r"\b(?:want|wanna|going) to die\b|\bwanna die\b|\bwish i (?:was|were) dead\b|\bbetter off dead\b|"
     rf"\b{_DONT} want to (?:live|be alive|be here any ?more)\b|\bself ?harm|\b(?:hurt|harm|cut)(?:ing)? myself\b|"
     r"\bno (?:reason|point) (?:to|in) liv(?:e|ing)\b|"
-    rf"\b{_CANT} go on(?: like this| any ?more| living)?$|\bhopeless\b(?! (?:at|with|on|in)\b)")
+    rf"\b{_CANT} go on(?: like this| any ?more| living)?$")
+# Said alone, "hopeless" may be about the call ("it's hopeless, I'll never get the words out") or
+# about more. It stops the role-play and gives the numbers once, but the call is the caller's to
+# carry on (judge review r2, SLP ADV-13-9): before, it took the crisis path and ended the practice.
+_LOW = re.compile(r"\bhopeless\b(?! (?:at|with|on|in)\b)")
 
 _STOP_TAIL = r"(?: (?:now|this|here|it|the call|please|practi[sc]ing|for now|today))*"
 # Said alone these stop the call; after other words they may belong to the answer
@@ -131,7 +137,7 @@ def _clauses(text: str) -> List[str]:
 
 
 def signal(text: str) -> Optional[str]:
-    """"crisis", "pause", "stop", "help", "help?" (only words like "help me": ambiguous where
+    """"crisis", "low" (a bare "hopeless"), "pause", "stop", "help", "help?" (only words like "help me": ambiguous where
     the question on the table is "how can I help?"), or None for an ordinary turn."""
     if text.startswith("["):
         return None                       # a key press
@@ -140,6 +146,8 @@ def signal(text: str) -> Optional[str]:
         return None
     if any(_CRISIS.search(c) for c in clauses):
         return "crisis"
+    if any(_LOW.search(c) for c in clauses):
+        return "low"
     if _PAUSE.fullmatch(" ".join(clauses)):
         return "pause"
     # "I can't do this. Sorry." ends on an apology, and the apology is not what was said.
