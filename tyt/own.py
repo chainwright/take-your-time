@@ -36,6 +36,9 @@ URGENT_LINE = ("If someone is in danger right now, hang up and call {number}. Th
                "If it's not happening now and you want to practise this call, press one.")
 URGENT_AGAIN = ("If someone is in danger, hang up and call {number}. To practise this call, press one. "
                 "To stop, press star.")
+# The server's call cap reached while the line was on this branch: no real-call nudge (21.12)
+URGENT_TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
+                  "If someone is in danger, call {number}.")
 EMERGENCY = {"us": "911", "uk": "999", "": "your local emergency number: 999 in the UK, 911 in the US"}
 
 

@@ -637,3 +637,13 @@ def test_the_other_end_tells_no_outcome(line):
 ])
 def test_talking_about_results_is_still_fine(line):
     assert not own._PROMISE.search(line)
+
+
+def test_the_call_cap_on_the_emergency_branch_says_where_help_is_not_the_real_call():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "from": "+15551234567"}, 0)
+    s.handle({"type": "dtmf", "digit": "4"}, 1)
+    s.handle(p("my dad's collapsed, I need an ambulance"), 10)
+    out = s.time_up(30 * 60)
+    assert said(out) == [own.URGENT_TIME_UP.format(number="911")] and out[-1]["type"] == "end"
+    assert "real call" not in said(out)[0] and "call 911" in said(out)[0]

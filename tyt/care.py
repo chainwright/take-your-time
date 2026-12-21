@@ -38,6 +38,9 @@ PAUSED = "Of course. I'll wait. Press one when you'd like to carry on."
 KEYS = "Press one to carry on, two for a pause, or star to finish."
 LOW_OUT = ("Okay. I've stopped the practice call. If you'd like someone to talk to, in the US you can call or "
            "text 988; in the UK, Samaritans on 116 123. Press one to carry on, two for a pause, or star to finish.")
+# The call cap reached while stopped after LOW_OUT: the same numbers, and no real-call nudge (21.12)
+LOW_TIME_UP = ("We've been on the line a long while, so I'll end this call here. You can call back any time. "
+               "If you'd like someone to talk to, in the US call or text 988; in the UK, Samaritans on 116 123.")
 
 # The line does not end a call on someone who has just said this (judge review r2, W10): it stays
 # until they press star or hang up, or until the call cap (server.CALL_CAP_S) ends every call.

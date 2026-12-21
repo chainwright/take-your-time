@@ -245,6 +245,7 @@ class Session:
     patience: str = "long"       # turn-detection settings in force (TwiML starts at long)
     early_close: bool = field(default_factory=lambda: os.environ.get("TYT_EARLY_CLOSE", "1") != "0")
     stepped_out: int = 0         # times the role was stopped because the caller asked (tyt/care.py)
+    _out_kind: str = ""          # why the role was last stopped: "stop", "help" or "low"
     ended: str = ""              # done | star | stopped | support
     hush_url: str = ""           # a moment of silence; played over a guarded answer, it stops it
     guarded: int = 0             # answers sent while Relay still counted the caller's turn as open
@@ -411,7 +412,14 @@ class Session:
         """The call has run as long as one line can give anyone (server.CALL_CAP_S)."""
         if self.stage == "over":
             return []
-        line = care.SUPPORT_TIME_UP if self.stage == "support" else TIME_UP
+        if self.stage == "support":
+            line = care.SUPPORT_TIME_UP
+        elif self.stage == "urgent":
+            line = own.URGENT_TIME_UP.format(number=own.emergency_number(self.caller))
+        elif self.stage == "stepped_out" and self._out_kind == "low":
+            line = care.LOW_TIME_UP
+        else:
+            line = TIME_UP
         self.stage = "over"
         out = self._say(line, now, keep=False)
         return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
@@ -582,6 +590,7 @@ class Session:
         where = self.call.stage if self.stage == "call" else self.stage
         self._back, self.stage = self.stage, "stepped_out"
         self.stepped_out += 1
+        self._out_kind = kind
         self._clear_floor()
         if kind == "low":
             return self._say(care.LOW_OUT, now)

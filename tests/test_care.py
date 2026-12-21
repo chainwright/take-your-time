@@ -19,7 +19,7 @@ import pytest
 from tyt import care
 from tyt.floor import FIRST_NUDGE_S, HOLD_ACK, HOLD_EXTRA_S, NUDGE_1
 from tyt.receptionist import check_wording
-from tyt.session import BYE_FIRST_CALL_UNFINISHED, BYE_STAR_HARD, Session
+from tyt.session import BYE_FIRST_CALL_UNFINISHED, BYE_STAR_HARD, TIME_UP, Session
 
 from replay import run
 from test_loop import TODAY, key, p, said, to_debrief
@@ -324,3 +324,29 @@ def test_the_crisis_words_still_take_the_crisis_path():
     s.handle(key("1"), 1)
     out = s.handle(p("I feel hopeless and I want to die."), 5)
     assert said(out) == [care.CRISIS] and s.stage == "support"
+
+
+def test_the_call_cap_after_hopeless_gives_the_numbers_not_the_real_call():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle(key("1"), 1)
+    s.handle(key("1"), 2)
+    s.handle(key("7"), 3)
+    s.handle(p("repeat prescription"), 10)
+    s.handle(p("It's hopeless."), 20)
+    out = s.time_up(30 * 60)
+    assert said(out) == [care.LOW_TIME_UP] and out[-1]["type"] == "end"
+    assert "real call" not in care.LOW_TIME_UP and "988" in care.LOW_TIME_UP and "116 123" in care.LOW_TIME_UP
+    assert not check_wording(care.LOW_TIME_UP)
+
+
+def test_the_call_cap_after_a_plain_stop_is_still_the_usual_line():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle(key("1"), 1)
+    s.handle(key("1"), 2)
+    s.handle(key("7"), 3)
+    s.handle(p("repeat prescription"), 10)
+    s.handle(p("Stop."), 20)
+    assert s.stage == "stepped_out"
+    assert said(s.time_up(30 * 60)) == [TIME_UP]
