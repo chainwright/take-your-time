@@ -12,6 +12,8 @@ practises every other week would be forgotten without being asked.
 """
 from pathlib import Path
 
+import os
+
 import modal
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,7 +27,7 @@ memory = modal.Volume.from_name("tyt-memory", create_if_missing=True, version=2)
 MEMORY_DIR = "/data/memory"
 
 
-@app.function(secrets=[modal.Secret.from_name("tyt-line")], region="us", cpu=0.25, memory=384,
+@app.function(secrets=[modal.Secret.from_name("tyt-line"), modal.Secret.from_dict({"TYT_BUILD": os.environ.get("TYT_BUILD", "")})], region="us", cpu=0.25, memory=384,
               min_containers=1, max_containers=1, timeout=3600,   # a call holds one WebSocket for minutes
               volumes={"/data": memory})        # one container is the only writer
 @modal.concurrent(max_inputs=50)
