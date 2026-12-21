@@ -6,8 +6,11 @@ A caller quoted by STAMMA ("Silence on the line", 2025) sometimes needs
 a caller stuck mid-word. This class sits between Relay and the receptionist:
 
 * a turn that looks unfinished is buffered, not answered;
-* silence is met with STAMMA's ladder (wait at least 15 s, then a short
-  "I'm still here", then an offer to tap twice), and never with a hang-up;
+* silence is met with a ladder timed on STAMMA's advice to call handlers
+  (https://stamma.org/about-us/blog/blog-call-centres-bad-lines-silent-calls, 12 Nov 2024:
+  wait at least 15 seconds, and after another 30 ask the caller to tap if they want you to
+  stay on the line). The words are ours: a short "I'm still here", then an offer of more
+  time. This class never ends a call;
 * the caller can interrupt anything we say;
 * the keypad is offered with the date-of-birth question, never in the
   silence of a block.
@@ -22,8 +25,8 @@ from typing import Callable, List, Optional, Tuple
 
 from .normalize import looks_unfinished
 
-FIRST_NUDGE_S = 15.0      # STAMMA script: wait 15 s before saying anything
-SECOND_NUDGE_S = 45.0     # then +30 s: offer "tap twice"
+FIRST_NUDGE_S = 15.0      # STAMMA (link above): wait at least 15 s before saying anything
+SECOND_NUDGE_S = 45.0     # then +30 s: offer more time on a key
 REPEAT_NUDGE_S = 90.0     # afterwards a quiet reminder every 90 s
 HOLD_EXTRA_S = 120.0      # "2 2" pressed: stay silent this much longer
 DOUBLE_TAP_WINDOW_S = 3.0

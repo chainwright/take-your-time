@@ -47,7 +47,7 @@ INTRO = ("An AI practice line for people who stammer. "
 ASK_PREDICT = "Zero to ten: how badly might it go?"
 # After the call the coach puts the guess and the rating side by side, says what the gap
 # means for the real call, and offers one more go. A harder level is offered only when the
-# call went no worse than feared (SLP review r1, ADV-13-6); otherwise the same call again.
+# call went no worse than feared (judge review r1, ADV-13-6); otherwise the same call again.
 ASK_AFTER = "Zero to ten, or in your own words: how badly did it go?"
 ASK_AFTER_SECOND = "Zero to ten, or in your own words: how badly did that one go?"
 OFFER_BUSIER = ("Want the same call again with a busier receptionist? Brisker, never rude, and I still wait "
@@ -108,14 +108,15 @@ REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belong
 REMEMBER_WAIT_S = 10.0   # after "Want me to remember…? Press 1. Or just hang up.": silence is a no
 
 # Saying it first (judge_r1 ADV-DISC-7). Telling the listener "I have a stammer" at the start
-# of a call is a skill speech and language therapists teach, and listeners rate a speaker who
-# says it at the start more favourably (AJSLP 2022, doi 10.1044/2022_AJSLP-22-00048). STAMMA's
+# of a call is a skill speech and language therapists teach. Byrd, McGill, Gkalitsiou &
+# Cappellini 2017, AJSLP 26(1):69–80 (n=173; listeners more often rated speakers who said they
+# stutter, at the start of the video, as friendly, outgoing and confident). STAMMA's
 # guidance gives the listener's half: "Take the time you need, I'm listening." So before the
 # first practice call, once, the coach offers the line and the caller may take it or not.
 # Silence or any other key is a no and costs DISCLOSE_WAIT_S after the offer; nothing is asked
 # twice, nothing about it is kept, and the busier or same-again call is not offered it again.
 # The receptionist's answer is fixed text: never re-worded, never sent to the model. Her "take
-# the time you need" answers the caller's own words; unasked, the SLP review found that it reads
+# the time you need" answers the caller's own words; unasked, judge review r1 found that it reads
 # as a comment on the caller (receptionist.py, the missed-date line), so it is said nowhere else.
 DISCLOSE_LINE = {False: "I have a stammer, so I may take a little longer.",
                  True: "I stutter, so I may take a little longer."}      # a caller on a US number
@@ -510,7 +511,7 @@ class Session:
         return out + self._say(line, now + len(care.BACK.split()) / 2.4, "receptionist", ring=False)
 
     def _support(self, now: float) -> List[dict]:
-        """The crisis words of the SLP review, then quiet, then the end. No level, no real-call pointer."""
+        """The crisis words of judge review r1, then quiet, then the end. No level, no real-call pointer."""
         self.stage, self.ended = "support", "support"
         self._clear_floor()
         out = self._say(care.CRISIS, now)

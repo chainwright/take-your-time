@@ -8,7 +8,7 @@ Before: every one of these was taken as the answer to the receptionist's questio
   stop   ("I can't do this", "I want to stop", "this is too much")
   help   ("I don't know what to say")      the role stops; the coach, in its own voice, offers
                                            a pause, to carry on, or to finish (keys or words)
-  crisis (the short lexicon of the SLP review, ADV-13-2)
+  crisis (the short lexicon of judge review r1, ADV-13-2)
                                            the role stops, the review's words, no offer of a
                                            level; the line stays a while and then ends
 

@@ -3,7 +3,7 @@
 It is a practice line, not a therapist. It notices a small set of plain phrases, stops the
 role-play, and hands the choice back: a pause, carry on, or finish. It gives no advice,
 names no feelings and makes no guess about the person. For the short crisis lexicon it
-says the words the speech-and-language-therapy review wrote (judge_r1 R13, ADV-13-2),
+says the words judge review r1 wrote (judge_r1 R13, ADV-13-2),
 offers nothing else, stays a while and ends.
 
 Everything here is a fixed sentence: nothing on this path is reworded by a model.

@@ -4,7 +4,7 @@ The call structure (what to ask, which date to read back) stays in code. Claude
 only re-words that line in the chosen manner and, if the caller said something
 off-script, answers it in one short sentence first. Anything that breaks a rail
 falls back to the scripted line:
-  * banned wording (STAMMA editorial guidance) -> scripted line
+  * banned wording (receptionist.BANNED) -> scripted line
   * a read-back date that isn't repeated word for word -> scripted line
   * longer than 35 words, empty, refusal, timeout, API error -> scripted line
 Silence nudges never go through the model: their wording is fixed.
