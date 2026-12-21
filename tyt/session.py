@@ -5,11 +5,12 @@ returns the messages to send back. `Session.tick(now)` handles silence. The
 FastAPI server only pumps these; tests drive them directly with a fake clock.
 
 Call shape:
-  menu (pick a call) -> prediction 0-10 (one key) -> ring -> the practice call
+  menu (pick a call) -> prediction 0-10 (one key) -> [say it first? press 1, or wait]
+  -> ring -> the practice call
   (floor holder + receptionist; keypad offered at the date-of-birth question)
   -> debrief -> end
 Your own call (menu 4, tyt/own.py):
-  menu -> "who do you need to ring, and what for?" -> prediction -> "ringing them now" + ring
+  menu -> "who do you need to ring, and what for?" -> prediction -> [say it first?] -> "ringing them now" + ring
   -> the server hands over the scenario Claude wrote meanwhile (`own_ready`) -> the practice call
 
 Two voices: the coach (welcome, prediction, debrief) and the receptionist,
@@ -106,6 +107,25 @@ HUSH_TAIL_S = 2.0   # our clock of when the line stops talking is an estimate: s
 REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
 REMEMBER_WAIT_S = 10.0   # after "Want me to remember…? Press 1. Or just hang up.": silence is a no
 
+# Saying it first (judge_r1 ADV-DISC-7). Telling the listener "I have a stammer" at the start
+# of a call is a skill speech and language therapists teach, and listeners rate a speaker who
+# says it at the start more favourably (AJSLP 2022, doi 10.1044/2022_AJSLP-22-00048). STAMMA's
+# guidance gives the listener's half: "Take the time you need, I'm listening." So before the
+# first practice call, once, the coach offers the line and the caller may take it or not.
+# Silence or any other key is a no and costs DISCLOSE_WAIT_S after the offer; nothing is asked
+# twice, nothing about it is kept, and the busier or same-again call is not offered it again.
+# The receptionist's answer is fixed text: never re-worded, never sent to the model. Her "take
+# the time you need" answers the caller's own words; unasked, the SLP review found that it reads
+# as a comment on the caller (receptionist.py, the missed-date line), so it is said nowhere else.
+DISCLOSE_LINE = {False: "I have a stammer, so I may take a little longer.",
+                 True: "I stutter, so I may take a little longer."}      # a caller on a US number
+DISCLOSE_OFFER = "Some people start by saying: {line} Want to try that first? Press one, or just wait."
+DISCLOSE_TAKE = "Okay. Say it when they answer."
+DISCLOSE_RINGING = "Okay. Say it when they answer. Ringing them now."    # your own call
+DISCLOSE_ACK = "Of course. Take the time you need. I'm listening."
+DISCLOSE_ACK_SHORT = "Of course. Take the time you need."                # the request came in the same breath
+DISCLOSE_WAIT_S = 2.5
+
 # The receptionist's wording comes from a model and takes 0.5-0.8 s (longer on a poor network).
 # Asked for when the turn ends, that time is silence on the line. So once the caller's words
 # have stood still this long, the session says what it would answer if they were the whole turn
@@ -151,7 +171,7 @@ def _env_voice(name: str, default: str) -> str:
 @dataclass
 class Session:
     today: date = field(default_factory=date.today)
-    stage: str = "menu"          # menu, predict, call, debrief, offer_level, over
+    stage: str = "menu"          # menu, describe, predict, disclose_offer, ringing, disclose, call, debrief, offer_level, remember, over
     call: Optional[Call] = None
     floor: Floor = field(default_factory=lambda: Floor(unfinished=_only_empty))
     prediction: Optional[int] = None
@@ -199,6 +219,10 @@ class Session:
     memory: Optional[mem.Memory] = field(default_factory=mem.line_memory)   # None: remembers nobody (tyt/memory.py)
     recalled: Optional[dict] = None   # what the line remembered of this number when the call began
     _remember_until: float = 0.0
+    disclose_offer: bool = field(default_factory=lambda: os.environ.get("TYT_DISCLOSE", "1") != "0")
+    _disclose: str = ""          # "", "offered", "taken", "skipped": the say-it-first offer, once per call
+    _disclose_hold: float = 0.0       # the floor's hold when the offer was made: a new one is "hold on"
+    _disclose_until: float = 0.0
 
 
     @property
@@ -271,7 +295,8 @@ class Session:
                 return self._key_reply(digit, now)
             if self.stage in ("predict", "debrief") and digit.isdigit():
                 return self._predict_key(digit, now)
-            if self.stage in ("menu", "predict", "debrief", "offer_level", "remember") and digit not in ("*",):
+            if self.stage in ("menu", "predict", "disclose_offer", "debrief", "offer_level", "remember") \
+                    and digit not in ("*",):
                 return self._key_reply(digit, now)
             return self._run(self.floor.on_dtmf(digit, now), now)
         if kind == "info":     # config-updated echo: proof a voice or patience change took effect
@@ -335,6 +360,9 @@ class Session:
             return self._key_reply("1", now)
         if self.stage == "remember" and now >= self._remember_until:
             return self._remembered(False, now)
+        if self.stage == "disclose_offer" and self._disclose_due(now):
+            self._disclose = "skipped"
+            return self._put_through(now)
         if self.stage == "support" and now >= self._support_until:
             self.stage = "over"
             out = self._say(care.SUPPORT_BYE, now)
@@ -345,6 +373,8 @@ class Session:
                 out = self._say(again, now, self.speaker, keep=False)
                 self.transcript[-1]["reask"] = True
                 self.floor.reasked = True
+                if self.stage == "disclose_offer":
+                    self._arm_disclose(now)        # the wait starts again from the end of the question
                 return out
         return self._run(self.floor.tick(now), now)
 
@@ -364,7 +394,7 @@ class Session:
         return self._run([Action("reply", f"[key] {digit}")], now)
 
     def _wanted_patience(self) -> str:
-        if self.stage in ("offer_level", "remember"):
+        if self.stage in ("offer_level", "remember", "disclose_offer"):
             return "quick"
         if self.stage == "call" and self.call and self.call.stage == "confirm_dob":
             return "quick"
@@ -383,6 +413,10 @@ class Session:
             what = "how badly the call went: zero to ten, or in your own words."
         elif self.stage == "offer_level":
             what = "if you'd like the same call again. Press one to try it, or star to stop."
+        elif self.stage == "disclose_offer":
+            what = "if you'd like to start the call by saying you may take a little longer. Press one, or just wait."
+        elif self.stage == "disclose":
+            what = "how I can help, whenever you're ready."
         elif self.stage == "call":
             shown = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", self.floor.asked)
             what = {"reason": "how I can help, whenever you're ready.",
@@ -412,9 +446,9 @@ class Session:
             return None                # there the words are the caller's choice
         if kind == "pause":
             return kind
-        if self.stage not in ("menu", "describe", "predict", "call"):
+        if self.stage not in ("menu", "describe", "predict", "disclose_offer", "disclose", "call"):
             return None                # after the call "it was too much" is the answer to "how did it go?"
-        if kind == "help?" and self.stage == "call" and self.call.stage in ("reason", "done"):
+        if kind == "help?" and (self.stage == "disclose" or self.stage == "call" and self.call.stage in ("reason", "done")):
             return None                # "can you help me…" is how a request starts
         return "help" if kind == "help?" else kind
 
@@ -422,7 +456,7 @@ class Session:
         """"Sorry." and "Hi." are sounds a person makes on the way to an answer. Taken as the
         answer they became the caller's name, their date of birth, their reason for calling.
         With a question mark ("Sorry?") they ask for the question again, and that is a turn."""
-        if self.stage not in ("describe", "predict", "call", "debrief") or said.startswith("[") or "?" in said:
+        if self.stage not in ("describe", "predict", "disclose", "call", "debrief") or said.startswith("[") or "?" in said:
             return False
         return bool(_HOLLOW.fullmatch(" ".join(tokens(collapse(said)))))
 
@@ -461,10 +495,15 @@ class Session:
         if self.stage == "call":
             self.floor.collecting_digits = self.call.stage == "dob"
             self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
-        elif self.stage == "describe":
+        elif self.stage in ("describe", "disclose"):
             self.floor.unfinished = looks_unfinished
+        elif self.stage == "disclose_offer":
+            self.floor.unfinished = _offer_unfinished
         if speaker != "receptionist":
-            return self._say(f"Okay. {line}", now)
+            out = self._say(f"Okay. {line}", now)
+            if self.stage == "disclose_offer":
+                self._arm_disclose(now)
+            return out
         out = self._say(care.BACK, now)
         return out + self._say(line, now + len(care.BACK.split()) / 2.4, "receptionist", ring=False)
 
@@ -617,12 +656,13 @@ class Session:
             return self._describe(said, now)
         if self.stage == "predict":
             self.prediction = _number(said)
-            if self.scenario_key == "own":
-                return self._ring_own(now)
-            self.stage = "call"
-            self.floor.unfinished = looks_unfinished   # blocks matter from here on
-            self.call = Call(scenario_for(self.scenario_key, self.us), today=self.today, us=self.us)
-            return self._say(self.call.opening(), now, "receptionist")
+            if self.disclose_offer and not self._disclose:
+                return self._offer_disclose(now)
+            return self._put_through(now)
+        if self.stage == "disclose_offer":
+            return self._disclose_answer(said, keyed, now, at)
+        if self.stage == "disclose":
+            return self._disclosed(said, now)
         if self.stage == "debrief" and now - self._closed_at <= REOPEN_S and _reopens(said):
             # The caller went on after a long pause: the goodbye came too soon. Back to the
             # receptionist, no ring, and the practice call is not counted twice.
@@ -716,7 +756,82 @@ class Session:
             return self._say(self._line[0], now, "receptionist", ring=False)
         if self.stage == "describe":
             return self._say(self._line[0], now)
+        if self.stage == "disclose_offer":
+            return self._offer_disclose(now)
+        if self.stage == "disclose" and self._line[1] == "receptionist":
+            return self._say(self._line[0], now, "receptionist", ring=False)
         return None                            # the menu answers with its own prompt
+
+    # saying it first (ADV-DISC-7) ----------------------------------------
+    def _put_through(self, now: float) -> List[dict]:
+        """The ring and the receptionist's first words; with the offer taken, she then waits
+        for the caller to say it."""
+        taken = self._disclose == "taken"
+        if self.scenario_key == "own":
+            return self._ring_own(now)
+        self.stage = "disclose" if taken else "call"
+        self.floor.unfinished = looks_unfinished   # blocks matter from here on
+        self.call = Call(scenario_for(self.scenario_key, self.us), today=self.today, us=self.us)
+        out: List[dict] = []
+        if taken:
+            out = self._say(DISCLOSE_TAKE, now)
+            now += len(DISCLOSE_TAKE.split()) / WORDS_PER_SECOND
+        return out + self._say(self.call.opening(), now, "receptionist")
+
+    def _offer_disclose(self, now: float) -> List[dict]:
+        self.stage, self._disclose = "disclose_offer", "offered"
+        self.floor.unfinished = _offer_unfinished   # quick patience: a cut "y-" must not read as "no"
+        out = self._say(DISCLOSE_OFFER.format(line=DISCLOSE_LINE[self.us]), now)
+        self._arm_disclose(now)
+        return out
+
+    def _arm_disclose(self, now: float) -> None:
+        self._disclose_hold = self.floor.hold_until
+        self._disclose_until = self.floor.agent_speaking_until + DISCLOSE_WAIT_S
+
+    def _disclose_due(self, now: float) -> bool:
+        """Silence after the offer is a no. Not while words are coming, not while the offer
+        waits to be said again after a sound cut it, and not after "hold on": then the caller
+        says or presses what they want."""
+        f = self.floor
+        return (now >= self._disclose_until and f.hold_until == self._disclose_hold and f.cut_at is None
+                and not (f.partial or f.buffer or f.pending))
+
+    def _disclose_answer(self, said: str, keyed: bool, now: float, at: float) -> List[dict]:
+        """One, yes, or the words themselves: take it. Anything else puts the call through.
+        Only "bye" ends here; "no" is a no to the offer, not to the practice."""
+        if keyed:
+            self._disclose = "taken" if said == "[key] 1" else "skipped"
+            return self._put_through(now)
+        if _BYE.search(" ".join(tokens(collapse(said)))):
+            return self._finish(now, early=True)
+        if _no(said):
+            self._disclose = "skipped"
+            return self._put_through(now)
+        told = bool(_DISCLOSES.search(collapse(said)))
+        if not told and not self.floor.question_out(at, strict=True):
+            return self._pick_up(now)      # "okay" under the offer is not a yes to it
+        self._disclose = "taken" if told or _yes(said) else "skipped"
+        return self._put_through(now)
+
+    def _disclosed(self, said: str, now: float) -> List[dict]:
+        """The caller's first words to the receptionist after taking the offer. Whatever they
+        managed to say is their disclosure, and she answers it: no judging how it came out.
+        Only a turn that is plainly the request, with nothing about speech in it, goes straight
+        to the call. A request said in the same breath is answered after the acknowledgement,
+        and a name said with it is kept: nobody is asked for what they have just got out."""
+        t = collapse(said)
+        told = given_name(t)
+        if told:
+            self.call.name = told
+        self.stage = "call"
+        if not _DISCLOSES.search(t) and _REQUEST.search(t):
+            return self._call_turn(said, now)
+        rest = _after_disclosure(said)
+        if not rest:
+            return self._say(DISCLOSE_ACK, now, "receptionist", keep=False)
+        out = self._say(DISCLOSE_ACK_SHORT, now, "receptionist", keep=False)
+        return out + self._call_turn(rest, now + len(DISCLOSE_ACK_SHORT.split()) / WORDS_PER_SECOND)
 
     # your own call (tyt/own.py) ----------------------------------------
     def _describe(self, said: str, now: float) -> List[dict]:
@@ -742,10 +857,12 @@ class Session:
     def _ring_own(self, now: float) -> List[dict]:
         """"Ringing them now", the receptionist's voice and the ring. Her first words wait for
         the scenario: the server calls `own_ready` once it has it, or once OWN_WAIT_S past the
-        ring has gone by (`_own_wait`: the second to stop waiting at)."""
+        ring has gone by (`_own_wait`: the second to stop waiting at). The say-it-first offer
+        comes before this, so the model has those seconds too."""
         self.stage = "ringing"
-        out = self._say(RINGING, now)
-        at = now + len(RINGING.split()) / WORDS_PER_SECOND
+        line = DISCLOSE_RINGING if self._disclose == "taken" else RINGING
+        out = self._say(line, now)
+        at = now + len(line.split()) / WORDS_PER_SECOND
         more, rang = self._hand_to("receptionist", True)
         self._ring_end = at + (RING_S if rang else 0.0)
         out += more
@@ -759,7 +876,7 @@ class Session:
             return []                              # star, a crisis or the time limit came first
         self.own_fallback = scenario is None
         self.own = scenario or self._own_nearest or own.GENERAL
-        self.stage = "call"
+        self.stage = "disclose" if self._disclose == "taken" else "call"
         self.floor.unfinished = looks_unfinished
         self.call = Call(self.own, today=self.today, us=self.us)
         return self._guarded(self._say(self.call.opening(), max(now, self._ring_end), "receptionist"))
@@ -997,6 +1114,39 @@ def _asks_again(said: str) -> bool:
 def _no(said: str) -> bool:
     t = " ".join(tokens(collapse(said)))
     return bool(_NO.match(t) or _NO_ANYWHERE.search(t))
+
+
+# Saying it first: words that are about speech or time. "I have a st… stammer", "I stutter",
+# "please bear with me", "I might be slow", "I have a speech impediment".
+_DISCLOSES = re.compile(r"\b(?:stamm\w*|stutt\w*|longer|bear with me|patient|patience|speech|impediment|slow\w*|"
+                        r"take (?:a (?:while|bit|moment)|my time|some time|time))\b")
+# The caller went straight to the request instead ("I'd like to order my prescription").
+_REQUEST = re.compile(r"\b(?:i'd like|i would like|i need|i want|i'm calling|i am calling|i'm ringing|i am ringing|"
+                      r"calling (?:about|to|for)|ringing (?:about|to|for)|can i|could i|i was hoping|i'm after)\b")
+_BYE = re.compile(r"\b(?:bye|goodbye|hang up|i'm done|im done|i am done)\b")
+# What may sit between the disclosure and a request said in the same breath.
+_JOINERS = {"so", "and", "but", "if", "with", "me", "you", "that's", "thats", "ok", "okay", "thanks", "thank",
+            "please", "just", "anyway", "alright", "right", "is", "fine", "that", "much", "very", "cheers",
+            "hi", "hello", "oh", "well", "sorry"} | set(FILLERS)
+
+
+def _after_disclosure(said: str) -> str:
+    """What the caller said after the disclosure, in the same turn: "" or the request.
+    "I have a stammer, so I may take a little longer. I need my repeat prescription."
+    -> "I need my repeat prescription." Leading joiners ("so", "with me") are dropped,
+    and fewer than three words left is no request."""
+    sentences = [x for x in re.split(r"(?<=[.?!])\s+", said.strip()) if x]
+    last = max((i for i, x in enumerate(sentences) if _DISCLOSES.search(collapse(x))), default=None)
+    if last is None:
+        return ""
+    toks = tokens(collapse(sentences[last]))
+    marks = [m.end() for m in _DISCLOSES.finditer(" ".join(toks))]
+    tail = " ".join(toks)[marks[-1]:].split() if marks else []
+    while tail and tail[0] in _JOINERS:
+        tail = tail[1:]
+    parts = ([" ".join(tail)] if tail else []) + sentences[last + 1:]
+    rest = " ".join(parts).strip()
+    return rest if len([w for w in tokens(collapse(rest)) if w not in _JOINERS]) >= 3 else ""
 
 
 def _offer_unfinished(t: str) -> bool:

@@ -23,6 +23,9 @@ HINTS = {
     "menu": "First you choose a call to practise: a pharmacy, a doctor, a bank, or your own.",
     "describe": "I asked who you need to ring, and what for. A few words is plenty.",
     "predict": "I asked for a number, zero to ten, for how badly the call might go. Any number is fine.",
+    "disclose_offer": "I asked if you'd like to start the call by saying you may take a little longer. It's up to you.",
+    "disclose": ("The receptionist has answered. You can start by saying you may take a little longer, "
+                 "or just say what you're calling for."),
     "reason": "The receptionist asked how they can help. Say what you're calling for, in any words.",
     "name": "The receptionist asked for your name.",
     "dob": "The receptionist asked for your date of birth. You can say it or type it.",
