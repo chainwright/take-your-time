@@ -162,3 +162,9 @@ def test_the_page_draws_a_held_nudge_inside_the_row_and_lets_long_pauses_grow():
     assert 'ev.k === "said" && ev.held && turn' in html       # the row stays open
     assert "Math.min(260" not in html                         # the 260 px cap on a pause is gone
     assert "s.nudged" in html
+
+
+def test_no_still_here_mark_before_relay_closes_the_turn(call):
+    evs, _ = call
+    early = [e for e in _between(evs, T_19, T_CLOSE - 0.01, "now") if e["mode"] == "words"]
+    assert early and all("nudge" not in e for e in early)   # the 15 s count has not started: no mark to jump later
