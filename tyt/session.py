@@ -29,7 +29,7 @@ from .floor import HOLD_ACK, Action, Floor
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
 from .normalize import collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks
-from .receptionist import SCENARIOS, Call, _is_bare_closing, _is_done, check_wording, given_name
+from .receptionist import Call, scenario_for, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
 from . import care
 
@@ -173,6 +173,11 @@ class Session:
     _support_again: bool = False
     _closed_at: float = -1e9     # when the receptionist last said goodbye
 
+
+    @property
+    def us(self) -> bool:
+        """A caller on a US number hears US English: month before day, a refill, a doctor's office."""
+        return self.caller.startswith("+1")
     def __post_init__(self) -> None:
         self.voice = self.voice or self.coach_voice
         self.floor.settle = self._settle
@@ -555,7 +560,7 @@ class Session:
             self.prediction = _number(said)
             self.stage = "call"
             self.floor.unfinished = looks_unfinished   # blocks matter from here on
-            self.call = Call(SCENARIOS[self.scenario_key], today=self.today)
+            self.call = Call(scenario_for(self.scenario_key, self.us), today=self.today, us=self.us)
             return self._say(self.call.opening(), now, "receptionist")
         if self.stage == "debrief" and now - self._closed_at <= REOPEN_S and _reopens(said):
             # The caller went on after a long pause: the goodbye came too soon. Back to the
@@ -694,14 +699,14 @@ class Session:
                                 "One hard practice is not a forecast for the real call."}[felt]
 
     def _date_unfinished(self, t: str) -> bool:
-        return looks_unfinished(t) or date_started(t, self.today)
+        return looks_unfinished(t) or date_started(t, self.today, self.us)
 
     def _level_up(self, now: float) -> List[dict]:
         self.level, self.manner = 2, "busy"
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(SCENARIOS[self.scenario_key], today=self.today, level=2)
+        self.call = Call(scenario_for(self.scenario_key, self.us), today=self.today, level=2, us=self.us)
         out = self._say(LEVEL_UP, now)
         out += self._say(self.call.opening(), now + len(LEVEL_UP.split()) / 2.4, "receptionist")
         return out
@@ -711,7 +716,7 @@ class Session:
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(SCENARIOS[self.scenario_key], today=self.today)
+        self.call = Call(scenario_for(self.scenario_key, self.us), today=self.today, us=self.us)
         out = self._say(SAME_AGAIN, now)
         out += self._say(self.call.opening(), now + len(SAME_AGAIN.split()) / 2.4, "receptionist")
         return out

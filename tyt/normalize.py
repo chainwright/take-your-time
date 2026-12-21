@@ -376,7 +376,7 @@ def _year(ch: List[_Chunk], today: date) -> Optional[int]:
     return None
 
 
-def _readings(ch: List[_Chunk], today: date) -> List[date]:
+def _readings(ch: List[_Chunk], today: date, us: bool = False) -> List[date]:
     out: List[date] = []
     months = [k for k, c in enumerate(ch) if isinstance(c.value, tuple)]
     if len(months) == 1:
@@ -389,8 +389,9 @@ def _readings(ch: List[_Chunk], today: date) -> List[date]:
         if not before and after and isinstance(after[0].value, int) and not after[0].year:
             out += _mk(_year(after[1:], today), month, after[0].value, today)
     elif not months and len(ch) >= 3 and not any(c.ordinal and k >= 2 for k, c in enumerate(ch)):
-        # UK order: day month year
-        out += _mk(_year(ch[2:], today), ch[1].value, ch[0].value, today)
+        # numbers only: day month year in the UK, month day year in the US
+        first, second = (ch[1].value, ch[0].value) if us else (ch[0].value, ch[1].value)
+        out += _mk(_year(ch[2:], today), second, first, today)
     return out
 
 
@@ -412,14 +413,16 @@ def _ordinal_suffix(n: int) -> str:
     return {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
 
 
-def _readback(d: date) -> str:
+def _readback(d: date, us: bool = False) -> str:
+    if us:
+        return f"{d.strftime('%B')} {d.day}{_ordinal_suffix(d.day)}, {d.year}"
     return f"the {d.day}{_ordinal_suffix(d.day)} of {d.strftime('%B')}, {d.year}"
 
 
-def _dates(ch: List[_Chunk], today: date) -> List[date]:
+def _dates(ch: List[_Chunk], today: date, us: bool = False) -> List[date]:
     found: List[date] = []
     for v in _variants(ch):
-        for d in _readings(v, today):
+        for d in _readings(v, today, us):
             if d not in found:
                 found.append(d)
     return found
@@ -430,7 +433,7 @@ def _subsequence(part: Sequence, whole: Sequence) -> bool:
     return all(any(x == y for y in it) for x in part)
 
 
-def _restart(ch: List[_Chunk], today: date) -> List[date]:
+def _restart(ch: List[_Chunk], today: date, us: bool = False) -> List[date]:
     """The date said again from the start after a block: "the third of Mar… the third
     of March nineteen eighty five". Only when the abandoned start repeats, in order,
     what the second go says; otherwise nothing is guessed."""
@@ -438,25 +441,27 @@ def _restart(ch: List[_Chunk], today: date) -> List[date]:
         for cut in range(1, len(ch) - 2):
             start, again = [c.value for c in ch[:cut]], [c.value for c in ch[cut:]]
             if same(start, again):
-                found = _dates(ch[cut:], today)
+                found = _dates(ch[cut:], today, us)
                 if found:
                     return found
     return []
 
 
-def parse_date(text: str, today: Optional[date] = None) -> List[DateReading]:
-    """Readings of a spoken date of birth, most plausible first. [] if incomplete."""
+def parse_date(text: str, today: Optional[date] = None, us: bool = False) -> List[DateReading]:
+    """Readings of a spoken date of birth, most plausible first. [] if incomplete.
+    ``us``: a caller from a +1 number, who says and types month before day."""
     today = today or date.today()
     toks = tokens(collapse(text))
     ch = _chunks(toks)
-    found = _dates(ch, today) or _restart(ch, today)
+    found = _dates(ch, today, us) or _restart(ch, today, us)
     if not found:
-        # digit by digit: "zero three zero three one nine eight five"
+        # digit by digit: "zero three zero three one nine eight five" (DDMMYYYY, US MMDDYYYY)
         for cand in digit_candidates(text):
             if len(cand) == 8:
-                found += [d for d in _mk(int(cand[4:]), int(cand[2:4]), int(cand[:2]), today)
+                a, b = int(cand[:2]), int(cand[2:4])
+                found += [d for d in _mk(int(cand[4:]), a if us else b, b if us else a, today)
                           if d not in found]
-    return [DateReading(d, _readback(d)) for d in found]
+    return [DateReading(d, _readback(d, us)) for d in found]
 
 
 # Words that can sit around a spoken date without being part of it.
@@ -470,7 +475,7 @@ def _date_words_only(toks: Sequence[str]) -> bool:
                or t == "thousand" or re.fullmatch(r"\d+(st|nd|rd|th)?", t) for t in toks)
 
 
-def date_started(text: str, today: Optional[date] = None) -> bool:
+def date_started(text: str, today: Optional[date] = None, us: bool = False) -> bool:
     """A date of birth that has begun and not ended: "the third of March nineteen".
 
     Relay ends a turn after at most 5 s of silence, and blocks before the year or
@@ -483,10 +488,10 @@ def date_started(text: str, today: Optional[date] = None) -> bool:
     toks = [t for t in tokens(collapse(text)) if t not in FILLERS]
     if not toks or not _date_words_only(toks) or not _chunks(toks):
         return False
-    if parse_date(text, today):
+    if parse_date(text, today, us):
         return False
     said = " ".join(toks)
-    return any(parse_date(f"{said} {more}", today) for more in _COMPLETIONS)
+    return any(parse_date(f"{said} {more}", today, us) for more in _COMPLETIONS)
 
 
 def first(items: Iterable):
