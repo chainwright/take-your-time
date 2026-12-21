@@ -70,4 +70,14 @@ modal deploy deploy/modal_app.py
 Measured on recordings of test calls through the real phone network: 17 of 18 answers began 2.6 to 3.2 s after the caller's last sound. The wait is on purpose, so that a pause is not taken for the end. One answer took 6.3 s: the speech service sent that word late.
 
 ## What it is not
-It is not therapy and makes no clinical claim. It doesn't keep audio. It is a rehearsal room on the real phone network, a step towards the real call, not a substitute for it.
+It is not therapy and makes no clinical claim. It is a rehearsal room on the real phone network, a step towards the real call, not a substitute for it.
+
+It has not yet been tried by people who stammer. Everything above was tested on recordings, generated calls and our own test calls. Use any made-up name and date of birth when you ring it: the line only needs them to practise.
+
+## What happens to what you say
+- No audio is recorded or kept.
+- Twilio turns your speech into text during the call. To word the receptionist's next line, that text and the scripted line go to Anthropic's API.
+- The server logs one line per finished call: the scenario, the two 0 to 10 numbers, and counts (turns held, read-backs corrected). Not your words, not your number.
+
+## Credits and licence
+Code: MIT, see `LICENSE`. `bench/bench_r.py` uses clips from SEP-28k (Lea et al., Apple, 2021), which is licensed CC BY-NC 4.0; the clips are not in this repository.
