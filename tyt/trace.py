@@ -238,6 +238,7 @@ class Watcher:
         self.pre: Optional[dict] = None
         self.speaker = "coach"
         self.last_sound: Optional[float] = None    # the caller's last words we know of
+        self.word_at: Optional[float] = None       # the caller's last new word: when a partial last changed
         self.early_at: Optional[float] = None      # when the line last answered before Relay closed the turn
         self.state: Optional[tuple] = None
 
@@ -298,7 +299,7 @@ class Watcher:
         if kind == "prompt" and not msg.get("last", True) and f.partial and f.partial_at == now != p["partial_at"]:
             gap, est = self._gap(now, p)
             self._add(now, "words", text=_clip(f.partial), gap=gap, est=est)
-            self.last_sound = now
+            self.last_sound = self.word_at = now
         wait = (now - p["partial_at"]) if p["partial"] else None
         decided = False
         for e in f.log[p["n"]:]:
@@ -345,6 +346,10 @@ class Watcher:
         from when the line should have stopped talking: an estimate, marked so."""
         if p["partial"]:
             return _r(now - p["partial_at"]), False
+        if p["buffer"] and self.word_at is not None:
+            # a held turn goes on: the pause is the caller's own, from their last new word, and
+            # whatever the line said into it ("I'm still here") is inside that pause
+            return _r(now - self.word_at), False
         ref, est = (self.last_sound or -1e9), False
         if p["agent_until"] > ref:
             ref, est = p["agent_until"], True
@@ -368,6 +373,8 @@ class Watcher:
         if final:
             self._add(now, "words", text=_clip(said), final=True)
             self.last_sound = now
+            if not p["partial"]:
+                self.word_at = now                 # no partial came first: Relay's close is all we know
         if e.get("held"):
             whole = " ".join(s.floor.buffer).strip() or said
             why = held_why(whole, s)
@@ -418,6 +425,11 @@ class Watcher:
             ev = {"who": self.speaker, "text": _clip(t)}
             if t in NUDGES:
                 quiet = now - (f.silence_started or now)
+                if self._held(now):
+                    # said into a turn the line is holding: the caller's row stays open and the
+                    # quiet is the caller's, counted from their last new word
+                    quiet = now - self.word_at
+                    ev.update(held=True, quiet=_r(quiet))
                 ev.update(who="line", why=f"{_secs(round(quiet))} of quiet")
             elif t == HOLD_ACK:
                 ev.update(why="The caller asked for more time.")
@@ -430,12 +442,30 @@ class Watcher:
             self._add(now, "note", text="The line ended the call.")
         self._now(now)
 
+    def _held(self, now: float) -> bool:
+        """The caller's turn is open and held: words are kept, nothing new is arriving, no asked-for wait."""
+        f = self.s.floor
+        return bool(f.buffer) and not f.partial and not f.pending and f.hold_until <= now and self.word_at is not None
+
     # -------------------------------------------------------------- the live "now"
     def _now(self, now: float) -> None:
         """What the line is waiting for right now, and when it will act: the page counts up to it."""
         s, f = self.s, self.s.floor
         if s.stage == "over":
             st = {"mode": "over"}
+        elif self._held(now) and (now >= f.agent_speaking_until or (f.saying and f.saying[-1] in NUDGES)):
+            # One quiet, one count: from the caller's last new word, through Relay closing the turn
+            # and through the line's "I'm still here". The mark is where the next nudge really
+            # fires: the floor times it from its own silence_started (Relay's close), not from here.
+            # A nudge already said into this quiet keeps its mark where it was said.
+            n = f.nudges_given
+            at = FIRST_NUDGE_S if n == 0 else SECOND_NUDGE_S if n == 1 else SECOND_NUDGE_S + REPEAT_NUDGE_S * (n - 1)
+            start = max(f.silence_started if f.silence_started is not None else now, f.hold_until)
+            st = {"mode": "words", "held": True, "since": self._rel(self.word_at), "nudge": self._rel(start + at),
+                  "rule": f"Holding {_q(_clip(' '.join(f.buffer), 80))}. Waiting for the rest."}
+            said = next((e["t"] for e in reversed(f.log) if e.get("agent") in NUDGES), None)
+            if said is not None and said >= self.word_at:
+                st["nudged"] = self._rel(said)
         elif now < f.agent_speaking_until and not f.partial:    # the caller's words win over our estimate
             st = {"mode": "line", "until": self._rel(f.agent_speaking_until)}
         elif f.partial:

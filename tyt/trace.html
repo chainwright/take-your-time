@@ -45,12 +45,15 @@ main{padding:8px 0 260px}
 .utt.open{color:var(--open);font-style:italic}
 .utt .new{animation:arrive .6s ease-out}
 @keyframes arrive{from{opacity:0}to{opacity:1}}
-.gap,.waitbar{display:inline-flex;align-items:center;vertical-align:middle;height:24px;margin:0 8px;border-radius:4px;
+.gap,.waitbar{display:inline-flex;align-items:center;vertical-align:middle;height:24px;margin:0 8px;border-radius:4px;max-width:calc(100% - 16px);
   font-family:var(--sans);font-style:normal;font-size:13px;font-weight:600;white-space:nowrap;padding:0 7px;font-variant-numeric:tabular-nums}
 .gap{background:var(--pause);color:var(--pause-ink)}
 .waitbar{background:var(--grey-bg);color:var(--ink)}
 .dec{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin:2px 0 12px;font-size:17px;line-height:1.45}
 .dec:last-child{margin-bottom:0}
+.inl{margin:0 0 10px;padding:3px 0 3px 12px;border-left:3px solid var(--pause);font-size:16px;line-height:1.45;color:var(--line)}
+.inl b{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:8px}
+.inl i{font-style:normal;font-size:13px;color:var(--muted);margin-left:8px;white-space:nowrap}
 .pill{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px;white-space:nowrap}
 .dec .r{color:#3b3732;flex:1 1 260px}
 .v-held .pill,.w-held{background:var(--held-bg);color:var(--held)}
@@ -176,8 +179,11 @@ main{padding:8px 0 260px}
     draw();
   }
   function bar(cls, gap, est, tip) {
+    // A long pause looks long: the chip grows with the seconds, at a scale where about 22 s fills
+    // the row, and never past the row (CSS max-width).
     const b = el("span", cls, (est ? "≈ " : "") + secs(gap));
-    b.style.minWidth = Math.min(260, 44 + gap * 26) + "px";
+    const w = (turn && turn.clientWidth) || 346;
+    b.style.minWidth = Math.round(10 + gap * Math.max(8, Math.min(26, (w - 70) / 22))) + "px";
     b.title = tip || (est ? "Before the first word, counted from when the line finished speaking" : "Seconds with no new words");
     return b;
   }
@@ -218,7 +224,15 @@ main{padding:8px 0 260px}
       if (ev.final) { utt.final = true; draw(); }
     } else if (ev.k === "decide") decide(ev);
     else if (ev.k === "key") { openTurn(ev.t).append(el("span", "key", ev.key)); utt = null; }
-    else if (ev.k === "said") {
+    else if (ev.k === "said" && ev.held && turn) {
+      // "I'm still here", said into a turn the line is holding: it sits inside the caller's row,
+      // the row stays open and the caller's next words continue it.
+      if (utt) { utt.final = true; draw(); utt = null; }
+      const d = el("div", "inl");
+      d.append(el("b", "", WHO[ev.who] || ev.who), ev.text);
+      if (ev.why) d.append(el("i", "", ev.why));
+      turn.append(d);
+    } else if (ev.k === "said") {
       turn = utt = null;
       const b = row("line", ev.t, WHO[ev.who] || ev.who);
       b.append(ev.text);
@@ -251,7 +265,13 @@ main{padding:8px 0 260px}
       rule.textContent = s.rule || "";
       const marks = [];
       if (s.due != null) marks.push({at: s.due - s.since, label: `answers at ${secs(s.due - s.since)}`, cls: ""});
-      if (s.nudge != null) marks.push({at: s.nudge - s.since, label: `“I'm still here” at ${secs(s.nudge - s.since)}`, cls: "n"});
+      if (s.nudged != null) marks.push({at: s.nudged - s.since, label: `“I'm still here” at ${secs(s.nudged - s.since)}`, cls: "n"});
+      if (s.nudge != null) {
+        const at = s.nudge - s.since;
+        // once a nudge has been said, the next one is far off: it joins the track when the quiet nears it
+        if (s.nudged == null) marks.push({at, label: `“I'm still here” at ${secs(at)}`, cls: "n"});
+        else if (el_ >= at * 0.6) marks.push({at, label: `speaks again at ${secs(at)}`, cls: "n"});
+      }
       const span = Math.max(el_ * 1.08, ...marks.map(m => m.at * 1.15), 4);
       fill.style.width = Math.min(100, el_ / span * 100) + "%";
       now.classList.toggle("due", s.due != null && el_ >= s.due - s.since);
