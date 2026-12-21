@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Take Your Time · turn trace</title>
+<style>
+:root{
+  --paper:#f6f3ed; --card:#fffdf9; --ink:#1f1d1a; --muted:#7a736a; --faint:#ddd6cb;
+  --open:#a59d92; --line:#36546c; --pause:#c7d5df; --pause-ink:#3f5e75;
+  --held:#a15c00; --held-bg:#f5e4c8; --ans:#2b6a49; --ans-bg:#d9eadc;
+  --wait:#2f5d8a; --wait-bg:#dbe6f1; --grey-bg:#ebe6de; --aside:#6b4e8a; --aside-bg:#e8e0f0;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 40px 0}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{font-family:var(--serif);font-size:30px;letter-spacing:-.01em}
+.brand span{font-family:var(--sans);font-size:15px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-left:10px}
+#status{font-size:15px;color:var(--muted);font-variant-numeric:tabular-nums}
+#status .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#c0392b;margin-right:7px;vertical-align:1px;animation:pulse 1.6s infinite}
+#status.ended .dot{background:var(--faint);animation:none}
+@keyframes pulse{50%{opacity:.25}}
+.lede{font-size:19px;line-height:1.5;color:#45413b;max-width:760px;margin:14px 0 18px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:var(--muted);padding:12px 0 18px;border-bottom:1px solid var(--faint)}
+.legend .sw{display:inline-block;vertical-align:-2px;margin-right:6px}
+.legend .g{font-family:var(--serif);font-size:17px;color:var(--open);font-style:italic}
+.legend .k{font-family:var(--serif);font-size:17px;color:var(--ink)}
+.legend .b{width:34px;height:13px;border-radius:3px;background:var(--pause)}
+main{padding:8px 0 260px}
+.row{display:grid;grid-template-columns:64px 128px 1fr;gap:0 16px;padding:18px 0;border-bottom:1px solid #ece6dc;align-items:start}
+.row .head{display:contents}
+.row .tm{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:5px}
+.row .who{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-top:6px}
+.row.caller .who{color:var(--ink)}
+.row.line .body{font-size:19px;line-height:1.45;color:var(--line)}
+.row.line .tag{display:inline-block;margin-left:10px;font-size:13px;color:var(--muted);white-space:nowrap}
+.row.line .why{display:block;font-size:14px;color:var(--muted);margin-top:4px}
+.row.note .body{font-size:15px;color:var(--muted);font-style:italic}
+.utt{font-family:var(--serif);font-size:25px;line-height:1.7;margin:2px 0}
+.utt.open{color:var(--open);font-style:italic}
+.utt .new{animation:arrive .6s ease-out}
+@keyframes arrive{from{opacity:0}to{opacity:1}}
+.gap,.waitbar{display:inline-flex;align-items:center;vertical-align:middle;height:24px;margin:0 8px;border-radius:4px;
+  font-family:var(--sans);font-style:normal;font-size:13px;font-weight:600;white-space:nowrap;padding:0 7px;font-variant-numeric:tabular-nums}
+.gap{background:var(--pause);color:var(--pause-ink)}
+.waitbar{background:var(--grey-bg);color:var(--ink)}
+.dec{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin:2px 0 12px;font-size:17px;line-height:1.45}
+.dec:last-child{margin-bottom:0}
+.pill{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.dec .r{color:#3b3732;flex:1 1 260px}
+.v-held .pill,.w-held{background:var(--held-bg);color:var(--held)}
+.v-answered .pill,.w-answered{background:var(--ans-bg);color:var(--ans)}
+.v-waiting .pill,.v-went-on .pill,.w-waiting,.w-went-on{background:var(--wait-bg);color:var(--wait)}
+.v-sound .pill,.v-ignored .pill,.w-sound{background:var(--grey-bg);color:var(--muted)}
+.v-aside .pill,.w-aside{background:var(--aside-bg);color:var(--aside)}
+.key{display:inline-block;font-family:var(--sans);font-size:16px;font-weight:600;border:1.5px solid var(--faint);border-radius:7px;padding:2px 10px;margin:4px 8px 4px 0;background:var(--card)}
+.stage{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:26px 0 4px;padding:10px 0 10px 16px;border-left:3px solid var(--held)}
+.stage b{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--held)}
+.stage span{font-size:15px;color:var(--muted)}
+#empty{padding:70px 0;text-align:center;color:var(--muted)}
+#empty b{display:block;font-family:var(--serif);font-weight:normal;font-size:34px;color:var(--ink);margin-bottom:10px}
+#empty span{font-size:18px}
+/* the live "now", docked at the bottom */
+#now{position:fixed;left:0;right:0;bottom:0;background:rgba(255,253,249,.96);border-top:1px solid var(--faint);
+  box-shadow:0 -8px 30px rgba(60,50,30,.06);backdrop-filter:blur(6px)}
+#now .wrap{padding:18px 40px 22px;display:grid;grid-template-columns:200px 1fr;gap:6px 28px;align-items:center}
+#count{font-size:56px;font-weight:300;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
+#count small{font-size:22px;color:var(--muted);margin-left:4px}
+#cap{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:6px}
+#rule{font-size:19px;line-height:1.4;margin-bottom:12px}
+.track{position:relative;height:12px;border-radius:6px;background:#ece6dc;overflow:visible;margin-bottom:22px}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--pause);transition:width .12s linear}
+#now.words .fill{background:#9ebccf} #now.due .fill{background:#8fbf9f}
+.tick{position:absolute;top:-5px;width:2px;height:22px;background:var(--ink)}
+.tick span{position:absolute;top:24px;left:0;transform:translateX(-50%);font-size:13px;color:var(--muted);white-space:nowrap}
+.tick.n{background:var(--muted)}
+.tick.end span{transform:translateX(-100%)}
+#now.idle .track,#now.over .track,#now.line .track{display:none}
+#now.idle #rule,#now.over #rule,#now.line #rule{margin:0}
+@media (max-width:640px){
+  .wrap{padding:18px 18px 0}
+  .brand{font-size:24px} .brand span{display:block;margin:4px 0 0}
+  .lede{font-size:17px}
+  .row{grid-template-columns:1fr;gap:4px 0;padding:14px 0}
+  .row .head{display:flex;gap:10px;align-items:baseline}
+  .row .tm,.row .who{padding-top:0}
+  .utt{font-size:22px}
+  .dec{font-size:16px}
+  main{padding-bottom:250px}
+  #now .wrap{grid-template-columns:1fr;padding:12px 18px 16px;gap:2px}
+  #count{font-size:42px;display:inline-block} #cap{display:inline-block;margin-left:10px}
+  #rule{font-size:16px;margin:6px 0 10px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Take Your Time<span>turn trace</span></div>
+    <div id="status" class="ended"><i class="dot"></i><span>Connecting…</span></div>
+  </header>
+  <p class="lede">The line waits through a block instead of cutting in. This page shows it as it happens: the caller's words as they arrive, every pause in seconds, and why the line decided the caller had finished.</p>
+  <div class="legend">
+    <span><span class="sw g">grey</span>words still arriving</span>
+    <span><span class="sw k">black</span>words as finally heard</span>
+    <span><i class="sw b"></i>seconds with no new words</span>
+  </div>
+  <main id="log"><div id="empty"><b>Waiting for a call</b><span>Ring +1 (279) 256-3226. This page follows the newest call.</span></div></main>
+</div>
+<section id="now" class="idle">
+  <div class="wrap">
+    <div><div id="count">–</div><div id="cap">no call</div></div>
+    <div>
+      <div id="rule">When a call comes in, the line's waiting shows here, second by second.</div>
+      <div class="track"><div class="fill"></div></div>
+    </div>
+  </div>
+</section>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const want = q.get("call") || "latest";
+  const src = `/trace/events?k=${encodeURIComponent(q.get("k") || "")}&call=${encodeURIComponent(want)}`;
+  const $ = s => document.querySelector(s);
+  const log = $("#log"), now = $("#now"), count = $("#count"), cap = $("#cap"), rule = $("#rule"), track = $(".track"), fill = $(".fill");
+  const GAP_MIN = 1.0;            // shorter stillness is the recogniser's own rhythm, not a pause
+  const LABEL = {held: "Kept waiting", answered: "Answered", waiting: "Waiting", "went-on": "Went on",
+                 sound: "Still waiting", ignored: "Ignored", aside: "Stepped aside"};
+  const WHO = {coach: "Coach", receptionist: "Receptionist", line: "Line"};
+  let call = null, turn = null, utt = null, state = null, offset = null, over = false, started = 0;
+
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const secs = x => (x >= 10 ? x.toFixed(0) : x.toFixed(1)) + " s";
+  const clock = t => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+  const norm = w => w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
+  const nearBottom = () => innerHeight + scrollY >= document.body.scrollHeight - 320;
+  const callNow = () => offset == null ? null : performance.now() / 1000 - offset;
+  const clockAt = t => { const o = performance.now() / 1000 - t; if (offset == null || Math.abs(o - offset) > 0.25) offset = o; };
+  const seen = t => { if (t != null && offset == null) offset = performance.now() / 1000 - t; };   // until the first clock
+
+  function reset(head) {
+    log.textContent = ""; turn = utt = null; state = null; offset = null; over = head.over; call = head.sid;
+    started = head.started;
+    status();
+  }
+  function status() {
+    const s = $("#status");
+    s.className = over || !call ? "ended" : "";
+    const who = call ? (s.dataset.tail ? ` · caller ··${s.dataset.tail}` : "") : "";
+    s.lastChild.textContent = !call ? "Waiting for a call" : over ? `Call ended${who}` : `Live${who} · ${clock(callNow())}`;
+  }
+  function row(kind, t, who) {
+    const r = el("div", `row ${kind}`), head = el("div", "head"), body = el("div", "body");
+    head.append(el("div", "tm", clock(t)), el("div", "who", who || ""));
+    r.append(head, body);
+    log.append(r);
+    return body;
+  }
+  function openTurn(t) { if (!turn) { turn = row("caller", t, "Caller"); utt = null; } return turn; }
+  function newUtt(lead, est) {
+    utt = {words: [], breaks: [], fresh: 0, final: false, lead: lead != null && lead >= GAP_MIN ? {gap: lead, est} : null, el: el("div", "utt open")};
+    turn.append(utt.el);
+  }
+  function apply(text, gap) {
+    const nw = text.split(/\s+/).filter(Boolean);
+    let k = 0;
+    while (k < utt.words.length && k < nw.length && norm(utt.words[k]) === norm(nw[k])) k++;
+    if (gap != null && gap >= GAP_MIN && utt.words.length) utt.breaks.push({at: Math.min(k, utt.words.length), gap});
+    utt.breaks = utt.breaks.filter(b => b.at > 0 && b.at < nw.length);
+    utt.fresh = k; utt.words = nw;
+    draw();
+  }
+  function bar(cls, gap, est, tip) {
+    const b = el("span", cls, (est ? "≈ " : "") + secs(gap));
+    b.style.minWidth = Math.min(260, 44 + gap * 26) + "px";
+    b.title = tip || (est ? "Before the first word, counted from when the line finished speaking" : "Seconds with no new words");
+    return b;
+  }
+  function draw() {
+    const u = utt, e = u.el;
+    e.textContent = "";
+    e.className = "utt" + (u.final ? "" : " open");
+    if (u.lead) e.append(bar("gap", u.lead.gap, u.lead.est));
+    u.words.forEach((w, i) => {
+      const b = u.breaks.find(b => b.at === i);
+      if (b) e.append(bar("gap", b.gap));
+      else if (i) e.append(" ");
+      e.append(i >= u.fresh && !u.final ? el("span", "new", w) : w);
+    });
+  }
+  function decide(ev) {
+    const v = ev.verdict;
+    if (!turn && (v === "ignored" || v === "went-on")) { const b = row("note", ev.t, ""); b.textContent = ev.reason; return; }
+    openTurn(ev.t);
+    if (utt) {
+      utt.final = true; draw();
+      if (ev.wait != null && ev.wait >= 0.05) utt.el.append(bar(`waitbar w-${v}`, ev.wait, false, "Quiet before the line decided"));
+    }
+    const d = el("div", `dec v-${v}`);
+    d.append(el("span", "pill", LABEL[v] || v), el("span", "r", ev.reason || ""));
+    turn.append(d);
+    utt = null;
+    if (v === "answered" || v === "aside") turn = null;
+  }
+  function handle(ev) {
+    if (ev.k === "call") { reset(ev); $("#status").dataset.tail = ev.caller || ""; status(); return; }
+    if (!call) return;
+    seen(ev.t);
+    if (ev.k === "words") {
+      openTurn(ev.t);
+      if (!utt || utt.final) newUtt(ev.final ? null : ev.gap, ev.est);
+      apply(ev.text, ev.final ? null : ev.gap);
+      if (ev.final) { utt.final = true; draw(); }
+    } else if (ev.k === "decide") decide(ev);
+    else if (ev.k === "key") { openTurn(ev.t).append(el("span", "key", ev.key)); utt = null; }
+    else if (ev.k === "said") {
+      turn = utt = null;
+      const b = row("line", ev.t, WHO[ev.who] || ev.who);
+      b.append(ev.text);
+      if (ev.reworded != null) b.append(el("span", "tag", ev.reworded ? `reworded live${ev.ms != null ? " · " + secs(ev.ms / 1000) : ""}` : "scripted line"));
+      if (ev.welcome) b.append(el("span", "why", "The welcome, said as the call connects."));
+      if (ev.why) b.append(el("span", "why", ev.why));
+    } else if (ev.k === "note") {
+      if (turn) { const d = el("div", "dec"); d.append(el("span", "r", ev.text)); turn.append(d); }
+      else row("note", ev.t, "").textContent = ev.text;
+    } else if (ev.k === "stage") {
+      turn = utt = null;
+      const r = el("div", "stage"); r.append(el("b", "", ev.label), el("span", "", ev.text)); log.append(r);
+    } else if (ev.k === "now") { state = ev; if (ev.mode === "over") { over = true; } }
+  }
+  function frame() {
+    status();
+    const t = callNow(), s = state;
+    now.className = !call ? "idle" : over ? "over" : s ? s.mode : "idle";
+    if (!call) { count.textContent = "–"; cap.textContent = "no call"; }
+    else if (over || !s) {
+      count.textContent = "–"; cap.textContent = over ? "call ended" : "";
+      rule.textContent = over ? "The call has ended. Everything above stays here for an hour, in memory only." : "";
+    } else if (s.mode === "line") {
+      count.textContent = "…"; cap.textContent = "the line is talking";
+      rule.textContent = "The caller can cut in at any moment: any sound stops the line.";
+    } else {
+      const el_ = Math.max(0, t - s.since);
+      count.innerHTML = `${el_.toFixed(1)}<small>s</small>`;
+      cap.textContent = s.mode === "words" ? "since the last word" : "of quiet";
+      rule.textContent = s.rule || "";
+      const marks = [];
+      if (s.due != null) marks.push({at: s.due - s.since, label: `answers at ${secs(s.due - s.since)}`, cls: ""});
+      if (s.nudge != null) marks.push({at: s.nudge - s.since, label: `“I'm still here” at ${secs(s.nudge - s.since)}`, cls: "n"});
+      const span = Math.max(el_ * 1.08, ...marks.map(m => m.at * 1.15), 4);
+      fill.style.width = Math.min(100, el_ / span * 100) + "%";
+      now.classList.toggle("due", s.due != null && el_ >= s.due - s.since);
+      track.querySelectorAll(".tick").forEach(x => x.remove());
+      for (const m of marks) {
+        const tk = el("div", `tick ${m.cls}`), pct = m.at / span * 100;
+        tk.style.left = pct + "%"; if (pct > 70) tk.classList.add("end");
+        tk.append(el("span", "", m.label)); track.append(tk);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  const es = new EventSource(src);
+  es.onmessage = m => {
+    const stick = nearBottom();
+    try { handle(JSON.parse(m.data)); } catch (e) { console.warn(e); }
+    if (stick) scrollTo(0, document.body.scrollHeight);
+  };
+  es.addEventListener("clock", m => { try { clockAt(JSON.parse(m.data).t); } catch (e) {} });
+  es.onerror = () => { if (!call) $("#status").lastChild.textContent = "Reconnecting…"; };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
