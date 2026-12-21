@@ -286,3 +286,21 @@ def test_silence_after_the_offer_is_explained(monkeypatch):
     ev = list(trace.CALLS["CAquiet"].events)
     assert any(e["k"] == "decide" and "goes through without it" in e["reason"] for e in ev)
     assert any(e["k"] == "now" and e.get("due") is not None and "Silence is a no" in e.get("rule", "") for e in ev)
+
+
+def test_the_number_typed_for_the_real_call_is_not_in_the_trace(monkeypatch):
+    """Keys typed for the bridge are someone's real phone number: dots, as for a date of birth."""
+    monkeypatch.setenv("TYT_TRACE_KEY", KEY)
+    from tyt.session import Session
+    s = Session()
+    w = trace.Watcher(s)
+    m = {"type": "setup", "callSid": "CAbridge", "from": NUMBER}
+    w.before(0.0); s.handle(m, 0.0); w.after(0.0, m)
+    s.stage, s.bridge, s._typed = "bridge_number", "typing", ""
+    t = 1.0
+    for d in "2025550123#":
+        m = {"type": "dtmf", "digit": d}
+        w.before(t); s.handle(m, t); w.after(t, m); t += 0.3
+    keys = [e["key"] for e in trace.CALLS["CAbridge"].events if e["k"] == "key"]
+    assert keys == ["\u2022"] * 10 + ["#"]
+    assert "2025550123" not in json.dumps(list(trace.CALLS["CAbridge"].events))

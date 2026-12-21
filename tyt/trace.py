@@ -293,7 +293,8 @@ class Watcher:
         kind = (msg or {}).get("type", "tick")
         if kind == "dtmf":
             d = str(msg.get("digit", ""))
-            self._add(now, "key", key="\u2022" if p["collecting"] and d.isdigit() else d)
+            hide = p["collecting"] or p["stage"] == "bridge_number"     # a date of birth, or the real number
+            self._add(now, "key", key="\u2022" if hide and d.isdigit() else d)
         if kind == "prompt" and not msg.get("last", True) and f.partial and f.partial_at == now != p["partial_at"]:
             gap, est = self._gap(now, p)
             self._add(now, "words", text=_clip(f.partial), gap=gap, est=est)
