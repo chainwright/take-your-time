@@ -25,6 +25,9 @@ from datetime import date
 from typing import List, Optional
 
 from .floor import HOLD_ACK, Action, Floor
+
+TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
+           "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
 from .normalize import collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks
 from .receptionist import SCENARIOS, Call, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
@@ -277,6 +280,14 @@ class Session:
 
     def tick(self, now: float) -> List[dict]:
         return self._guarded(self._tick(now))
+
+    def time_up(self, now: float) -> List[dict]:
+        """The call has run as long as one line can give anyone (server.CALL_CAP_S)."""
+        if self.stage == "over":
+            return []
+        self.stage = "over"
+        out = self._say(TIME_UP, now, keep=False)
+        return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
 
     def _tick(self, now: float) -> List[dict]:
         if self.stage == "over":

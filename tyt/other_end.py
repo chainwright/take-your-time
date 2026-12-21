@@ -28,7 +28,7 @@ from typing import Callable, List, Optional
 
 from .ear import Ear
 from .normalize import parse_date
-from .session import INTRO, PATIENCE, Session, text
+from .session import TIME_UP, INTRO, PATIENCE, Session, text
 
 PLAY_LAG_S = 0.14
 SPEECH_LAG_S = 0.7
@@ -414,6 +414,11 @@ class OtherEnd:
             return []
         self.patience = want
         return [{"type": "config", "session": dict(PATIENCE[want])}]
+
+    def time_up(self, now: float) -> List[dict]:
+        if self.stage == "practice":
+            return self._inner(self.inner.time_up(now))
+        return [] if self.stage == "over" else self._end(TIME_UP)
 
     def _end(self, bye: str) -> List[dict]:
         self.stage = "over"

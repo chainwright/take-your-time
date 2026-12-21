@@ -76,8 +76,12 @@ It has not yet been tried by people who stammer. Everything above was tested on 
 
 ## What happens to what you say
 - No audio is recorded or kept.
-- Twilio turns your speech into text during the call. To word the receptionist's next line, that text and the scripted line go to Anthropic's API.
+- During the call your speech passes through Twilio, which turns it into text with Deepgram and speaks the line's words with ElevenLabs. To word the receptionist's next line, that text and the scripted line go to Anthropic's API.
 - The server logs one line per finished call: the scenario, the two 0 to 10 numbers, and counts (turns held, read-backs corrected). Not your words, not your number.
+- To cap calls at 10 a day per number, the server keeps a one-way hash of the number in memory for that day only.
+
+## Limits
+A call ends after 30 minutes, with the same last line as every other way out. One number can make 10 calls a day; the eleventh hears that and is asked to ring tomorrow. Silence never ends a call. Both limits can be changed (`TYT_CALL_CAP_MIN`, `TYT_CALLS_PER_DAY`).
 
 ## Credits and licence
 Code: MIT, see `LICENSE`. `bench/bench_r.py` uses clips from SEP-28k (Lea et al., Apple, 2021), which is licensed CC BY-NC 4.0; the clips are not in this repository.

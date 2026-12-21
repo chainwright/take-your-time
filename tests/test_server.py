@@ -136,3 +136,54 @@ def test_ws_signature_check_mode_lets_in(monkeypatch):
     monkeypatch.setattr(srv, "WS_SIGNATURE", "check")
     with TestClient(srv.app).websocket_connect("/ear") as ws:
         ws.send_text('{"event": "stop"}')
+
+
+def test_daily_cap_counts_a_hash_not_the_number(monkeypatch):
+    import tyt.server as srv
+    monkeypatch.setattr(srv, "CALLS_PER_DAY", 3)
+    monkeypatch.setattr(srv, "_CALLS", {})
+    n = "+15550100"
+    assert [srv.over_daily_cap(n, "2027-01-10") for _ in range(4)] == [False, False, False, True]
+    assert not srv.over_daily_cap("+15550199", "2027-01-10")          # another number
+    assert not srv.over_daily_cap(n, "2027-01-11")                    # a new day; yesterday forgotten
+    assert all(k[0] == "2027-01-11" for k in srv._CALLS)
+    assert n not in repr(srv._CALLS)
+    assert not srv.over_daily_cap("", "2027-01-11")                  # no number: never refused
+
+
+def test_daily_cap_twiml_ends_kindly(monkeypatch):
+    from fastapi.testclient import TestClient
+    import tyt.server as srv
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "t0ken")
+    monkeypatch.setenv("PUBLIC_HOST", "line.example")
+    monkeypatch.delenv("TYT_DEV", raising=False)
+    monkeypatch.setattr(srv, "_CALLS", {})
+    monkeypatch.setattr(srv, "CALLS_PER_DAY", 1)
+    from twilio.request_validator import RequestValidator
+    form = {"From": "+15550100", "CallSid": "CA1"}
+    sig = RequestValidator("t0ken").compute_signature("https://line.example/voice", form)
+    c = TestClient(srv.app)
+    first = c.post("/voice", data=form, headers={"X-Twilio-Signature": sig}).text
+    second = c.post("/voice", data=form, headers={"X-Twilio-Signature": sig}).text
+    assert "ConversationRelay" in first
+    assert "<Hangup/>" in second and "real call" in second and "ConversationRelay" not in second
+
+
+def test_call_cap_ends_the_call_with_the_real_call_line(monkeypatch):
+    from fastapi.testclient import TestClient
+    import json as _json
+    import tyt.server as srv
+    monkeypatch.setenv("TYT_DEV", "1")
+    monkeypatch.setattr(srv, "CALL_CAP_S", 0.3)
+    monkeypatch.setattr(srv, "line_voices", lambda: [])
+    with TestClient(srv.app).websocket_connect("/relay") as ws:
+        ws.send_text(_json.dumps({"type": "setup", "callSid": "CAcap"}))
+        got = []
+        for _ in range(40):
+            m = _json.loads(ws.receive_text())
+            got.append(m)
+            if m.get("type") == "end":
+                break
+    said = " ".join(m.get("token", "") for m in got if m.get("type") == "text")
+    assert got[-1]["type"] == "end"
+    assert "real call" in said and "end this call" in said

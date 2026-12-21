@@ -255,3 +255,18 @@ def test_the_practice_call_behind_the_other_end_keeps_its_model_wording_and_its_
             if ws.receive_json().get("type") == "end":
                 break
     assert asked and "relay {" in caplog.text
+
+
+def test_time_up_before_and_during_practice():
+    s = OtherEnd([J], "https://h", Session(today=TODAY), today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0.0)
+    out = s.time_up(5.0)
+    assert out[-1]["type"] == "end" and s.stage == "over"
+    assert any("real call" in m.get("token", "") for m in out)
+    assert s.time_up(6.0) == []
+    p = OtherEnd([J], "https://h", Session(today=TODAY), today=TODAY)
+    p.handle({"type": "setup", "callSid": "CA2"}, 0.0)
+    p.handle({"type": "dtmf", "digit": "1"}, 1.0)
+    assert p.stage == "practice"
+    out = p.time_up(2.0)
+    assert out[-1]["type"] == "end" and p.stage == "over" and p.inner.stage == "over"

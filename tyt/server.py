@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import os
 import random
 import time
 from pathlib import Path
+from typing import Optional
 from xml.sax.saxutils import quoteattr
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
@@ -121,6 +123,8 @@ async def voice(request: Request) -> Response:
             signed_url(request, host), form, request.headers.get("X-Twilio-Signature", ""))
         if not ok:
             return Response(status_code=403)
+        if over_daily_cap(str(form.get("From", ""))):
+            return Response(DAILY_CAP_TWIML, media_type="application/xml")
     return Response(twiml(host), media_type="application/xml")
 
 
@@ -228,6 +232,31 @@ async def bench_clip(name: str, t: str = "") -> Response:
         return Response(f.read(), media_type="audio/wav")
 
 
+# A practice call takes minutes; a line that is open to anyone still needs an end to what one
+# number can run up (inbound minutes are paid for).
+CALL_CAP_S = float(os.environ.get("TYT_CALL_CAP_MIN", "30")) * 60
+CALLS_PER_DAY = int(os.environ.get("TYT_CALLS_PER_DAY", "10"))
+_CALLS: dict = {}        # (day, hash of the caller's number) -> calls today; memory only, never written
+
+
+def over_daily_cap(number: str, today: Optional[str] = None) -> bool:
+    """Count this call against the number. The number itself is not kept, only a one-way hash."""
+    if not number or CALLS_PER_DAY <= 0:
+        return False
+    day = today or time.strftime("%Y-%m-%d")
+    for k in [k for k in _CALLS if k[0] != day]:
+        del _CALLS[k]
+    key = (day, hashlib.sha256(f"{day}:{number}".encode()).hexdigest())
+    _CALLS[key] = _CALLS.get(key, 0) + 1
+    return _CALLS[key] > CALLS_PER_DAY
+
+
+DAILY_CAP_TWIML = ('<?xml version="1.0" encoding="UTF-8"?><Response><Say>'
+                   f"You've had {CALLS_PER_DAY} practice calls today, which is as many as this line gives one number. "
+                   "Ring again tomorrow. If you'd like to try the real call, now is a good time."
+                   "</Say><Hangup/></Response>")
+
+
 WS_SIGNATURE = os.environ.get("TYT_WS_SIGNATURE", "check")   # check: log only; enforce: refuse unsigned
 
 
@@ -320,6 +349,8 @@ async def relay(ws: WebSocket) -> None:
                        **ahead.last})
             await ws.send_text(json.dumps(m))
 
+    began = time.monotonic()
+
     async def ticker():
         while s.stage != "over":
             due = s.next_due() if isinstance(s, OtherEnd) else None    # a person's own pause ends on time
@@ -328,7 +359,7 @@ async def relay(ws: WebSocket) -> None:
                 now = time.monotonic()
                 if s.stage == "practice":
                     forget_ear(s.call_sid)          # a practice call is nobody's to time
-                out = s.tick(now)
+                out = s.time_up(now) if now - began >= CALL_CAP_S else s.tick(now)
                 for m in out:
                     bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"), "tick": True})
                 await send_all(out)
