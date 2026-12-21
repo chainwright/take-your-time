@@ -3,7 +3,8 @@
 At the end of a practice call the line offers to remember how it went. Press 1 and it keeps
 one small record: which call; the worry named before it (one of three, or "other"), how sure
 the caller was of it, 0-10, and whether it happened (yes, no, partly); or, when the worry was
-skipped, the 0-10 rating after it; the kind of answer; the day; how many practices so far.
+skipped, the 0-10 rating after it; the kind of answer; the day; how many practices so far;
+and, once they have said yes to "Did you make the real call?" on a later call, how many times.
 Never the caller's words, never their number. A record written before the worry question
 (six fields, no worry) is still read, and recalled as it was then.
 
@@ -34,6 +35,7 @@ WORRIES = {"impatient", "name", "hang_up", "other"}   # "other": the caller's ow
 HAPPENED = {"yes", "no", "partly"}
 _OLD_FIELDS = {"scenario", "before", "after", "felt", "day", "practices"}
 _FIELDS = _OLD_FIELDS | {"worry", "sure", "happened"}
+_REAL_FIELDS = _FIELDS | {"reals"}   # how many times "yes" to "Did you make the real call?"; only a count
 SCENARIOS = {"pharmacy", "doctor", "bank", "own"}   # "own": only that it was their own call, never what it was
 _KEY = re.compile(r"[0-9a-f]{64}")
 # Twilio's From for a withheld number ("anonymous" and the digits it maps it to), browser
@@ -111,7 +113,10 @@ class FileStore:
 def valid(rec: object) -> bool:
     """Exactly the fields the line keeps, and nothing else: today's nine, or the six of a
     record kept before the worry question."""
-    if not isinstance(rec, dict) or set(rec) not in (_FIELDS, _OLD_FIELDS):
+    if not isinstance(rec, dict) or set(rec) not in (_FIELDS, _OLD_FIELDS, _REAL_FIELDS):
+        return False
+    if "reals" in rec and not (isinstance(rec["reals"], int) and not isinstance(rec["reals"], bool)
+                               and rec["reals"] >= 1):
         return False
     try:
         date.fromisoformat(rec["day"])
@@ -119,7 +124,7 @@ def valid(rec: object) -> bool:
         return False
     num = lambda v: v is None or (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10)
     one_of = lambda v, allowed: v is None or (isinstance(v, str) and v in allowed)
-    if set(rec) == _FIELDS and not (one_of(rec["worry"], WORRIES) and num(rec["sure"])
+    if set(rec) != _OLD_FIELDS and not (one_of(rec["worry"], WORRIES) and num(rec["sure"])
                                     and one_of(rec["happened"], HAPPENED)):
         return False
     return (rec["scenario"] in SCENARIOS and num(rec["before"]) and num(rec["after"])
@@ -154,18 +159,33 @@ class Memory:
 
     def keep(self, number: str, today: date, scenario: str, before: Optional[int], after: Optional[int],
              felt: Optional[str], practices: int, worry: Optional[str] = None, sure: Optional[int] = None,
-             happened: Optional[str] = None) -> Optional[dict]:
+             happened: Optional[str] = None, reals: int = 0) -> Optional[dict]:
         k = self.key(number)
         if k is None:
             return None
         rec = {"scenario": scenario, "before": before, "after": after, "felt": felt,
                "day": today.isoformat(), "practices": max(1, practices),
                "worry": worry, "sure": sure, "happened": happened}
+        if reals:
+            rec["reals"] = reals
         if not valid(rec):
             return None
         self.store.put(k, rec)
         self.sweep(today)
         return rec
+
+    def made_real_call(self, number: str, today: date) -> Optional[int]:
+        """A "yes" to "Did you make the real call?" from a caller who asked to be remembered: one
+        more on the count in their record, and nothing else (no date, no which call). The record's
+        day is not moved: it is the day of the practice. -> the new count, or None (no record)."""
+        rec = self.recall(number, today)
+        if rec is None:
+            return None
+        rec = dict(rec, reals=rec.get("reals", 0) + 1)
+        if not valid(rec):
+            return None
+        self.store.put(self.key(number), rec)
+        return rec["reals"]
 
     def forget(self, number: str) -> None:
         k = self.key(number)
@@ -205,6 +225,17 @@ _HAPPENED_BACK = {"no": "it didn't happen", "partly": "it partly happened", "yes
 # outcome that matters is the real call. Keys answer it; the menu follows the answer.
 REAL_ASK = "Did you make the real call? One yes, two not yet."
 REAL_YES = "Good to hear."
+_NTH = {2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "seventh", 8: "eighth", 9: "ninth", 10: "tenth"}
+
+
+def real_yes(count: Optional[int]) -> str:
+    """"Good to hear.", and from the second "yes" on, which one this is. What the line knows is
+    only how often the caller said yes here, so that is what it says: not "your second real call"."""
+    if count is None or count < 2:
+        return REAL_YES
+    nth = _NTH.get(count)
+    return f"{REAL_YES} That's the {nth} real call you've told me about." if nth else \
+        f"{REAL_YES} That's {count} real calls you've told me about."
 REAL_NOT_YET = "That's fine."
 
 

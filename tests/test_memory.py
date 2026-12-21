@@ -443,3 +443,47 @@ def test_a_real_name_said_on_the_call_is_in_nothing_the_line_keeps_or_logs(memor
     assert said(out) == [mem.KEPT] and memory.store.data           # a record was kept
     kept = json.dumps(memory.store.data) + json.dumps(s.summary())  # what is saved, and the call's log line
     assert "James" not in kept and "Okafor" not in kept
+
+
+def test_each_yes_to_the_real_call_adds_one_to_the_count_and_only_that(memory):
+    """Judge r2 (speech and language therapist): the real call is the outcome; the line kept no trace
+    of it. Now a yes adds one to a count in the record the caller already asked for. Only a count:
+    not the day of it, not which call."""
+    s = remembered(memory)
+    (before,) = memory.store.data.values()
+    assert said(s.handle(key("1"), 20)) == ["Good to hear. " + REST]
+    (rec,) = memory.store.data.values()
+    assert rec == {**before, "reals": 1}                     # the practice's day is not moved
+    practice(s, number=NUM)                                   # this call goes on; kept again at the end
+    s.handle(key("1"), 110)
+    (rec,) = memory.store.data.values()
+    assert rec["reals"] == 1 and rec["practices"] == 2
+    s = Session(today=TODAY, memory=memory)
+    s.handle({"type": "setup", "callSid": "CA3", "from": NUM}, 0)
+    assert said(s.handle(key("1"), 20)) == ["Good to hear. That's the second real call you've told me about. " + REST]
+    (rec,) = memory.store.data.values()
+    assert rec["reals"] == 2
+
+
+def test_not_yet_or_no_record_counts_nothing(memory):
+    s = remembered(memory)
+    (before,) = memory.store.data.values()
+    s.handle(key("2"), 20)
+    assert memory.store.data[memory.key(NUM)] == before
+    s = Session(today=TODAY, memory=memory)                  # a first call is never asked
+    s.handle({"type": "setup", "callSid": "CA9", "from": OTHER}, 0)
+    assert s.stage != "real_call" and memory.made_real_call(OTHER, TODAY) is None and len(memory.store.data) == 1
+
+
+@pytest.mark.parametrize("bad", [0, -1, True, "2", 1.5, None])
+def test_a_count_that_is_not_a_count_is_not_trusted(memory, bad):
+    rec = {**OLD, "worry": "impatient", "sure": 7, "happened": "partly", "reals": bad}
+    memory.store.put(memory.key(NUM), rec)
+    assert memory.recall(NUM, TODAY) is None and memory.store.data == {}
+
+
+@pytest.mark.parametrize("count", [None, 1, 2, 3, 10, 11, 40])
+def test_every_real_call_count_line_passes_the_wording_check(count):
+    line = mem.real_yes(count)
+    assert not check_wording(line) and line.startswith(mem.REAL_YES)
+    assert ("told me about" in line) == (count is not None and count >= 2)

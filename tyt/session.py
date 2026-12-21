@@ -947,10 +947,15 @@ class Session:
         return self._real_answer({"yes": "yes", "partly": "yes", "no": "not_yet"}.get(r), now)
 
     def _real_answer(self, r: Optional[str], now: float) -> List[dict]:
-        """Yes, not yet, or no answer: then the rest of the intro and the menu. Not kept anywhere
-        but this call's summary."""
+        """Yes, not yet, or no answer: then the rest of the intro and the menu. A yes adds one to
+        the count in the record the caller asked for (memory.made_real_call); nothing else is kept."""
         self.real_call, self.stage = r, "menu"
-        lead = {"yes": mem.REAL_YES, "not_yet": mem.REAL_NOT_YET}.get(r, "")
+        count = None
+        if r == "yes" and self.memory and self.recalled:
+            count = self.memory.made_real_call(self.caller, self.today)
+            if count:
+                self.recalled = dict(self.recalled, reals=count)     # the record kept at the end carries it on
+        lead = {"yes": mem.real_yes(count), "not_yet": mem.REAL_NOT_YET}.get(r, "")
         return self._say(f"{lead} {mem.after_answer(INTRO)}".strip(), now)
 
     def _real_forget(self, now: float) -> List[dict]:
@@ -1325,7 +1330,8 @@ class Session:
             kept = self.memory.keep(self.caller, self.today, self.scenario_key, None if self.worry else self.prediction,
                                     self.afters[-1], self.felts[-1], before + max(1, self.calls_done),
                                     worry=self.worry, sure=self.prediction if self.worry else None,
-                                    happened=self.happeneds[-1] if self.worry and self.happeneds else None)
+                                    happened=self.happeneds[-1] if self.worry and self.happeneds else None,
+                                    reals=self.recalled.get("reals", 0) if self.recalled else 0)
         return self._close(mem.KEPT if kept else mem.NOT_KEPT, now)
 
     # the bridge to the real call (tyt/bridge.py) -------------------------------
