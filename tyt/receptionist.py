@@ -46,6 +46,8 @@ class Scenario:
     done: str
     task: str  # what "success" means, in the caller's words
     busy: Dict[str, str] = field(default_factory=dict)   # the same slots at level 2: brisker, never rude
+    # A landlord, a plumber or a restaurant does not ask for a date of birth: name, then done.
+    needs_dob: bool = True
 
 
 SCENARIOS: Dict[str, Scenario] = {
@@ -149,12 +151,15 @@ class Call:
             # what was said is taken wherever it was said. The date is read back either way.
             told = given_name(text)
             self.name = told or self.name or (_name_from(text) if self.stage == "name" else None)
-            if not self.dob_options and (told or self.stage == "name" or _BIRTH.search(text)):
+            if s.needs_dob and not self.dob_options and (told or self.stage == "name" or _BIRTH.search(text)):
                 self.dob_options = parse_date(turn, self.today)
                 self.dob_raw = turn if self.dob_options else ""
             if not self.name:
                 self.stage = "name"
                 return self._slot("ask_name")
+            if not s.needs_dob:
+                self.stage = "done"
+                return self._slot("done") + " " + self._line("anything_else")
             if self.dob_options:
                 self.stage = "confirm_dob"
                 return self._line("readback", date=self.dob_options[0].text)
