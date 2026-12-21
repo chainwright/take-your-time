@@ -878,7 +878,9 @@ class Session:
             # "And could it be delivered?" carries the request on. "Daniel Harper", said over
             # the question by someone who knew what was coming, is the name: never asked twice.
             # The same when the request is carried on and the name follows it in one breath.
-            return (t[0] in _GOES_ON or "?" in said) and not given_name(collapse(said))
+            # "my checkup on Thursday, please" is the reason going on too (Roma's take 4, 21.12: it
+            # was taken as his name and the date of birth was asked for next).
+            return (t[0] in _GOES_ON or t[0] in ("my", "the") or "?" in said) and not given_name(collapse(said))
         if self.call.stage == "dob":
             return not _chunks(t)          # no part of a date in it: the rest of the name
         return False

@@ -133,6 +133,8 @@ def _asks_and_stops(toks: List[str]) -> bool:
 def looks_unfinished(text: str) -> bool:
     """True when a turn probably stopped inside a block, not at its end."""
     toks = [t for t in tokens(text) if t not in FILLERS]
+    # A word said twice is said once: "I need to to move" (Roma's take 4, 21.12) is "I need to move".
+    toks = [t for k, t in enumerate(toks) if k == 0 or t != toks[k - 1]]
     if not toks:
         return True
     last = toks[-1]
@@ -323,6 +325,10 @@ def _chunks(toks: Sequence[str]) -> List[_Chunk]:
 
 
 CENTURY_STARTS = (19, 20)   # "nineteen…", "twenty…": how a spoken year begins
+# A unit whose spoken word starts its teen or its tens: "six" sixteen/sixty, "nine" nineteen/ninety,
+# "four" fourteen. A block on "nineteen" comes out of the recogniser as "9 19" (Roma's take 4, 21.12:
+# "The the 3rd of March, 9 19" was answered after 4 s and then never read as a date).
+PART_WORD_NUMBERS = {4, 6, 7, 8, 9}
 
 
 def _droppable(prev: _Chunk, cur: _Chunk, nxt: Optional[_Chunk], nxt2: Optional[_Chunk] = None) -> bool:
@@ -341,6 +347,9 @@ def _droppable(prev: _Chunk, cur: _Chunk, nxt: Optional[_Chunk], nxt2: Optional[
             return True                               # "eighty eighty three"
         if a < b and not cur.year and nxt.year and str(b).startswith(str(a)):
             return True                               # "19 1975", "two two thousand"
+    if nxt is not None and isinstance(nxt.value, int) and not cur.ordinal and not nxt.ordinal and a in PART_WORD_NUMBERS \
+            and (nxt.value == a + 10 or nxt.value == a * 10):
+        return True                                   # "nine… nineteen" written "9 19": the start of the word
     if prev is not None and isinstance(prev.value, int) and prev.value >= 10 and a < 10 \
             and not cur.ordinal and (prev.value % 10 == a) and prev.value % 10 != 0:
         return True                                   # "forty one one", "and five five"
@@ -483,6 +492,39 @@ def parse_date(text: str, today: Optional[date] = None, us: bool = False) -> Lis
                 found += [d for d in _mk(int(cand[4:]), a if us else b, b if us else a, today)
                           if d not in found]
     return [DateReading(d, _readback(d, us)) for d in found]
+
+
+def day_and_month(text: str, us: bool = False) -> Optional[Tuple[int, int]]:
+    """(month, day) when a turn says the day and the month but no whole date: "the the 3rd of
+    March, 9 19". The receptionist then asks for the year only, instead of the whole date again."""
+    for v in _variants(_chunks(tokens(collapse(text)))):
+        ms = [k for k, c in enumerate(v) if isinstance(c.value, tuple)]
+        if len(ms) != 1:
+            continue
+        m = ms[0]
+        for k in (m - 1, m + 1):
+            if 0 <= k < len(v) and isinstance(v[k].value, int) and not v[k].year and 1 <= v[k].value <= 31:
+                if (k == m + 1 and not v[k].ordinal and m > 0 and isinstance(v[m - 1].value, int)):
+                    continue
+                try:
+                    date(2000, v[m].value[1], v[k].value)
+                except ValueError:
+                    continue
+                return v[m].value[1], v[k].value
+    return None
+
+
+def year_only(text: str, today: Optional[date] = None) -> Optional[int]:
+    """The year when a turn says only a year: "'85.", "nineteen eighty five", "1985"."""
+    today = today or date.today()
+    ch = _chunks([t for t in tokens(collapse(text)) if t not in DATE_LEAD_INS])
+    if not ch or any(isinstance(c.value, tuple) or c.ordinal for c in ch):
+        return None
+    for v in _variants(ch):
+        y = _year(v, today)
+        if y and today.year - 120 <= y <= today.year:
+            return y
+    return None
 
 
 def year_repeat_at_end(text: str) -> bool:
