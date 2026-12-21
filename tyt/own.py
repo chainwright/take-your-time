@@ -146,7 +146,12 @@ _UNHANDLED = re.compile(r"\b(?:address|post ?code|zip|phone number|mobile|number
 _UNHANDLED_ASK = re.compile(r"\b(?:address|post ?code|zip|number|e-?mail|password|pin|reference)\b", re.I)
 # Nothing past the call itself: no guarantees, no advice.
 _PROMISE = re.compile(r"\b(?:guarantee\w*|promise\w*|definitely|for sure|100 ?%|percent|refund\w*|compensat\w*|"
-                      r"free of charge|legal\w*|lawyer|diagnos\w*|dose|dosage|you should take)\b", re.I)
+                      r"free of charge|legal\w*|lawyer|diagnos\w*|dose|dosage|you should take|"
+                      # judge review r2 (R19, ADV-05-5): "Your results came back clear" passed every rail.
+                      # The words "results" or "approved" alone are fine; telling the caller an outcome is not.
+                      r"results? (?:are|is|were|was|came back|have come back|look|looks) (?:all )?(?:clear|normal|fine|negative|positive|good|ok|okay)|"
+                      r"came back (?:clear|normal|negative|positive|fine)|nothing to worry|no need to worry|all (?:fine|clear)|"
+                      r"(?:has|have) been (?:approved|declined|refused)|(?:is|was|are|were) (?:approved|declined))\b", re.I)
 
 _LINE = {"type": "string"}
 _ORDER = ("greeting", "ask_name", "ask_dob", "ask_detail", "detail_ack", "done")   # the order the call runs in

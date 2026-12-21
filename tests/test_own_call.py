@@ -605,3 +605,20 @@ def test_server_emergency_never_reaches_the_model(monkeypatch):
     assert first["token"] == URGENT.format(number=own.emergency_number(""))
     assert msgs[0]["token"] == "Okay. You can call back any time." and msgs[1]["type"] == "end"
     assert f.asked == []
+
+
+@pytest.mark.parametrize("line", [
+    "Your results came back clear.", "The results are normal, nothing to worry about.", "Your loan has been approved.",
+    "Your test came back negative.", "It's all fine.", "Your application was declined.",
+])
+def test_the_other_end_tells_no_outcome(line):
+    """Judge review r2 (R19): Claude's receptionist must not hand out results or decisions."""
+    assert own._PROMISE.search(line)
+
+
+@pytest.mark.parametrize("line", [
+    "Is this about your blood test results?", "I'll ask the doctor to call you about your results.",
+    "Has your new card been sent yet?", "What would you like to ask about the approval letter?",
+])
+def test_talking_about_results_is_still_fine(line):
+    assert not own._PROMISE.search(line)
