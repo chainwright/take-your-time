@@ -38,6 +38,7 @@ The call's structure (what to ask, which date to read back) is code. Claude only
 - no banned phrases ("relax", "take a breath", "well done", "fluent"…);
 - the read-back date word for word;
 - at most 35 words;
+- after your answer to your own call's open question, none of your words said back: three of them in a row that the scripted line doesn't itself contain, and the scripted line is used;
 - ready within 1.2 s of being asked for. The request goes out while the caller's last words are still settling, so on most turns the wording is there before the turn closes. Late or failed, the scripted line is spoken at once.
 
 "Sorry, what was that?" gets the same question again, word for word, from whoever asked it.

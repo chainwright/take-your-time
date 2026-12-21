@@ -888,6 +888,7 @@ class Session:
         return self.own if self.scenario_key == "own" and self.own else scenario_for(self.scenario_key, self.us)
 
     def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
+        answering = self.call.stage == "detail"     # the open question: its answer is never said back
         reply = self.call.hear(said)
         self.floor.collecting_digits = self.call.stage == "dob"
         if not self.floor.collecting_digits:
@@ -899,7 +900,7 @@ class Session:
         out[-1]["_voice"] = {"line": reply, "must_keep": keep.group(0) if keep else
                              ("keypad" if self.call.stage == "dob" and "keypad" in reply else None),
                              "caller": said, "place": self.call.scenario.place,
-                             "manner": self.manner}
+                             "manner": self.manner, "no_echo": answering}
         if self.call.stage == "over":
             self._closed_at = now
             return out + self._debrief(now + len(reply.split()) / 2.4)

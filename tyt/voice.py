@@ -5,6 +5,10 @@ only re-words that line in the chosen manner and, if the caller said something
 off-script, answers it in one short sentence first. Anything that breaks a rail
 falls back to the scripted line:
   * banned wording (receptionist.BANNED) -> scripted line
+  * after the caller's answer to the one open question (own call, `no_echo`), three or more
+    of the caller's words in a row that the line itself does not contain -> scripted line.
+    That answer is never said back (own.py); on 21.12 a rewording did ("I'm glad any morning
+    next week suits you", call ...5f60ae).
   * a read-back date that isn't repeated word for word -> scripted line
   * longer than 35 words, empty, refusal, timeout, API error -> scripted line
 Silence nudges never go through the model: their wording is fixed.
@@ -46,6 +50,10 @@ Rewrite the LINE you are given so it sounds natural in the requested manner. Rul
   e.g. "Friday, I'll check that for you." Never answer with only "of course" or "sure".
 Return only the words to speak."""
 
+# Added to the request when the LINE acknowledges the caller's answer to the call's open question.
+NO_ECHO = ("Do not repeat or name any of the CALLER's words. The LINE already takes their answer in; "
+           "say it back in no form, not even as \"glad that suits you\".")
+
 
 @dataclass
 class Ctx:
@@ -54,6 +62,7 @@ class Ctx:
     caller: str = ""
     place: str = ""
     manner: str = "warm"
+    no_echo: bool = False         # the caller's words must not be said back (answer to the open question)
 
 
 # The SDK's HTTP client drops a connection that has been idle for 5 s. The receptionist speaks
@@ -93,6 +102,8 @@ class ClaudeVoice:
     async def _ask(self, ctx: Ctx) -> str:
         user = (f"PLACE: {ctx.place}\nMANNER: {MANNERS.get(ctx.manner, MANNERS['warm'])}\n"
                 f"CALLER just said: {ctx.caller or '(nothing)'}\nLINE: {ctx.line}")
+        if ctx.no_echo:
+            user += f"\n{NO_ECHO}"
         r = await self.client.beta.messages.create(
             model=self.model,
             max_tokens=300,
@@ -129,8 +140,8 @@ EARLY_CAP = 60      # early requests per call: a call has about a dozen receptio
 def _same_turn(ctx: Ctx) -> tuple:
     """Two contexts with this key get the same wording: Relay's final transcript may differ
     from its last partial in case and punctuation only."""
-    return (ctx.line, ctx.must_keep, ctx.place, ctx.manner,
-            " ".join(re.findall(r"[a-z0-9']+", ctx.caller.lower())))
+    return (ctx.line, ctx.must_keep, ctx.place, ctx.manner, ctx.no_echo,
+            " ".join(_words(ctx.caller)))
 
 
 class Ahead:
@@ -224,4 +235,25 @@ def vet(text: str, ctx: Ctx) -> str:
         return ctx.line
     if ctx.must_keep and ctx.must_keep not in t:
         return ctx.line
+    if ctx.no_echo and echoes(t, ctx.caller, ctx.line):
+        return ctx.line
     return t
+
+
+ECHO_RUN = 3     # this many of the caller's words in a row, said back, is an echo
+
+
+def _words(text: str) -> list:
+    """Lower-case words, punctuation dropped; "I've" and "I have" stay different words."""
+    return re.findall(r"[a-z0-9']+", (text or "").lower().replace("’", "'"))
+
+
+def _runs(words: list, n: int = ECHO_RUN) -> set:
+    return {tuple(words[i:i + n]) for i in range(len(words) - n + 1)}
+
+
+def echoes(text: str, caller: str, line: str) -> bool:
+    """True if `text` says back ECHO_RUN or more consecutive words of `caller` that `line`
+    does not already contain. Case and punctuation do not count."""
+    said_back = _runs(_words(text)) & _runs(_words(caller))
+    return bool(said_back - _runs(_words(line)))
