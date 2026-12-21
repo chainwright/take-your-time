@@ -5,6 +5,7 @@ os.environ["TYT_DEV"] = "1"
 from fastapi.testclient import TestClient  # noqa: E402
 
 from tyt.server import app  # noqa: E402
+from tyt.session import ASK_WORRY  # noqa: E402
 
 
 def test_twiml_connects_relay():
@@ -38,7 +39,9 @@ def test_websocket_sends_ring_and_voice_switch(monkeypatch):
     with c.websocket_connect("/relay") as ws:
         ws.send_text(json.dumps({"type": "setup", "callSid": "CA1"}))
         ws.send_text(json.dumps({"type": "dtmf", "digit": "1"}))
-        ws.receive_text()
+        ws.receive_text()                                 # the worry question
+        ws.send_text(json.dumps({"type": "dtmf", "digit": "1"}))
+        ws.receive_text()                                 # how sure
         ws.send_text(json.dumps({"type": "dtmf", "digit": "4"}))
         msgs = [json.loads(ws.receive_text()) for _ in range(3)]
         assert [m["type"] for m in msgs] == ["config", "play", "text"]
@@ -52,7 +55,7 @@ def test_websocket_round_trip():
         ws.send_text(json.dumps({"type": "setup", "callSid": "CA1"}))
         ws.send_text(json.dumps({"type": "dtmf", "digit": "1"}))
         m = json.loads(ws.receive_text())
-        assert m["type"] == "text" and "zero to ten" in m["token"].lower()
+        assert m["type"] == "text" and m["token"] == ASK_WORRY
         ws.send_text(json.dumps({"type": "dtmf", "digit": "*"}))
         msgs = [json.loads(ws.receive_text()), json.loads(ws.receive_text())]
         assert msgs[-1]["type"] == "end"

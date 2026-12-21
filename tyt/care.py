@@ -22,7 +22,8 @@ HELP_OUT = "Okay. I've stopped the practice call for a moment. {hint} Press one 
 HINTS = {
     "menu": "First you choose a call to practise: a pharmacy, a doctor, a bank, or your own.",
     "describe": "I asked who you need to ring, and what for. A few words is plenty.",
-    "predict": "I asked for a number, zero to ten, for how badly the call might go. Any number is fine.",
+    "worry": "I asked what you're most worried will happen on the call. One, two or three, or skip it.",
+    "predict": "I asked how sure you are of that, zero to ten. Any number is fine.",
     "disclose_offer": "I asked if you'd like to start the call by saying you may take a little longer. It's up to you.",
     "disclose": ("The receptionist has answered. You can start by saying you may take a little longer, "
                  "or just say what you're calling for."),

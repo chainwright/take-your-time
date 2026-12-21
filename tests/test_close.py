@@ -17,11 +17,14 @@ GO_AHEAD = "Sure, go ahead. What else do you need?"
 BYE = "No problem. Have a good day."
 
 
-def at_anything_else(t=0.0):
+def at_anything_else(t=0.0, worry="#"):
+    """The worry skipped by default ("#"): after the call comes the 0-10 question, stage "debrief"."""
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, t)
     s.handle(key("1"), t + 1)
-    s.handle(key("7"), t + 2)
+    s.handle(key(worry), t + 1.5)
+    if s.stage == "predict":
+        s.handle(key("7"), t + 2)
     for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
         out = s.handle(p(line), t + 10 + 10 * i)
     assert said(out)[-1].endswith("Anything else?") and s.patience == "long"
@@ -76,12 +79,13 @@ def test_bare_no_and_silence_closes_after_three_seconds(relay_final_at):
     assert first[1] == BYE and t + BARE_NO_S <= first[0] <= t + BARE_NO_S + 0.25
 
 
-def test_long_block_after_no_reopens_the_call_when_the_caller_speaks_over_the_goodbye():
+@pytest.mark.parametrize("worry,after_stage", [("#", "debrief"), ("1", "happened")])
+def test_long_block_after_no_reopens_the_call_when_the_caller_speaks_over_the_goodbye(worry, after_stage):
     """The pause was longer than any wait: the line has said goodbye and begun the question
     after the call. Words said over that belong to the practice call, not to the question."""
-    s, t = at_anything_else()
+    s, t = at_anything_else(worry=worry)
     s, out = run([{"t": t, "in": "prompt", "text": "No.", "last": False}], until=t + 4, session=s)
-    assert s.stage == "debrief" and s.calls_done == 1
+    assert s.stage == after_stage and s.calls_done == 1
     evs = [{"t": t + 6, "in": "interrupt"},
            {"t": t + 6, "in": "prompt", "text": "Actually, can it be", "last": False},
            {"t": t + 9, "in": "prompt", "text": "Actually, can it be delivered?", "last": True}]
@@ -91,16 +95,22 @@ def test_long_block_after_no_reopens_the_call_when_the_caller_speaks_over_the_go
     assert s.stage == "call" and s.calls_done == 0 and s.speaker == "receptionist"
     assert not [m for _, m in out if m.get("type") == "play"]            # no second ring
     out = s.handle(p("no that's all"), t + 20)
-    assert s.stage == "debrief" and s.calls_done == 1 and "how badly did it go" in said(out)[-1]
+    assert s.stage == after_stage and s.calls_done == 1
+    if worry == "#":
+        assert "how badly did it go" in said(out)[-1]
+    else:
+        assert said(out)[-1] == ("That's the end of the practice call. You ordered your repeat prescription. "
+                                 "You were 7 out of ten sure they'd get impatient. Did that happen? Yes, no, or partly.")
 
 
-def test_thank_you_said_over_the_question_after_the_call_is_not_its_answer():
-    s, t = at_anything_else()
+@pytest.mark.parametrize("worry,after_stage", [("#", "debrief"), ("1", "happened")])
+def test_thank_you_said_over_the_question_after_the_call_is_not_its_answer(worry, after_stage):
+    s, t = at_anything_else(worry=worry)
     out = s.handle(p("No, that's all."), t)
-    assert s.stage == "debrief"
+    assert s.stage == after_stage
     assert s.handle({"type": "interrupt", "utteranceUntilInterrupt": "No problem. Have"}, t + 0.8) == []
     assert s.handle(p("Thank you."), t + 1.6) == []
-    assert s.stage == "debrief" and s.afters == []
+    assert s.stage == after_stage and s.afters == [] and s.happeneds == []
 
 
 @pytest.mark.parametrize("text,done", [

@@ -1,7 +1,7 @@
 import json
 from datetime import date
 
-from tyt.session import (Session, INTRO, ASK_PREDICT, PATIENCE, COACH_VOICE, RECEPTIONIST_VOICE,
+from tyt.session import (Session, INTRO, ASK_WORRY, ASK_SURE, PATIENCE, COACH_VOICE, RECEPTIONIST_VOICE,
                          ONE_WAIT_S)
 from tyt.floor import NUDGE_1, NUDGE_2, NUDGE_2_TYPING, WORDS_PER_SECOND
 from tyt.ring import RING_S
@@ -20,7 +20,8 @@ def said(out):
 def test_full_pharmacy_call_with_blocks():
     s = Session(today=TODAY)
     assert s.handle({"type": "setup", "callSid": "CA1", "from": "+447700900011"}, 0) == []
-    assert said(s.handle({"type": "dtmf", "digit": "1"}, 20)) == [ASK_PREDICT]
+    assert said(s.handle({"type": "dtmf", "digit": "1"}, 20)) == [ASK_WORRY]
+    assert said(s.handle(p("That they'll get impatient."), 30)) == [ASK_SURE]
     out = said(s.handle(p("seven"), 40))
     assert "Riverside Pharmacy" in out[0]
     # caller blocks on the first word: Relay ends the turn after 5 s with a fragment
@@ -38,15 +39,19 @@ def test_full_pharmacy_call_with_blocks():
     assert "ready to collect" in out[0]
     out = s.handle(p("no that's all thanks"), 120)
     msgs = said(out)
-    assert "You ordered your repeat prescription." in msgs[-1]       # the task as a fact, not a verdict
-    assert "7 out of ten" in msgs[-1]
-    out = said(s.handle(p("better than I thought"), 130))
-    assert "you said 7 out of ten" in out[0] and "better than you expected" in out[0]
+    assert msgs[-1] == ("That's the end of the practice call. You ordered your repeat prescription. "   # the task as a fact
+                        "You were 7 out of ten sure they'd get impatient. Did that happen? Yes, no, or partly.")
+    out = said(s.handle(p("No, they didn't."), 130))
+    assert out == ["And did you say what you rang for? One yes, two no."]
+    out = said(s.handle(p("Yes."), 132))
+    assert out[0].startswith("So it didn't happen, and you ordered your repeat prescription. "
+                             "That's worth remembering before the real call.")
     assert "busier receptionist" in out[0]                  # harder level offered, not forced
     out = s.handle(p("no thanks"), 135)
     assert out[-1]["type"] == "end"
     summ = json.loads(out[-1]["handoffData"])
-    assert summ == {"scenario": "pharmacy", "completed": True, "prediction": 7, "after": None, "felt": "better",
+    assert summ == {"scenario": "pharmacy", "completed": True, "worry": "impatient", "prediction": 7, "happened": "no",
+                    "said_it": "yes", "real_call": None, "after": None, "felt": "better",
                     "requests": 0, "keypad_id": False, "readback_corrections": 0, "held_turns": 2, "levels_done": 1,
                     "stepped_out": 0, "ended": "done", "bridge": None}
 
@@ -55,25 +60,25 @@ def test_busier_level_only_on_consent_and_switches_voice(monkeypatch):
     monkeypatch.setenv("TYT_BUSY_VOICE", "voice-busy")
     s = Session(today=TODAY)
     s.handle({"type": "setup"}, 0)
-    for d in "12":
+    for d in "125":                                    # pharmacy, the worry "my name", 5 sure
         s.handle({"type": "dtmf", "digit": d}, 1)
-    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes", "no thanks", "fine"]):
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes", "no thanks", "No.", "Yes."]):
         s.handle(p(line), 10 + t * 10)
     assert s.stage == "offer_level"
-    out = s.handle({"type": "dtmf", "digit": "1"}, 80)
+    out = s.handle({"type": "dtmf", "digit": "1"}, 90)
     assert "busier receptionist" in said(out)[0]                     # coach voice says it
     assert {"type": "config", "language": {"voice": "voice-busy"}} in out
     assert "Riverside Pharmacy, yep" in out[-1]["token"] and s.manner == "busy"
     assert out.index({"type": "config", "language": {"voice": "voice-busy"}}) < len(out) - 1
     # the busier receptionist still holds the floor through a block
-    assert s.handle(p("I I need a"), 90) == []
+    assert s.handle(p("I I need a"), 100) == []
 
 
 def test_keypad_offered_at_the_dob_question_and_star_stops():
     s = Session(today=TODAY)
     s.handle({"type": "setup"}, 0)
     s.handle({"type": "dtmf", "digit": "2"}, 1)
-    s.handle({"type": "dtmf", "digit": "5"}, 3)       # prediction: one key
+    s.handle({"type": "dtmf", "digit": "#"}, 3)       # the worry question skipped: one key
     out = said(s.handle(p("I'd like to book an appointment"), 10))
     assert "keypad" not in out[0]                     # not before the question that needs it
     out = said(s.handle(p("Sam Lee"), 20))
@@ -91,7 +96,7 @@ def test_wrong_readback_offers_next_reading():
     s = Session(today=TODAY)
     s.handle({"type": "setup"}, 0)
     s.handle({"type": "dtmf", "digit": "3"}, 1)
-    s.handle(p("three"), 3)
+    s.handle(p("Skip."), 3)
     s.handle(p("I lost my card"), 10)
     s.handle(p("Ana Silva"), 20)
     first = said(s.handle(p("one one one one ninety"), 30))[0]
@@ -101,9 +106,10 @@ def test_wrong_readback_offers_next_reading():
 
 # ---------------------------------------------------------------- opening (judges r1, fix 5)
 
-def _to_receptionist(s, scen="1", pred="4", t=0.0):
+def _to_receptionist(s, scen="1", pred="4", t=0.0, worry="1"):
     s.handle({"type": "setup", "callSid": "CA1"}, t)
     s.handle({"type": "dtmf", "digit": scen}, t + 1)
+    s.handle({"type": "dtmf", "digit": worry}, t + 1.5)
     return s.handle({"type": "dtmf", "digit": pred}, t + 2)
 
 
@@ -114,25 +120,30 @@ def test_opening_discloses_ai_names_the_caller_says_time_and_stop():
     assert all(k in low for k in ("one", "two", "three"))
 
 
-def test_receptionist_speaks_by_about_18_seconds_after_pickup():
-    """Pickup -> intro -> one key -> prediction -> one key -> ring -> receptionist.
-    Speech timed at the floor's own conservative 2.4 words/s, keys pressed as soon as
-    each line ends (the old opening took about 40 s: 3 questions and 99 words)."""
-    s = Session(today=TODAY, ring_url="https://h/ring.wav")
-    t = len(INTRO.split()) / WORDS_PER_SECOND
-    s.handle({"type": "setup"}, 0)
-    s.handle({"type": "dtmf", "digit": "1"}, t)
-    t += len(ASK_PREDICT.split()) / WORDS_PER_SECOND
-    out = s.handle({"type": "dtmf", "digit": "6"}, t)
-    t += RING_S
-    assert "Riverside Pharmacy" in said(out)[0]
-    assert t <= 18.0, t      # 16 s before W1 made the stop rule four words longer
+def test_receptionist_speaks_by_about_28_seconds_after_pickup_25_when_the_worry_is_skipped():
+    """Pickup -> intro -> one key -> the worry, one key -> how sure, one key -> ring -> receptionist.
+    Speech timed at the floor's own conservative 2.4 words/s, keys pressed as soon as each line
+    ends. The worry and how sure (judge review r2, W4) cost 26 more words than "Zero to ten: how
+    badly might it go?" (about 10 s at the coach's 2.6 words/s). Hash skips both, but only once
+    the question has been heard (keys may cut it short; a first-time caller listens to it)."""
+    def entry(keys):
+        s = Session(today=TODAY, ring_url="https://h/ring.wav")
+        t = len(INTRO.split()) / WORDS_PER_SECOND
+        s.handle({"type": "setup"}, 0)
+        out = s.handle({"type": "dtmf", "digit": "1"}, t)
+        for k in keys:
+            t += len(said(out)[-1].split()) / WORDS_PER_SECOND
+            out = s.handle({"type": "dtmf", "digit": k}, t)
+        assert "Riverside Pharmacy" in said(out)[0]
+        return t + RING_S
+    assert entry("26") <= 28.5            # the old one-key entry was 17.6 s
+    assert entry("#") <= 25.5
 
 
 def test_prediction_is_one_key_and_ten_is_one_then_zero():
     s = Session(today=TODAY)
     out = _to_receptionist(s, pred="7")
-    assert s.prediction == 7 and said(out)                     # no wait after a single key
+    assert s.worry == "impatient" and s.prediction == 7 and said(out)   # no wait after a single key
     s = Session(today=TODAY)
     _to_receptionist(s, pred="1")
     assert s.stage == "predict"                                 # "1" might be the start of "10"
@@ -213,7 +224,8 @@ def test_patience_is_short_for_yes_no_and_long_for_open_questions(monkeypatch):
     out = s.handle(p("Yes, it is."), 40)                         # "Anything else?" is open again
     assert _patience(out) == [PATIENCE["long"]]
     s.handle(p("no thanks"), 50)
-    out = s.handle(p("better than I thought"), 60)               # level offer: yes/no
+    assert _patience(s.handle(p("Partly."), 55)) == []           # did you say what you rang for? long, as the debrief
+    out = s.handle(p("Yes."), 60)                                # level offer: yes/no
     assert _patience(out) == [PATIENCE["quick"]]
 
 

@@ -5,7 +5,7 @@ from tyt.ear import Ear
 from tyt.other_end import (ASK_AGAIN, FLIP, FLIP_OPEN, GREETING, NEXT_CALLER, ROLE, Listener, OtherEnd, Voice,
                            load_voices, reveal)
 from tyt.receptionist import check_wording
-from tyt.session import INTRO, Session
+from tyt.session import ASK_SURE, ASK_WORRY, INTRO, Session
 
 TODAY = date(2026, 12, 20)
 J, P = Voice("j", "Jamie", 9.0), Voice("p", "Priya", 6.0, thanks=True)
@@ -94,7 +94,7 @@ def test_one_is_practice_at_any_moment_and_the_old_call_is_unchanged():
     c.put({"type": "dtmf", "digit": "1"})
     assert c.texts() == [INTRO] and c.s.stage == "practice"
     c.put({"type": "dtmf", "digit": "1"})
-    assert c.s.inner.stage == "predict"
+    assert c.s.inner.stage == "worry" and c.texts()[-1] == ASK_WORRY
     c.put({"type": "dtmf", "digit": "*"})
     assert c.s.stage == "over" and c.out[-1][1]["type"] == "end"
 
@@ -246,7 +246,9 @@ def test_the_practice_call_behind_the_other_end_keeps_its_model_wording_and_its_
         ws.send_json({"type": "dtmf", "digit": "1"})
         until("AI practice line")
         ws.send_json({"type": "dtmf", "digit": "1"})
-        until("Zero to ten")
+        until(ASK_WORRY)
+        ws.send_json({"type": "dtmf", "digit": "1"})
+        until(ASK_SURE)
         ws.send_json({"type": "dtmf", "digit": "5"})
         until("how can I help")
         ws.send_json({"type": "prompt", "voicePrompt": "Can I order a repeat prescription please?", "last": True})

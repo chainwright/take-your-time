@@ -8,7 +8,8 @@ import pytest
 from tyt import care
 from tyt.floor import HOLD_ACK, NUDGE_1
 from tyt.receptionist import _as_request
-from tyt.session import ASK_AFTER, ASK_PREDICT, OFFER_BUSIER, OFFER_KEYS, OFFER_SAME, Session
+from tyt.session import (ASK_AFTER, ASK_SURE, ASK_WORRY, HAPPENED_KEYS, OFFER_BUSIER, OFFER_KEYS, OFFER_SAME,
+                         Session)
 
 from test_loop import TODAY, key, p, said, to_debrief
 
@@ -18,6 +19,7 @@ def at(stage, scen="1"):
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0.0)
     s.handle(key(scen), 16.0)
+    s.handle(key("1"), 18.0)                        # the worry
     s.handle(key("6"), 20.0)
     t = 30.0
     for name, line in [("name", "I'd like to order my repeat prescription, please."), ("dob", "Daniel Harper."),
@@ -31,65 +33,85 @@ def at(stage, scen="1"):
 
 
 # ---------------------------------------------------------------- the caller's own words
-@pytest.mark.parametrize("answer, heard", [("It was okay.", "it went okay"), ("Okay, I guess.", "it went okay"),
-                                           ("It was fine.", "it went fine"), ("Pretty good.", "it went well"),
-                                           ("It went well.", "it went well"), ("Alright.", "it went okay")])
-def test_okay_is_said_back_as_okay_not_as_better_than_expected(answer, heard):
-    s, _, t = to_debrief("5")
-    out = said(s.handle(p(answer), t))[0]
-    assert f"Before the call you said 5 out of ten. Now you say {heard}." in out
-    assert "better than you expected" not in out and "real call" in out
+# They are no longer said back ("Now you say it went okay" is gone with the worry question):
+# what they still decide is the felt, and with it which call is offered next.
+OKAY = ["It was okay.", "Okay, I guess.", "It was fine.", "Pretty good.", "It went well.", "Alright."]
+HARD = ["It was hard.", "Quite difficult.", "That was tough.", "It was awful.", "Pretty bad.", "Not great.",
+        "It didn't go well."]
+
+
+@pytest.mark.parametrize("answer", OKAY)
+def test_okay_after_a_skipped_worry_is_okay_and_not_better_than_expected(answer):
+    s, _, t = to_debrief(worry="#")
+    out = said(s.handle(p(answer), t))
+    assert out == ["Thanks for telling me. " + OFFER_BUSIER]   # a call that went okay may be tried a step up
     assert s.summary()["felt"] == "okay"
-    assert OFFER_BUSIER in out                      # a call that went okay may be tried a step up
 
 
-@pytest.mark.parametrize("answer, heard", [("It was hard.", "it was hard"), ("Quite difficult.", "it was hard"),
-                                           ("That was tough.", "it was hard"), ("It was awful.", "it went badly"),
-                                           ("Pretty bad.", "it went badly"), ("Not great.", "it didn't go well"),
-                                           ("It didn't go well.", "it didn't go well")])
-def test_hard_is_said_back_as_hard_not_as_worse_than_expected(answer, heard):
-    s, _, t = to_debrief("5")
-    out = said(s.handle(p(answer), t))[0]
-    assert f"Before the call you said 5 out of ten. Now you say {heard}." in out
-    assert "worse than you expected" not in out
-    assert "you ordered your repeat prescription" in out and "real call" in out
+@pytest.mark.parametrize("answer", OKAY + ["Better than I thought.", "About what I expected."])
+def test_how_it_went_is_not_an_answer_to_did_that_happen(answer):
+    s, _, t = to_debrief(worry="1", sure="5")
+    assert said(s.handle(p(answer), t)) == [HAPPENED_KEYS]
+    assert s.stage == "happened" and s.happeneds == [] and s.summary()["felt"] is None
+
+
+@pytest.mark.parametrize("answer", HARD)
+def test_hard_after_a_skipped_worry_is_hard_and_never_steps_up(answer):
+    s, _, t = to_debrief(worry="#")
+    out = said(s.handle(p(answer), t))
+    assert out == ["Thanks for telling me. " + OFFER_SAME]      # never a harder call after a hard one
     assert s.summary()["felt"] == "hard"
-    assert OFFER_SAME in out                        # never a harder call after a hard one
 
 
-@pytest.mark.parametrize("answer, went", [("Better than I thought.", "better than you expected"),
-                                          ("Not as bad as I expected.", "better than you expected"),
-                                          ("It was worse than I thought.", "worse than you expected"),
-                                          ("Harder than I expected.", "worse than you expected"),
-                                          ("About what I expected.", "about as you expected")])
-def test_a_comparison_is_still_said_back_as_a_comparison(answer, went):
-    s, _, t = to_debrief("5")
-    assert f"Now you say it went {went}." in said(s.handle(p(answer), t))[0]
+@pytest.mark.parametrize("answer", HARD)
+def test_hard_said_to_did_that_happen_is_hard(answer):
+    s, _, t = to_debrief(worry="1", sure="5")
+    out = said(s.handle(p(answer), t))
+    assert out == ["Thanks for telling me. One hard practice is not a forecast for the real call. " + OFFER_SAME]
+    assert s.summary()["felt"] == "hard"
+
+
+@pytest.mark.parametrize("answer, felt, offer", [("Better than I thought.", "better", OFFER_BUSIER),
+                                                 ("Not as bad as I expected.", "better", OFFER_BUSIER),
+                                                 ("It was worse than I thought.", "worse", OFFER_SAME),
+                                                 ("Harder than I expected.", "worse", OFFER_SAME),
+                                                 ("About what I expected.", "same", OFFER_SAME)])
+def test_a_comparison_still_sets_the_felt_and_the_offer(answer, felt, offer):
+    s, _, t = to_debrief(worry="#")
+    assert said(s.handle(p(answer), t)) == ["Thanks for telling me. " + offer]
+    assert s.summary()["felt"] == felt
 
 
 def test_after_a_hard_call_the_goodbye_leaves_the_real_call_to_the_caller():
-    s, _, t = to_debrief("5")
+    s, _, t = to_debrief(worry="#")
     s.handle(p("It was hard."), t)
     out = said(s.handle(p("No thanks."), t + 30))
     assert out == ["Okay. The real call can wait until you choose. You can call back any time. Bye for now."]
 
 
 # ------------------------------------------------------------ the last thing the line says
-def second_call_done(pred="7"):
-    s, _, t = to_debrief(pred)
-    s.handle(p("about a three"), t)
+def second_call_done(worry="#"):
+    s, _, t = to_debrief(worry=worry)
+    if worry == "#":
+        s.handle(p("about a three"), t)
+    else:
+        s.handle(p("No."), t)                         # it did not happen
+        s.handle(p("Yes."), t + 10)                   # and they said what they rang for
+    assert s.stage == "offer_level"
     s.handle(key("1"), t + 30)
     for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
         s.handle(p(line), t + 40 + 10 * i)
     s.handle(p("no that's all"), t + 80)
-    assert s.stage == "debrief" and s.calls_done == 2
+    assert s.stage == ("debrief" if worry == "#" else "happened") and s.calls_done == 2
     return s, t + 100
 
 
-@pytest.mark.parametrize("answer", ["It went better than I thought.", "about a two", "It was okay.", "The same.",
-                                    "It was hard.", "Worse than I thought. A nine.", "I don't know.", "[key] 4"])
-def test_the_last_words_name_the_real_call_once_and_still_point_at_it(answer):
-    s, t = second_call_done()
+@pytest.mark.parametrize("worry, answer", [
+    ("#", "It went better than I thought."), ("#", "about a two"), ("#", "It was okay."), ("#", "The same."),
+    ("#", "It was hard."), ("#", "Worse than I thought. A nine."), ("#", "I don't know."), ("#", "[key] 4"),
+    ("1", "No."), ("1", "Partly."), ("1", "Yes."), ("1", "It was hard."), ("1", "[key] 1"), ("1", "[key] 3")])
+def test_the_last_words_name_the_real_call_once_and_still_point_at_it(worry, answer):
+    s, t = second_call_done(worry)
     msg = key(answer[-1]) if answer.startswith("[key]") else p(answer)
     out = said(s.handle(msg, t))
     assert len(out) == 1 and s.stage == "over"
@@ -98,10 +120,17 @@ def test_the_last_words_name_the_real_call_once_and_still_point_at_it(answer):
 
 
 def test_after_the_second_call_better_ends_on_trying_it():
-    s, t = second_call_done()
+    s, t = second_call_done("#")
     out = said(s.handle(p("It went better than I thought."), t))[0]
-    assert out == ("Before the call you said 7 out of ten. Now you say it went better than you expected. "
-                   "That's worth remembering before the real call. Try it when you're ready. Bye for now.")
+    assert out == "Thanks for telling me. If you can, make the real call today, while this one is fresh. Bye for now."
+    s, t = second_call_done("1")
+    out = said(s.handle(p("No."), t))[0]
+    assert out == ("This time it didn't happen. That's worth remembering before the real call. "
+                   "Try it when you're ready. Bye for now.")
+    s, t = second_call_done("1")
+    out = said(s.handle(p("Partly."), t))[0]
+    assert out == ("The first time it didn't happen. This time it partly happened. You still got it done. "
+                   "That's the part to take into the real call. Try it when you're ready. Bye for now.")
 
 
 # ------------------------------------------------- a stammered "I can't" is still "I can't"
@@ -209,18 +238,28 @@ def test_asked_again_at_the_read_back_the_date_is_read_again_and_not_confirmed()
     assert out == ["Thank you. That's the 3rd of March, 1985?"] and s.call.stage == "confirm_dob"
 
 
-def test_asked_again_before_the_call_the_coach_asks_for_the_number_again():
+def test_asked_again_before_the_call_the_coach_asks_the_worry_and_then_the_number_again():
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0.0)
     s.handle(key("1"), 16.0)
     out = said(s.handle(p("Sorry, what was that?"), 24.0))
-    assert out == [ASK_PREDICT] and s.stage == "predict"
+    assert out == [ASK_WORRY] and s.stage == "worry" and s.worry is None
+    s.handle(key("1"), 30.0)
+    out = said(s.handle(p("Sorry, what was that?"), 34.0))
+    assert out == [ASK_SURE] and s.stage == "predict" and s.prediction is None
 
 
 def test_asked_again_after_the_call_the_coach_asks_the_short_question_again():
-    s, _, t = to_debrief("7")
+    s, _, t = to_debrief(worry="#")
     out = said(s.handle(p("Sorry, what was the question?"), t))
     assert out == [ASK_AFTER] and s.stage == "debrief" and s.afters == []
+    s, _, t = to_debrief(worry="1")
+    out = said(s.handle(p("Sorry, what was the question?"), t))
+    assert out == ["You were 7 out of ten sure they'd get impatient. Did that happen? Yes, no, or partly."]
+    assert s.stage == "happened" and s.happeneds == []
+    s.handle(p("No."), t + 10)
+    out = said(s.handle(p("Sorry, what was the question?"), t + 20))
+    assert out == ["And did you say what you rang for? One yes, two no."] and s.stage == "said_it"
 
 
 def test_hello_with_a_question_mark_gets_the_greeting_again():
@@ -230,7 +269,7 @@ def test_hello_with_a_question_mark_gets_the_greeting_again():
 
 
 def test_asked_again_at_the_offer_the_whole_offer_comes_back():
-    s, _, t = to_debrief("7")
+    s, _, t = to_debrief(worry="#")
     s.handle(p("about a three"), t)
     assert said(s.handle(p("Sorry, what was that?"), t + 30)) == [OFFER_BUSIER] and s.stage == "offer_level"
 
@@ -253,7 +292,7 @@ def test_a_request_that_only_sounds_like_asking_again_is_still_a_request():
 # --------------------------------------------------------------- "I don't know" is not no
 @pytest.mark.parametrize("words", ["Um, I don't know.", "I don't know.", "I'm not sure.", "Maybe."])
 def test_not_sure_at_the_offer_gets_the_two_keys_not_a_goodbye(words):
-    s, _, t = to_debrief("7")
+    s, _, t = to_debrief(worry="#")
     s.handle(p("about a three"), t)
     out = said(s.handle(p(words), t + 30))
     assert out == [OFFER_KEYS] and s.stage == "offer_level"
@@ -262,21 +301,21 @@ def test_not_sure_at_the_offer_gets_the_two_keys_not_a_goodbye(words):
 @pytest.mark.parametrize("words", ["I don't think so.", "No thanks.", "I don't want to.", "Not now.",
                                    "Okay, I'd like to stop.", "Yeah, no more today.", "I'd rather not."])
 def test_no_at_the_offer_is_still_no(words):
-    s, _, t = to_debrief("7")
+    s, _, t = to_debrief(worry="#")
     s.handle(p("about a three"), t)
     assert s.handle(p(words), t + 30)[-1]["type"] == "end"
 
 
 @pytest.mark.parametrize("words", ["I think so.", "I'd like to.", "Go on then.", "Yes please.", "Okay."])
 def test_yes_at_the_offer_in_words_that_end_like_a_block_is_still_yes(words):
-    s, _, t = to_debrief("7")
+    s, _, t = to_debrief(worry="#")
     s.handle(p("about a three"), t)
     out = said(s.handle(p(words), t + 30))
     assert out[0] == "Okay. Same call, busier receptionist." and s.stage == "call" and s.level == 2
 
 
 def test_a_cut_off_start_at_the_offer_is_still_held():
-    s, _, t = to_debrief("7")
+    s, _, t = to_debrief(worry="#")
     s.handle(p("about a three"), t)
     assert s.handle(p("I'd like"), t + 30) == [] and s.stage == "offer_level"
 
@@ -378,7 +417,7 @@ def test_names_that_begin_like_ordinary_words_are_still_names(name):
 
 
 def test_on_the_second_call_the_question_can_be_said_again_too():
-    s, _, t = to_debrief("7")
+    s, _, t = to_debrief(worry="#")
     s.handle(p("about a three"), t)
     s.handle(key("1"), t + 30)                              # the busier receptionist
     assert s.stage == "call" and s.level == 2 and s.call.stage == "reason"

@@ -87,7 +87,7 @@ def p(t):
 def start(s: Session, scen="1", t=0.0):
     s.handle({"type": "setup", "callSid": "CAbench"}, t)
     s.handle({"type": "dtmf", "digit": scen}, t + 1)
-    out = s.handle({"type": "dtmf", "digit": "5"}, t + 2)   # prediction: one key
+    out = s.handle({"type": "dtmf", "digit": "#"}, t + 2)   # the worry question: hash skips it
     if s.stage == "disclose_offer":                          # say it first? Any other key is a no
         out = s.handle({"type": "dtmf", "digit": "#"}, t + 2)
     return out

@@ -15,7 +15,7 @@ from tyt.floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND
 from tyt.memory import DictStore, Memory
 from tyt.other_end import OtherEnd, Voice
 from tyt.receptionist import Call, check_wording, scenario_for
-from tyt.session import (ASK_PREDICT, DISCLOSE_ACK, DISCLOSE_ACK_SHORT, DISCLOSE_LINE, DISCLOSE_OFFER,
+from tyt.session import (ASK_SURE, ASK_WORRY, DISCLOSE_ACK, DISCLOSE_ACK_SHORT, DISCLOSE_LINE, DISCLOSE_OFFER,
                          DISCLOSE_RINGING, DISCLOSE_TAKE, DISCLOSE_WAIT_S, LEVEL_UP, OWN_ASK, PATIENCE, RINGING,
                          Session)
 
@@ -45,11 +45,16 @@ def said(out):
     return [m["token"] for m in out if m["type"] == "text"]
 
 
-def offered(number=UK, scen="1", pred="5", **kw):
-    """The call up to the offer; returns (session, what the caller heard after the prediction)."""
+def offered(number=UK, scen="1", pred="5", worry="1", **kw):
+    """The call up to the offer; returns (session, what the caller heard after the prediction).
+    worry="#" skips the worry and the sureness: the offer comes straight after it."""
     s = Session(today=TODAY, ring_url="https://h/ring.wav", **kw)
     s.handle({"type": "setup", "callSid": "CA1", "from": number}, 0.0)
-    assert said(s.handle(key(scen), 1.0)) == [ASK_PREDICT]
+    ask = ASK_WORRY.replace("hash", "pound") if number.startswith("+1") else ASK_WORRY
+    assert said(s.handle(key(scen), 1.0)) == [ask]
+    if worry == "#":
+        return s, s.handle(key("#"), 2.0)
+    assert said(s.handle(key(worry), 1.5)) == [ASK_SURE]
     out = s.handle(key(pred), 2.0)
     return s, out
 
@@ -58,8 +63,8 @@ def end_of(text, at):
     return at + max(1.0, len(text.split()) / WORDS_PER_SECOND)
 
 
-def taken(number=UK):
-    s, _ = offered(number)
+def taken(number=UK, worry="1"):
+    s, _ = offered(number, worry=worry)
     out = s.handle(key("1"), 13.0)
     return s, out
 
@@ -77,7 +82,7 @@ def test_every_line_passes_the_wording_rail_and_is_short():
 def test_the_offer_is_said_once_after_the_prediction_in_the_callers_english():
     s, out = offered(UK)
     assert said(out) == [OFFER_UK] and "I have a stammer" in OFFER_UK and s.stage == "disclose_offer"
-    assert s.prediction == 5 and s.call is None              # nobody has rung yet
+    assert s.worry == "impatient" and s.prediction == 5 and s.call is None   # nobody has rung yet
     assert {"type": "config", "session": PATIENCE["quick"]} in out    # a yes-or-no question
     u, out = offered(US)
     assert said(out) == [OFFER_US] and "I stutter" in OFFER_US
@@ -277,7 +282,7 @@ def test_um_at_the_offer_gets_the_usual_patience_not_the_ring():
 
 # ---------------------------------------------------------------- once, and nothing kept
 def test_not_offered_again_on_the_busier_call():
-    s, out = taken()
+    s, out = taken(worry="#")                                 # the worry skipped: the after question of before
     s.handle(p(SAID_IT), 30.0)
     for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
         s.handle(p(line), 40.0 + 10 * i)
@@ -298,12 +303,15 @@ def test_nothing_about_it_is_kept_or_logged():
     for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
         s.handle(p(line), 40.0 + 10 * i)
     s.handle(p("no that's all thanks"), 80.0)
-    s.handle(p("three"), 100.0)
+    assert s.stage == "happened"
+    s.handle(p("No, it didn't."), 100.0)                     # the worry did not happen
+    s.handle(key("1"), 110.0)                                 # and they said what they rang for
     s.handle(p("no thanks"), 130.0)
     assert s.stage == "remember"
     s.handle(key("1"), 140.0)
     (rec,) = store.data.values()
-    assert set(rec) == {"scenario", "before", "after", "felt", "day", "practices"}
+    assert set(rec) == {"scenario", "before", "after", "felt", "day", "practices", "worry", "sure", "happened"}
+    assert (rec["worry"], rec["sure"], rec["happened"], rec["felt"]) == ("impatient", 5, "no", "better")
     blob = json.dumps(rec) + json.dumps(s.summary()) + json.dumps(s.diagnostics())
     assert "stammer" not in blob and "disclos" not in blob
 
@@ -332,7 +340,8 @@ def own_offered(s):
     s.handle({"type": "setup", "callSid": "CA1"}, 0.0)
     assert said(s.handle(key("4"), 1.0)) == [OWN_ASK]
     out = s.handle(p("the dentist to move Thursday's appointment"), 10.0)
-    assert out[-1]["_fill"]                                   # the model starts writing now: the offer gives it time
+    assert said(out) == [ASK_WORRY] and out[-1]["_fill"]     # the model starts writing now: the offer gives it time
+    assert said(s.handle(key("1"), 12.0)) == [ASK_SURE]
     return s.handle(key("6"), 15.0)
 
 
@@ -360,7 +369,8 @@ def test_behind_the_other_end_the_offer_works_the_same():
     s = OtherEnd([Voice("j", "Jamie", 3.0)], "https://h", Session(today=TODAY), today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1", "from": UK}, 0.0)
     s.handle(key("1"), 1.0)                                    # practise, not the other end
-    assert said(s.handle(key("1"), 2.0)) == [ASK_PREDICT]
+    assert said(s.handle(key("1"), 2.0)) == [ASK_WORRY]
+    assert said(s.handle(key("1"), 2.5)) == [ASK_SURE]
     assert said(s.handle(key("5"), 3.0)) == [OFFER_UK]
     out = s.handle(key("1"), 14.0)
     assert said(out)[0] == DISCLOSE_TAKE and s.stage == "practice"
@@ -410,7 +420,9 @@ def test_server_takes_it_behind_the_other_end_with_voices_on(monkeypatch, caplog
         ws.send_json({"type": "dtmf", "digit": "1"})          # practise, not the other end
         until(lambda m: "AI practice line" in (m.get("token") or ""))
         ws.send_json({"type": "prompt", "voicePrompt": "The pharmacy, please.", "last": True})
-        until(lambda m: m.get("token") == ASK_PREDICT)
+        until(lambda m: m.get("token") == ASK_WORRY)
+        ws.send_json({"type": "prompt", "voicePrompt": "That they'll get impatient.", "last": True})
+        until(lambda m: m.get("token") == ASK_SURE)
         ws.send_json({"type": "prompt", "voicePrompt": "Five.", "last": True})
         until(lambda m: m.get("token") == OFFER_UK)
         ws.send_json({"type": "dtmf", "digit": "1"})

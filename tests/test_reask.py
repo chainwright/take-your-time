@@ -27,6 +27,7 @@ def at_dob():
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)
+    s.handle(key("1"), 1.5)                    # the worry
     s.handle(key("7"), 2)
     s.handle(p("repeat prescription"), 10)
     out = s.handle(p("Sam Lee"), 20)
@@ -102,6 +103,7 @@ def test_two_two_holds_the_repeat_as_well():
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)
+    s.handle(key("1"), 1.5)                    # the worry
     s.handle(key("7"), 2)
     out = s.handle(p("repeat prescription"), 10)
     s.handle({"type": "interrupt", "utteranceUntilInterrupt": "Sure."}, 10.4)
@@ -111,19 +113,24 @@ def test_two_two_holds_the_repeat_as_well():
     assert out_text(out) == []
 
 
+CALL = ["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]
 STAGES = {
-    "predict": [],
-    "reason": ["[key] 7"],
-    "name": ["[key] 7", "repeat prescription"],
-    "dob": ["[key] 7", "repeat prescription", "Sam Lee"],
-    "confirm": ["[key] 7", "repeat prescription", "Sam Lee", "the first of May 1990"],
-    "anything else": ["[key] 7", "repeat prescription", "Sam Lee", "the first of May 1990", "yes"],
-    "after the call": ["[key] 7", "repeat prescription", "Sam Lee", "the first of May 1990", "yes", "no thanks"],
-    "offer": ["[key] 7", "repeat prescription", "Sam Lee", "the first of May 1990", "yes", "no thanks", "about a three"],
+    "worry": [],
+    "predict": ["[key] 1"],
+    "reason": ["[key] 1", "[key] 7"],
+    "name": ["[key] 1", "[key] 7"] + CALL[:1],
+    "dob": ["[key] 1", "[key] 7"] + CALL[:2],
+    "confirm": ["[key] 1", "[key] 7"] + CALL[:3],
+    "anything else": ["[key] 1", "[key] 7"] + CALL,
+    "happened": ["[key] 1", "[key] 7"] + CALL + ["no thanks"],
+    "said_it": ["[key] 1", "[key] 7"] + CALL + ["no thanks", "No."],
+    "after the call": ["[key] #"] + CALL + ["no thanks"],            # the worry skipped: the 0-10 question
+    "offer": ["[key] #"] + CALL + ["no thanks", "about a three"],
 }
-EXPECT = {"predict": "zero to ten", "reason": "how I can help", "name": "your name", "dob": "date of birth",
-          "confirm": "the 1st of May, 1990", "anything else": "anything else", "after the call": "how badly",
-          "offer": "Press one"}
+EXPECT = {"worry": "most worried", "predict": "zero to ten", "reason": "how I can help", "name": "your name",
+          "dob": "date of birth", "confirm": "the 1st of May, 1990", "anything else": "anything else",
+          "happened": "if that happened", "said_it": "if you said what you rang for",
+          "after the call": "how badly", "offer": "Press one"}
 
 
 @pytest.mark.parametrize("stage", list(STAGES))

@@ -21,7 +21,24 @@ def events(name: str) -> List[dict]:
 
 
 def inbound(name: str) -> List[dict]:
-    return [e for e in events(name) if e.get("in")]
+    """The messages Relay sent us. The calls were recorded when the line asked "Zero to ten: how
+    badly might it go?"; that question is gone (judge review r2, W4). The caller's answer to it is
+    replayed as the hash key, the new question's skip, at the second it was given: the call then
+    goes on as it did when recorded, and its debrief asks the same after question."""
+    out: List[dict] = []
+    asked = False
+    for e in events(name):
+        if e.get("out") == "text" and "how badly might it go" in e.get("token", ""):
+            asked = True
+        if not e.get("in"):
+            continue
+        if asked and e["in"] == "prompt":
+            if e.get("last"):
+                out.append({"t": e["t"], "in": "dtmf", "digit": "#"})
+                asked = False
+            continue
+        out.append(e)
+    return out
 
 
 def to_message(e: dict) -> dict:

@@ -56,6 +56,7 @@ def in_call(stage_lines=()):
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)
+    s.handle(key("1"), 1.5)                    # the worry
     s.handle(key("7"), 2)
     for i, line in enumerate(stage_lines):
         s.handle(p(line), 10 + 10 * i)
@@ -147,4 +148,8 @@ def test_words_that_do_not_answer_the_question_are_not_answered_early():
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     assert s._settle("Hello?") is None and s._settle("I need the pharmacy.") == FINISHED_S
     s.handle(key("1"), 1)
+    assert s.stage == "worry"                  # a bare number names none of the three worries
+    assert s._settle("About a 7.") is None and s._settle("They'll hang up.") == FINISHED_S
+    s.handle(key("1"), 2)
+    assert s.stage == "predict"
     assert s._settle("Let me think.") is None and s._settle("About a 7.") == FINISHED_S

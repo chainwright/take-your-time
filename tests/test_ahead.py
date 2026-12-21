@@ -102,7 +102,8 @@ def in_call(first="Hi, I'd like to order my repeat prescription, please."):
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0.0)
     s.handle({"type": "dtmf", "digit": "1"}, 16.0)
-    s.handle({"type": "dtmf", "digit": "4"}, 20.0)
+    s.handle({"type": "dtmf", "digit": "1"}, 18.0)        # the worry: they'll get impatient
+    s.handle({"type": "dtmf", "digit": "4"}, 20.0)        # how sure
     s.handle({"type": "prompt", "voicePrompt": first, "last": True}, 30.0)
     return s
 
@@ -396,7 +397,9 @@ class LineVoice(Slow):
 def start_call(ws):
     ws.send_text(json.dumps({"type": "setup", "callSid": "CA1"}))
     ws.send_text(json.dumps({"type": "dtmf", "digit": "1"}))
-    ws.receive_text()
+    ws.receive_text()                                     # the worry question
+    ws.send_text(json.dumps({"type": "dtmf", "digit": "1"}))
+    ws.receive_text()                                     # how sure
     ws.send_text(json.dumps({"type": "dtmf", "digit": "4"}))
     return [json.loads(ws.receive_text()) for _ in range(3)]
 
