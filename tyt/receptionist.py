@@ -48,6 +48,11 @@ class Scenario:
     busy: Dict[str, str] = field(default_factory=dict)   # the same slots at level 2: brisker, never rude
     # A landlord, a plumber or a restaurant does not ask for a date of birth: name, then done.
     needs_dob: bool = True
+    # The one question a real person there asks next and no script can prepare for ("What day
+    # would suit you?", "What's it about?"). Any answer is taken: it is not parsed, said back
+    # or kept, and detail_ack takes it in. Empty: straight to done (the built-in calls).
+    ask_detail: str = ""
+    detail_ack: str = ""
 
 
 SCENARIOS: Dict[str, Scenario] = {
@@ -145,7 +150,7 @@ class Call:
     scenario: Scenario
     today: date = field(default_factory=date.today)
     level: int = 1                   # 2 = the busier receptionist (only ever on the caller's say-so)
-    stage: str = "reason"            # reason -> name -> dob -> confirm_dob -> done
+    stage: str = "reason"            # reason -> name -> dob -> confirm_dob -> [detail] -> done
     name: Optional[str] = None
     dob_options: List = field(default_factory=list)
     dob: Optional[date] = None
@@ -185,8 +190,7 @@ class Call:
                 self.stage = "name"
                 return self._slot("ask_name")
             if not s.needs_dob:
-                self.stage = "done"
-                return self._slot("done") + " " + self._line("anything_else")
+                return self._after_id()
             if self.dob_options:
                 self.stage = "confirm_dob"
                 return self._line("readback", date=self.dob_options[0].text)
@@ -236,8 +240,13 @@ class Call:
                     return self._line("readback", date=self.dob_options[0].text)
             self.dob = self.dob_options[0].value
             self.dob_raw = ""
+            return self._after_id()
+        if self.stage == "detail":
+            # Whatever came is the answer: a day, a reason, "I don't mind", a block that ended
+            # in half a word. Nothing in it can be wrong, so nothing is checked or said back.
             self.stage = "done"
-            return self._slot("done") + " " + self._line("anything_else")
+            ack = self._slot("detail_ack")
+            return (ack + " " if ack else "") + self._slot("done") + " " + self._line("anything_else")
         if self.stage == "done":
             # Only a "no" ends the call. Anything else is a request: say back what it
             # was and ask again (judges r1: "can it be delivered?" got "No problem.
@@ -251,6 +260,14 @@ class Call:
             self.requests.append(req)
             return self._line("noted", req=req) + " " + self._line("anything_else")
         return ""
+
+    def _after_id(self) -> str:
+        """Who they are is settled: the place's open question if it has one, else done."""
+        if self.scenario.ask_detail:
+            self.stage = "detail"
+            return self._slot("ask_detail")
+        self.stage = "done"
+        return self._slot("done") + " " + self._line("anything_else")
 
     def _amended(self, text: str, shown: date) -> Optional[date]:
         """The date after the caller adds to it or corrects part of it at the read-back.

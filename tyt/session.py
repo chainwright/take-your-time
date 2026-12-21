@@ -424,6 +424,8 @@ class Session:
                     "dob": "for your date of birth. Say it, or type it on the keypad, whenever you're ready.",
                     "confirm_dob": f"if your date of birth is {shown.group(0)}." if shown else "",
                     "done": "if there's anything else you need."}.get(self.call.stage, "")
+            if self.call.stage == "detail":
+                return "I'm still here. " + self.call._slot("ask_detail")
         else:
             what = ""
         return f"I'm still here. I was asking {what}" if what else ""
@@ -448,7 +450,7 @@ class Session:
             return kind
         if self.stage not in ("menu", "describe", "predict", "disclose_offer", "disclose", "call"):
             return None                # after the call "it was too much" is the answer to "how did it go?"
-        if kind == "help?" and (self.stage == "disclose" or self.stage == "call" and self.call.stage in ("reason", "done")):
+        if kind == "help?" and (self.stage == "disclose" or self.stage == "call" and self.call.stage in ("reason", "detail", "done")):
             return None                # "can you help me…" is how a request starts
         return "help" if kind == "help?" else kind
 
