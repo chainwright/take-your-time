@@ -243,7 +243,7 @@ def test_the_practice_call_behind_the_other_end_keeps_its_model_wording_and_its_
             raise AssertionError(words)
         ws.send_json({"type": "setup", "callSid": "CA1"})
         ws.send_json({"type": "dtmf", "digit": "1"})
-        until("Take Your Time")
+        until("AI practice line")
         ws.send_json({"type": "dtmf", "digit": "1"})
         until("Zero to ten")
         ws.send_json({"type": "dtmf", "digit": "5"})

@@ -8,6 +8,9 @@ Call shape:
   menu (pick a call) -> prediction 0-10 (one key) -> ring -> the practice call
   (floor holder + receptionist; keypad offered at the date-of-birth question)
   -> debrief -> end
+Your own call (menu 4, tyt/own.py):
+  menu -> "who do you need to ring, and what for?" -> prediction -> "ringing them now" + ring
+  -> the server hands over the scenario Claude wrote meanwhile (`own_ready`) -> the practice call
 
 Two voices: the coach (welcome, prediction, debrief) and the receptionist,
 switched with ConversationRelay `config` messages, with a ring between them.
@@ -24,19 +27,21 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import List, Optional
 
-from .floor import HOLD_ACK, Action, Floor
+from .floor import HOLD_ACK, WORDS_PER_SECOND, Action, Floor
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
 from .normalize import collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks
-from .receptionist import SCENARIOS, Call, _is_bare_closing, _is_done, check_wording, given_name
+from .receptionist import SCENARIOS, Call, Scenario, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
-from . import care
+from . import care, own
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
-INTRO = ("Take Your Time: an AI practice line for people who stammer. "
-         "Take all the time you need. Star ends the call. "
-         "One: pharmacy. Two: doctor. Three: bank.")
+# The fourth choice cost the line's own name and two words of "star ends the call": the
+# receptionist of a one-key call still speaks within 16 s of pickup (27 words of welcome at most).
+INTRO = ("An AI practice line for people who stammer. "
+         "Take all the time you need. Star to stop. "
+         "One: pharmacy. Two: doctor. Three: bank. Four: your own call.")
 ASK_PREDICT = "Zero to ten: how badly might it go?"
 # After the call the coach puts the guess and the rating side by side, says what the gap
 # means for the real call, and offers one more go. A harder level is offered only when the
@@ -62,11 +67,20 @@ BYE_HARD = "The real call can wait until you choose. You can call back any time.
 # After a sentence that has just named the real call, the goodbye does not name it again.
 BYE_AFTER = "Try it when you're ready. Bye for now."
 BYE_HARD_AFTER = "It can wait until you choose. You can call back any time. Bye for now."
-MENU_PROMPT = "Press one for a pharmacy, two for a doctor's appointment, or three for a bank."
-MENU = {"1": "pharmacy", "2": "doctor", "3": "bank"}
+MENU_PROMPT = ("Press one for a pharmacy, two for a doctor's appointment, three for a bank, "
+               "or four to practise your own call.")
+MENU = {"1": "pharmacy", "2": "doctor", "3": "bank", "4": "own"}
 MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "pharmacy",
               "doctor": "doctor", "gp": "doctor", "appointment": "doctor",
-              "bank": "bank", "card": "bank"}
+              "bank": "bank", "card": "bank",
+              "own": "own", "else": "own", "other": "own", "four": "own", "4": "own"}
+# Your own call (tyt/own.py). Fixed words: nothing here is written by a model.
+OWN_ASK = "Tell me who you need to ring, and what for. A few words is plenty. Take your time."
+OWN_AGAIN = "Just a few words is fine: who you're ringing, and what it's about."
+RINGING = "Okay, ringing them now."
+URGENT = own.URGENT_LINE
+# After the ring, the longest the line waits for the model's scenario before the built-in one.
+OWN_WAIT_S = 2.0
 ONE_WAIT_S = 1.5    # after "1" in the prediction, wait this long for a "0" (ten)
 
 # When the line answers. Relay ends a turn after 2 s of silence when its end-of-turn model is
@@ -172,6 +186,11 @@ class Session:
     _support_until: float = 0.0
     _support_again: bool = False
     _closed_at: float = -1e9     # when the receptionist last said goodbye
+    own: Optional[Scenario] = None           # your own call: the scenario it is played with
+    own_fallback: Optional[bool] = None      # True: a built-in call stood in for the model's
+    _own_nearest: Optional[Scenario] = None  # the built-in call closest to the caller's words
+    _own_reasked: bool = False
+    _ring_end: float = 0.0
 
     def __post_init__(self) -> None:
         self.voice = self.voice or self.coach_voice
@@ -334,7 +353,9 @@ class Session:
         """What the line was asking, for a caller whose own sound cut the question off.
         Short, in the voice that asked, and no word about who interrupted whom."""
         if self.stage == "menu":
-            what = "which call you'd like: one for pharmacy, two for doctor, three for bank."
+            what = "which call: one for pharmacy, two for doctor, three for bank, four for your own."
+        elif self.stage == "describe":
+            what = "who you need to ring, and what for."
         elif self.stage == "predict":
             what = "for a number, zero to ten: how badly might it go?"
         elif self.stage == "debrief":
@@ -370,7 +391,7 @@ class Session:
             return None                # there the words are the caller's choice
         if kind == "pause":
             return kind
-        if self.stage not in ("menu", "predict", "call"):
+        if self.stage not in ("menu", "describe", "predict", "call"):
             return None                # after the call "it was too much" is the answer to "how did it go?"
         if kind == "help?" and self.stage == "call" and self.call.stage in ("reason", "done"):
             return None                # "can you help me…" is how a request starts
@@ -380,7 +401,7 @@ class Session:
         """"Sorry." and "Hi." are sounds a person makes on the way to an answer. Taken as the
         answer they became the caller's name, their date of birth, their reason for calling.
         With a question mark ("Sorry?") they ask for the question again, and that is a turn."""
-        if self.stage not in ("predict", "call", "debrief") or said.startswith("[") or "?" in said:
+        if self.stage not in ("describe", "predict", "call", "debrief") or said.startswith("[") or "?" in said:
             return False
         return bool(_HOLLOW.fullmatch(" ".join(tokens(collapse(said)))))
 
@@ -419,6 +440,8 @@ class Session:
         if self.stage == "call":
             self.floor.collecting_digits = self.call.stage == "dob"
             self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
+        elif self.stage == "describe":
+            self.floor.unfinished = looks_unfinished
         if speaker != "receptionist":
             return self._say(f"Okay. {line}", now)
         out = self._say(care.BACK, now)
@@ -469,7 +492,21 @@ class Session:
         out: List[dict] = []
         if keep and self.stage not in ("stepped_out", "support", "over"):
             self._line = (t, speaker)
-        want_ring, ring = ring, False
+        out, ring = self._hand_to(speaker, ring)
+        want = self._wanted_patience()
+        if self.adaptive_patience and want != self.patience:
+            out.append({"type": "config", "session": dict(PATIENCE[want])})
+            self.patience = want
+        self.floor.agent_said(t, now + (RING_S if ring else 0.0))
+        self.transcript.append({"t": now, "agent": t})
+        out.append(text(t))
+        return out
+
+    def _hand_to(self, speaker: str, want_ring: bool) -> tuple:
+        """Switch the voice to `speaker`, with the ring before the receptionist when wanted.
+        -> (messages, whether the ring was played)."""
+        out: List[dict] = []
+        ring = False
         if speaker != self.speaker:
             voice = self.coach_voice
             if speaker == "receptionist":
@@ -481,14 +518,7 @@ class Session:
                 out.append({"type": "play", "source": self.ring_url})
                 ring = True
             self.speaker = speaker
-        want = self._wanted_patience()
-        if self.adaptive_patience and want != self.patience:
-            out.append({"type": "config", "session": dict(PATIENCE[want])})
-            self.patience = want
-        self.floor.agent_said(t, now + (RING_S if ring else 0.0))
-        self.transcript.append({"t": now, "agent": t})
-        out.append(text(t))
-        return out
+        return out, ring
 
     def _run(self, acts: List[Action], now: float) -> List[dict]:
         out: List[dict] = []
@@ -549,10 +579,18 @@ class Session:
                     return []          # a word over the welcome: the choices are being said right now
                 return self._say(MENU_PROMPT, now)
             self.scenario_key = key
+            if key == "own":
+                self.stage = "describe"
+                self.floor.unfinished = looks_unfinished   # a block in "the d… dentist" is held
+                return self._say(OWN_ASK, now)
             self.stage = "predict"
             return self._say(ASK_PREDICT, now)
+        if self.stage == "describe":
+            return self._describe(said, now)
         if self.stage == "predict":
             self.prediction = _number(said)
+            if self.scenario_key == "own":
+                return self._ring_own(now)
             self.stage = "call"
             self.floor.unfinished = looks_unfinished   # blocks matter from here on
             self.call = Call(SCENARIOS[self.scenario_key], today=self.today)
@@ -636,7 +674,58 @@ class Session:
             return self._say(OFFER_BUSIER if self.offer == "busier" else OFFER_SAME, now)
         if self.stage == "call" and self._line[1] == "receptionist":
             return self._say(self._line[0], now, "receptionist", ring=False)
+        if self.stage == "describe":
+            return self._say(self._line[0], now)
         return None                            # the menu answers with its own prompt
+
+    # your own call (tyt/own.py) ----------------------------------------
+    def _describe(self, said: str, now: float) -> List[dict]:
+        """The caller has said who they need to ring. An emergency ends the practice here;
+        words that name no call are asked for once more, then the front desk stands in.
+        The words go to the server once (`_fill`, never logged) and are not kept here."""
+        if own.urgent(said):
+            self.stage, self.ended = "over", "urgent"
+            out = self._say(URGENT, now, keep=False)
+            return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
+        fill = own.usable(said)
+        if not fill and not self._own_reasked:
+            self._own_reasked = True
+            return self._say(OWN_AGAIN, now)
+        self._own_nearest = own.nearest(said) if fill else own.GENERAL
+        self.stage = "predict"
+        self.floor.unfinished = _only_empty        # one key or one number, as on the other calls
+        out = self._say(ASK_PREDICT, now)
+        if fill:
+            out[-1]["_fill"] = said                # the server asks Claude for the scenario now
+        return out
+
+    def _ring_own(self, now: float) -> List[dict]:
+        """"Ringing them now", the receptionist's voice and the ring. Her first words wait for
+        the scenario: the server calls `own_ready` once it has it, or once OWN_WAIT_S past the
+        ring has gone by (`_own_wait`: the second to stop waiting at)."""
+        self.stage = "ringing"
+        out = self._say(RINGING, now)
+        at = now + len(RINGING.split()) / WORDS_PER_SECOND
+        more, rang = self._hand_to("receptionist", True)
+        self._ring_end = at + (RING_S if rang else 0.0)
+        out += more
+        out[-1]["_own_wait"] = self._ring_end + OWN_WAIT_S
+        return out
+
+    def own_ready(self, scenario: Optional[Scenario], now: float) -> List[dict]:
+        """The scenario for the caller's own call, or None: the model was late, failed or was
+        refused, and the built-in call nearest the caller's words is played instead."""
+        if self.stage != "ringing":
+            return []                              # star, a crisis or the time limit came first
+        self.own_fallback = scenario is None
+        self.own = scenario or self._own_nearest or own.GENERAL
+        self.stage = "call"
+        self.floor.unfinished = looks_unfinished
+        self.call = Call(self.own, today=self.today)
+        return self._guarded(self._say(self.call.opening(), max(now, self._ring_end), "receptionist"))
+
+    def _scenario(self) -> Scenario:
+        return self.own if self.scenario_key == "own" and self.own else SCENARIOS[self.scenario_key]
 
     def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
         reply = self.call.hear(said)
@@ -701,7 +790,7 @@ class Session:
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(SCENARIOS[self.scenario_key], today=self.today, level=2)
+        self.call = Call(self._scenario(), today=self.today, level=2)
         out = self._say(LEVEL_UP, now)
         out += self._say(self.call.opening(), now + len(LEVEL_UP.split()) / 2.4, "receptionist")
         return out
@@ -711,7 +800,7 @@ class Session:
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(SCENARIOS[self.scenario_key], today=self.today)
+        self.call = Call(self._scenario(), today=self.today)
         out = self._say(SAME_AGAIN, now)
         out += self._say(self.call.opening(), now + len(SAME_AGAIN.split()) / 2.4, "receptionist")
         return out
@@ -755,7 +844,8 @@ class Session:
 
     def summary(self) -> dict:
         c = self.call
-        return {
+        extra = {"own_fallback": self.own_fallback} if self.scenario_key == "own" else {}
+        return {**extra,
             "scenario": self.scenario_key,
             "completed": self.calls_done >= 1,
             "prediction": self.prediction,

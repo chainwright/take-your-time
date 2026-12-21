@@ -20,7 +20,8 @@ STEP_OUT = ("Okay. I've stopped the practice call. Take all the time you need. "
             "You can pause, carry on, or finish: press two, one, or star, or just tell me.")
 HELP_OUT = "Okay. I've stopped the practice call for a moment. {hint} Press one to carry on, two for a pause, or star to finish."
 HINTS = {
-    "menu": "First you choose a call to practise: a pharmacy, a doctor, or a bank.",
+    "menu": "First you choose a call to practise: a pharmacy, a doctor, a bank, or your own.",
+    "describe": "I asked who you need to ring, and what for. A few words is plenty.",
     "predict": "I asked for a number, zero to ten, for how badly the call might go. Any number is fine.",
     "reason": "The receptionist asked how they can help. Say what you're calling for, in any words.",
     "name": "The receptionist asked for your name.",

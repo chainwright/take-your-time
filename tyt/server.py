@@ -25,6 +25,7 @@ from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
 from .ear import Ear
 from .other_end import GREETING, OtherEnd, load_voices
+from .own import FILL_S, ClaudeFiller
 from .ring import hush_wav, ring_wav
 from .session import COACH_VOICE, INTRO, PATIENCE, Session, _env_voice
 from .voice import BUDGET_S as VOICE_BUDGET_S, Ahead, ClaudeVoice, Ctx
@@ -49,6 +50,8 @@ def voice_budget() -> float:
 if os.environ.get("TYT_VOICE", "claude") == "claude" and os.environ.get("TYT_DEV") != "1":
     # The request itself may live longer than the budget: it is started before the turn ends.
     app.state.voice = ClaudeVoice(timeout_s=_seconds("TYT_VOICE_HTTP_S", 4.0, 1.0, 10.0))
+    # Your own call: the other end's lines, written while the line asks for the guess and rings.
+    app.state.filler = ClaudeFiller(timeout_s=_seconds("TYT_OWN_HTTP_S", FILL_S, 2.0, 20.0))
 
 # Real people's names, kept outside the repository. With none, the line opens straight on
 # the practice call, exactly as it did before there was an other end.
@@ -342,9 +345,40 @@ async def relay(ws: WebSocket) -> None:
     voice = app.state.voice if hasattr(app.state, "voice") else None
     ahead = Ahead(voice, voice_budget()) if voice is not None else None
     warm = None
+    filler = getattr(app.state, "filler", None)
+    own = {"fill": None, "tasks": []}         # your own call: the model's scenario, and the wait for it
+
+    def start_fill(said: str) -> None:
+        """The caller's words go to the model here, once. They are not logged."""
+        if filler is not None and own["fill"] is None:
+            own["fill"] = asyncio.create_task(filler.fill(said))
+            own["fill"].add_done_callback(lambda t: t.cancelled() or t.exception())
+
+    async def hand_over(until: float) -> None:
+        """The ring has gone out: the receptionist speaks when the scenario is ready, or the
+        built-in call does at `until`. Never holds the lock while it waits."""
+        task, scenario = own["fill"], None
+        if task is not None:
+            left = until - time.monotonic()
+            if not task.done() and left > 0:
+                await asyncio.wait({task}, timeout=left)
+            if task.done() and not task.cancelled() and task.exception() is None:
+                scenario = task.result()
+            elif not task.done():
+                log.warning("own call: scenario not ready by the end of the ring; built-in call used")
+        bench({"t": time.time(), "call": s.call_sid, "own": "model" if scenario else "built-in"})
+        async with lock:
+            try:
+                await send_all(s.own_ready(scenario, time.monotonic()))
+            except (WebSocketDisconnect, RuntimeError):
+                pass                             # the caller hung up while it rang
 
     async def send_all(msgs):
         for m in msgs:
+            said = m.pop("_fill", None)
+            if said is not None:
+                start_fill(said)
+            wait = m.pop("_own_wait", None)
             ctx = m.pop("_voice", None)
             if ctx and ahead is not None:
                 t0 = time.monotonic()
@@ -354,6 +388,8 @@ async def relay(ws: WebSocket) -> None:
                        "scripted": m["token"] == ctx.get("line"), "ms": round((time.monotonic() - t0) * 1000),
                        **ahead.last})
             await ws.send_text(json.dumps(m))
+            if wait is not None:
+                own["tasks"].append(asyncio.create_task(hand_over(wait)))
 
     began = time.monotonic()
 
@@ -402,6 +438,8 @@ async def relay(ws: WebSocket) -> None:
         pass
     finally:
         t.cancel()
+        for task in own["tasks"] + ([own["fill"]] if own["fill"] is not None else []):
+            task.cancel()
         forget_ear(s.call_sid)
         if ahead is not None:
             ahead.close()
