@@ -320,7 +320,7 @@ _CLOSERS = sorted((
     "no", "nope", "nah", "nothing", "nothing else", "nothing more", "not right now", "not today",
     "not at the moment", "i don't think so", "i dont think so", "don't think so",
     "that's all", "that is all", "thats all", "that's it", "that is it", "thats it",
-    "that's everything", "that is everything", "that's all i need", "that's all i needed",
+    "that's everything", "that is everything", "thats everything", "that's all i need", "that's all i needed",
     "that is all i need", "all good", "all done", "i'm good", "i am good", "im good", "i'm fine",
     "i am fine", "i'm done", "we're done", "for now", "for today", "thank you very much",
     "thank you so much", "thanks very much", "thanks a lot", "thank you", "thanks", "cheers",
@@ -328,6 +328,10 @@ _CLOSERS = sorted((
 ), key=len, reverse=True)
 _CLOSER = re.compile(r"(?:%s)(?:\s+|$)" % "|".join(re.escape(c) for c in _CLOSERS))
 _BARE = {"no", "nope", "nah", "nothing", "ok", "okay", "great", "lovely", "perfect"}
+# Starters around a closing: "Oh, that's all", "Um, no, that's it", "Right, that's everything".
+# People who stammer often lead with one, and the recogniser writes "No" as "Oh" (self-call
+# 21.12: "Oh, that's all. Thank you." was said back as a request). Never a closing alone.
+_FILLER = re.compile(r"(?:oh|um+|uh+|erm?|ah|hmm+|well|so|right|alright|all right|yeah|yep|yes)(?:\s+|$)")
 _SWAP = {"i": "you", "i'm": "you're", "im": "you're", "me": "you", "my": "your", "mine": "yours",
          "myself": "yourself", "i've": "you've", "i'd": "you'd", "i'll": "you'll", "am": "are"}
 
@@ -337,9 +341,13 @@ def _is_done(text: str) -> bool:
     t, seen = text.strip(), False
     while t:
         m = _CLOSER.match(t)
+        if m:
+            seen, t = True, t[m.end():]
+            continue
+        m = _FILLER.match(t)
         if not m:
             return False
-        seen, t = True, t[m.end():]
+        t = t[m.end():]
     return seen
 
 

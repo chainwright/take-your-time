@@ -120,6 +120,10 @@ def test_thank_you_said_over_the_question_after_the_call_is_not_its_answer(worry
     ("no actually one more thing", False), ("No. Actually, one more thing.", False), ("no can I ask something", False),
     ("no wait", False), ("no but can it be delivered", False), ("no, when will it be ready", False),
     ("can it be delivered", False),
+    # starters, and "No" heard as "Oh" (self-call 21.12: said back as a request)
+    ("Oh, that's all. Thank you.", True), ("Um, no, that's it.", True), ("Right, that's everything.", True),
+    ("Yeah, that's it, thanks.", True), ("oh", False), ("so", False), ("yes", False), ("yes please", False),
+    ("Oh, can it be delivered?", False), ("So actually, one more thing.", False),
 ])
 def test_what_counts_as_nothing_else(text, done):
     assert _is_done(collapse(text)) is done
