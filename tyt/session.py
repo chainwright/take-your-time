@@ -33,7 +33,7 @@ from .floor import HOLD_ACK, WORDS_PER_SECOND, Action, Floor
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
-from .normalize import (collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks,
+from .normalize import (collapse, date_started, year_repeat_at_end, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks,
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS)
 from .receptionist import SCENARIOS, Call, Scenario, scenario_for, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
@@ -128,6 +128,10 @@ FINISHED_S = 2.5
 UNMARKED_S = 4.0
 CLOSE_S = 1.5
 BARE_NO_S = 3.0
+# "nineteen… nineteen" at the end of a date of birth: a repeat of the year's first word is
+# how a block sounds as often as it is 1919 (Roma's call 21.12). Wait this long after the
+# caller's last word for the rest of the year before reading 1919 back; under the 15 s nudge.
+YEAR_REPEAT_S = 10.0
 HUSH_TAIL_S = 2.0   # our clock of when the line stops talking is an estimate: speech may run a little longer
 REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
 # The bridge (tyt/bridge.py, off unless TYT_BRIDGE=1): after a practice call that did not go
@@ -672,6 +676,9 @@ class Session:
         """Silence a turn needs even after Relay has ended it."""
         if self.early_close and self._at_anything_else() and _is_bare_closing(collapse(whole)):
             return BARE_NO_S
+        if self.stage == "call" and self.call is not None and self.call.stage == "dob" \
+                and year_repeat_at_end(whole):
+            return YEAR_REPEAT_S
         return 0.0
 
     def _say(self, t: str, now: float, speaker: str = "coach", ring: bool = True, keep: bool = True) -> List[dict]:
