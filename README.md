@@ -10,7 +10,7 @@ What the first live calls changed: with `partialPrompts` off, a 9-second block i
 
 ## Why
 - 98% of people who stammer said calling a business was difficult, and 14% were hung up on during their most recent call to one (STAMMA survey of 356 people who stammer, September 2025; [press release, 16 Oct 2025](https://www.mynewsdesk.com/uk/stamma/pressreleases/uk-businesses-failing-in-their-duty-to-people-who-stammer-3410860)).
-- "Sometime I just can't say a word, or need 5-10 seconds to say it. And the person on the other end thinks that it's a bad line and hangs up." (a caller quoted in STAMMA's "Silence on the line", 2025). Voice agents end the caller's turn long before that.
+- "Sometime I just can't say a word, or need 5-10 seconds to say it. And the person on the other end thinks that it's a bad line and hangs up." (a caller quoted in STAMMA's guide ["Silence on the line"](https://stamma.org/sites/default/files/2025-10/Silence%20on%20the%20line.pdf), 2025, p. 2). Voice agents end the caller's turn long before that.
 
 ## How Twilio powers it
 | Twilio | What we do with it |
