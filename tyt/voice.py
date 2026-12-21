@@ -67,7 +67,7 @@ class ClaudeVoice:
         import anthropic
         self.anthropic = anthropic
         self.client = anthropic.AsyncAnthropic(timeout=timeout_s, max_retries=0, **_kept_open(anthropic))
-        self.model = os.environ.get("TYT_MODEL", "claude-opus-5-5")
+        self.model = os.environ.get("TYT_MODEL", "claude-haiku-5-5")   # the live line runs on it; answer waits in bench/ANSWER_WAIT were measured on it
         self.timeout_s = timeout_s
 
     async def warm(self) -> bool:
