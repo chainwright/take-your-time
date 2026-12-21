@@ -128,11 +128,11 @@ def test_after_the_second_call_better_ends_on_trying_it():
     s, t = second_call_done("1")
     out = said(s.handle(p("No."), t))[0]
     assert out == ("This time it didn't happen. That's worth remembering before the real call. "
-                   "Try it when you're ready. Bye for now.")
+                   "If you can, try it today. Bye for now.")
     s, t = second_call_done("1")
     out = said(s.handle(p("Partly."), t))[0]
     assert out == ("The first time it didn't happen. This time it partly happened. You still got it done. "
-                   "That's the part to take into the real call. Try it when you're ready. Bye for now.")
+                   "That's the part to take into the real call. If you can, try it today. Bye for now.")
 
 
 # ------------------------------------------------- a stammered "I can't" is still "I can't"

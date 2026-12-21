@@ -78,12 +78,12 @@ LEVEL_UP = "Okay. Same call, busier receptionist."
 SAME_AGAIN = "Okay. Same call again."
 BYE_FIRST_CALL_UNFINISHED = "Okay, stopping here. You can call back any time."
 BYE_STAR = "Okay, stopping here. If you'd like to try the real call, now is a good time. You can call back any time."
-BYE_STAR_MID_SECOND = "Okay, stopping here. When you're ready, try the real call. You can call back any time."
+BYE_STAR_MID_SECOND = "Okay, stopping here. If you can, make the real call today, while the first go is fresh. You can call back any time."
 BYE_STAR_HARD = "Okay, stopping here. The real call can wait until you choose. You can call back any time."
 BYE = "If you can, make the real call today, while this one is fresh. Bye for now."
 BYE_HARD = "The real call can wait until you choose. You can call back any time. Bye for now."
 # After a sentence that has just named the real call, the goodbye does not name it again.
-BYE_AFTER = "Try it when you're ready. Bye for now."
+BYE_AFTER = "If you can, try it today. Bye for now."   # not "when you're ready": waiting to feel ready is the avoidance (judge_r2 R13 W13)
 BYE_HARD_AFTER = "It can wait until you choose. You can call back any time. Bye for now."
 MENU_PROMPT = ("Press one for a pharmacy, two for a doctor's appointment, three for a bank, "
                "or four to practise your own call.")

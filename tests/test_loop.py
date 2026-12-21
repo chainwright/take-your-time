@@ -398,7 +398,7 @@ def test_second_call_asks_only_if_it_happened_this_time_and_compares_the_two():
                  "You were worried they'd get impatient. Did that happen this time? Yes, no, or partly.")
     out = s.handle(p("Partly."), t)
     assert said(out) == ["The first time it didn't happen. This time it partly happened. You still got it done. "
-                         "That's the part to take into the real call. Try it when you're ready. Bye for now."]
+                         "That's the part to take into the real call. If you can, try it today. Bye for now."]
     assert out[-1]["type"] == "end"
     summ = json.loads(out[-1]["handoffData"])
     assert summ["levels_done"] == 2 and summ["happened"] == "partly" and summ["said_it"] == "yes"
