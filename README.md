@@ -51,7 +51,7 @@ If it went no worse than feared, the caller is offered the same call with a busi
 "Can I have a minute?" is a pause, the same as pressing two twice. "I can't do this", "stop" or "I need help" stop the role-play at once, through repeated sounds and a trailing "sorry" too. The coach says the call is stopped and gives three ways on: carry on, pause, or finish. No "relax", no "take a breath", no guess at how the caller feels. Words that sound like a crisis get the numbers of people who can help (988, Samaritans 116 123) and the line stays open while the caller notes them. All of this is fixed text; the model is not asked.
 
 ## Tests
-- `pytest`: 453 tests. Besides the units (floor holder, normalizer, session, server, voice rails) they cover the prediction loop, the care path, words over the line, replays of three recorded test calls (`tests/fixtures/`), and the findings from reading six whole conversations as a caller (`tests/test_read_through.py`).
+- `pytest`: 525 tests. Besides the units (floor holder, normalizer, session, server, voice rails) they cover the prediction loop, the care path, words over the line, replays of three recorded test calls (`tests/fixtures/`), and the findings from reading six whole conversations as a caller (`tests/test_read_through.py`).
 - `bench/bench.py`: 101 generated hostile calls in 8 classes (dates with stammer repeats, split names, blocks of 5–600 s, wrong read-backs, real repeated digits like 11/11/1999, interruptions, keypad, wording). 101/101 pass on transcripts from our stammer model; real recordings are in Bench R below.
 - `bench/bench_r.py`: 207 windows of real stammered speech from the SEP-28k dataset (Apple, block-labelled podcast clips) played through a real phone call, Relay's own turn-taking vs ours inside each labelled block. The first run (14.12, `bench/RESULTS_R.md`) is withdrawn: its clips played while the call was still at the menu, so it never reached our floor holder. It is being redone.
 
@@ -82,6 +82,8 @@ It has not yet been tried by people who stammer. Everything above was tested on 
 
 ## Limits
 A call ends after 30 minutes, with the same last line as every other way out. One number can make 10 calls a day; the eleventh hears that and is asked to ring tomorrow. Silence never ends a call. Both limits can be changed (`TYT_CALL_CAP_MIN`, `TYT_CALLS_PER_DAY`).
+
+Only Twilio can talk to the line: the voice webhook and the ConversationRelay socket must carry a valid `X-Twilio-Signature`, and anything else gets a 403. The browser phone used for our own test calls is off unless `TYT_WEBPHONE_KEY` is set, and asks for that key.
 
 ## Credits and licence
 Code: MIT, see `LICENSE`. `bench/bench_r.py` uses clips from SEP-28k (Lea et al., Apple, 2021), which is licensed CC BY-NC 4.0; the clips are not in this repository.
