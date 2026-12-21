@@ -74,9 +74,10 @@ Point the number's voice webhook at `https://your.host/voice`.
 The public line runs on [Modal](https://modal.com) in the US, one always-warm container (`deploy/modal_app.py`):
 ```
 modal secret create tyt-line PUBLIC_HOST=<workspace>--tyt.modal.run TWILIO_AUTH_TOKEN=... ANTHROPIC_API_KEY=... TYT_MODEL=claude-haiku-5-5
+modal secret create tyt-memory TYT_MEMORY_KEY=<a long random string>
 modal deploy deploy/modal_app.py
 ```
-Add `TYT_MEMORY_KEY=<a long random string>` to the secret to let the line remember callers who ask; the records live on a Modal Volume named `tyt-memory`. Without the key the feature is off.
+`TYT_MEMORY_KEY` lets the line remember callers who ask; the records live on a Modal Volume named `tyt-memory`. Create `tyt-memory` with `TYT_MEMORY_KEY=` (empty) and the feature is off.
 
 Measured on recordings of three test calls through the real phone network (`bench/ANSWER_WAIT_2026-12-20.md`): 29 of 30 answers began 1.4 to 3.2 s after the caller's last sound, one after 6.3 s. The wait is on purpose, so that a pause is not taken for the end.
 
