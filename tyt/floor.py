@@ -1,8 +1,8 @@
 """Floor holder: decides when the caller has finished, and what to do in silence.
 
 ConversationRelay caps `turnMinSilence` at 2 s and `speechTimeout` at 5 s.
-People who stammer report blocks of 5-10 s and longer (STAMMA, "Silence on
-the line", 2025). So Relay will often hand us a "finished" turn that is really
+A caller quoted by STAMMA ("Silence on the line", 2025) sometimes needs
+5-10 s to say a word. So Relay will often hand us a "finished" turn that is really
 a caller stuck mid-word. This class sits between Relay and the receptionist:
 
 * a turn that looks unfinished is buffered, not answered;
