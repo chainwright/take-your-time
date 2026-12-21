@@ -25,6 +25,12 @@ TRAILING_INCOMPLETE = {
     "date", "number", "account", "name's", "names", "called", "it's", "because", "so", "that", "this", "your",
 }
 
+# Request verbs that need what they act on: "I'd like to change" is not a request yet.
+OBJECT_VERBS = {"move", "change", "book", "cancel", "reschedule", "rebook", "make", "order",
+                "renew", "collect", "arrange", "report", "pay", "transfer", "update", "get", "pick"}
+LONE_STARTS = {"any", "every", "some", "next"}   # not "early", "first": those answer a choice
+WANT_WORDS = {"need", "want", "like", "wanted", "trying", "hoping", "calling", "going"}
+
 ANSWER_OPENERS = {"yes", "yeah", "yep", "yup", "no", "nope", "sure", "correct", "right"}
 ELLIPTIC_ENDINGS = {"is", "can", "would", "could", "was", "need", "want", "do", "am", "are", "did", "will", "have", "does"}
 PRONOUN_SUBJECTS = {"i", "it", "you", "we", "they", "he", "she", "that", "this"}
@@ -150,6 +156,16 @@ def looks_unfinished(text: str) -> bool:
     if last in ("that", "this") and len(toks) >= 2 and toks[-2] in WHOLE_BEFORE_THAT:
         return False
     if last in TRAILING_INCOMPLETE:
+        return True
+    # "I need to move." with what to move still to come: a request verb that takes an object,
+    # right after "to". Roma's call 21.12: "Hi. I I need to move." [block] "my check-up on
+    # Thursday" was answered as a whole request after 2.6 s, and the rest went into the name.
+    # A determiner said alone is the start of an answer: "Any" [block] "morning next week"
+    # (Roma's call 21.12: the line took "Any" as the answer after 4.2 s).
+    if len(toks) == 1 and last in LONE_STARTS:
+        return True
+    # Only after "need/want/like… to": "a prescription to collect" has named its object first.
+    if last in OBJECT_VERBS and len(toks) >= 3 and toks[-2] == "to" and toks[-3] in WANT_WORDS:
         return True
     # A trailing sound, not a word: "j", "ph", or a stammer the recogniser spells
     # out letter by letter ("the t h."). Anywhere at the end of a turn, not only

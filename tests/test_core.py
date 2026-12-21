@@ -17,6 +17,13 @@ def test_unfinished_turns():
     assert looks_unfinished("um")
     assert looks_unfinished("p")
     assert not looks_unfinished("I need a repeat prescription")
+    assert looks_unfinished("Hi. I I need to move.")          # Roma's call 21.12: the object was still to come
+    assert looks_unfinished("I'd like to change")
+    assert not looks_unfinished("I need to move my check-up on Thursday.")
+    assert not looks_unfinished("I need to change it.")
+    assert looks_unfinished("Any.") and looks_unfinished("Next")
+    assert not looks_unfinished("Any morning next week.") and not looks_unfinished("I don't have any.")
+    assert not looks_unfinished("My name's Sarah Collins and I have a prescription to collect.")
     assert not looks_unfinished("no")
 
 
