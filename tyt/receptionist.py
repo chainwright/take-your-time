@@ -16,8 +16,8 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Dict, List, Optional
 
-from .normalize import (DATE_LEAD_INS, DateReading, _chunks, _date_words_only, _mk, _readback, _year, spelled_span,
-                        collapse, parse_date, tokens)
+from .normalize import (DATE_LEAD_INS, DateReading, _chunks, _date_words_only, _mk, _ordinal_suffix, _readback, _year,
+                        collapse, day_and_month, parse_date, spelled_span, tokens, year_only)
 
 BANNED = [
     r"\brelax\b", r"\bcalm down\b", r"\bdeep breath\b", r"\btake a breath\b",
@@ -129,6 +129,12 @@ def scenario_for(key: str, us: bool = False) -> Scenario:
 LINES = {
     1: {"keypad": "Say it, or type it on the keypad: day, month, year, then hash.",
         "missed": "Sorry, I missed part of that. Could you give me the day, month and year again?",
+        "year_only": "Thanks, I've got {dm}. And the year?",
+        "told_dm": "Sorry, you did. I've got {dm}. It's just the year I missed.",
+        "told": "Sorry, you did, and I missed it. Could you type it on the keypad, then hash?",
+        "told_skip": "Sorry, you did. That's fine, I can find you by your name.",
+        "keypad_again": "Sorry about that. If it's easier, type the date on the keypad, then hash.",
+        "skip_dob": "That's fine, I can find you by your name.",
         "readback": "Thank you. That's {date}?",
         "readback_again": "Sorry about that. Is it {date}?",
         "once_more": "My mistake. Could you give me the date of birth once more, whenever you're ready?",
@@ -138,6 +144,12 @@ LINES = {
         "bye": "No problem. Have a good day."},
     2: {"keypad": "Say it, or use the keypad: day, month, year, then hash.",
         "missed": "Sorry, missed part of that. Day, month and year?",
+        "year_only": "Got {dm}. And the year?",
+        "told_dm": "Sorry, you did. Got {dm}. Just the year.",
+        "told": "Sorry, I missed it. Type it on the keypad, then hash?",
+        "told_skip": "Sorry. That's fine, I'll find you by name.",
+        "keypad_again": "Sorry. Or type it on the keypad, then hash.",
+        "skip_dob": "That's fine, I'll find you by name.",
         "readback": "So {date}?",
         "readback_again": "Sorry. Is it {date}?",
         "once_more": "My mistake. The date of birth once more?",
@@ -146,6 +158,11 @@ LINES = {
         "go_ahead": "Go ahead.",
         "bye": "Okay. Bye now."},
 }
+
+
+# "I told you." / "I just said that." / "I already said it": the caller has given the date and
+# the line did not hear it (Roma's take 4, 21.12: it got "Sorry, I missed part of that" again).
+_TOLD_YOU = re.compile(r"\bi (?:just |already )?(?:told|said|gave)(?: you| it| that| this)?\b")
 
 
 @dataclass
@@ -159,6 +176,8 @@ class Call:
     dob: Optional[date] = None
     dob_raw: str = ""                # what was said for the date, kept in memory only until it is confirmed
     readbacks: int = 0
+    misses: int = 0                  # date turns not understood in a row
+    got_dm: Optional[tuple] = None   # (month, day) heard while the year was not
     keypad_id: bool = False          # the caller typed the date of birth
     keypad_ask: bool = True          # the keypad offered in the question; False: the coach said it before the ring
     us: bool = False                 # a +1 caller: month before day, said and typed
@@ -215,11 +234,38 @@ class Call:
                     self.dob_options = parse_date(typed[-8:], self.today, self.us) or parse_date(typed[:8], self.today, self.us)
             else:
                 self.dob_options = parse_date(turn, self.today, self.us)
-                self.dob_raw = turn
+                if not self.dob_options and self.dob_raw:
+                    # The rest of a date said over two turns: "the 3rd of March, nineteen" … "'85."
+                    self.dob_options = parse_date(f"{self.dob_raw} {turn}", self.today, self.us)
+                y = year_only(turn, self.today)
+                if not self.dob_options and self.got_dm and y:
+                    self.dob_options = [DateReading(d, _readback(d, self.us))
+                                        for d in _mk(y, self.got_dm[0], self.got_dm[1], self.today)]
+                self.got_dm = day_and_month(turn, self.us) or self.got_dm
+                self.dob_raw = turn if day_and_month(turn, self.us) or not self.dob_raw else self.dob_raw
             if not self.dob_options:
+                # Never the same question over and over (Roma's take 4, 21.12: "Sorry, I missed
+                # part of that" six times in a row, and "I told you." went unanswered). What was
+                # heard is kept and only the missing part is asked for; then the keypad; then the
+                # receptionist does what a real one does and goes on without the date.
+                self.misses += 1
+                if _TOLD_YOU.search(text.lower()):
+                    # "I told you." The receptionist owns the miss and says what was heard.
+                    if self.misses >= 3 and not self.got_dm:
+                        self.dob_raw = ""
+                        return self._line("told_skip") + " " + self._after_id()
+                    return self._line("told_dm", dm=self._dm_text()) if self.got_dm else self._line("told")
+                if self.misses >= 3:
+                    self.dob_raw, self.got_dm = "", None
+                    return self._line("skip_dob") + " " + self._after_id()
+                if self.misses == 2 and not self.keypad_id:
+                    return self._line("keypad_again")
+                if self.got_dm:
+                    return self._line("year_only", dm=self._dm_text())
                 # Not "please repeat": ask for the part we lack, kindly. (Wording from judge
                 # review r1: "take your time" from the receptionist reads as a comment on the caller.)
                 return self._line("missed")
+            self.misses = 0
             self.stage = "confirm_dob"
             return self._line("readback", date=self.dob_options[0].text)
         if self.stage == "confirm_dob":
@@ -266,6 +312,12 @@ class Call:
             self.requests.append(req)
             return self._line("noted", req=req) + " " + self._line("anything_else")
         return ""
+
+    def _dm_text(self) -> str:
+        """The day and month heard so far, as the receptionist says them: "3rd of March" / "March 3rd"."""
+        m, d = self.got_dm
+        month = date(2000, m, 1).strftime("%B")
+        return f"{month} {d}{_ordinal_suffix(d)}" if self.us else f"the {d}{_ordinal_suffix(d)} of {month}"
 
     def _after_id(self) -> str:
         """Who they are is settled: the place's open question if it has one, else done."""
