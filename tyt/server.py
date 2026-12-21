@@ -12,11 +12,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 import logging
 import os
 import random
 import re
+import secrets
 import time
 from pathlib import Path
 from typing import Optional
@@ -353,15 +355,20 @@ def withheld(number: str) -> bool:
     return n.lower() in WITHHELD or n in _ANONYMOUS
 
 
+_CAP_KEY = secrets.token_bytes(32)      # lives and dies with the process, like the counts
+
+
 def over_daily_cap(number: str, today: Optional[str] = None) -> bool:
-    """Count this call against the number. The number itself is not kept, only a hash
-    (unkeyed SHA-256 of the day and the number). Withheld numbers share one count."""
+    """Count this call against the number. The number itself is not kept, only an HMAC of the
+    day and the number under a key made when the process starts and never written anywhere, so
+    the count's keys cannot be turned back into numbers by trying them all (judge r2, ADV-05-8).
+    Withheld numbers share one count."""
     if CALLS_PER_DAY <= 0:
         return False
     day = today or time.strftime("%Y-%m-%d")
     for k in [k for k in _CALLS if k[0] != day]:
         del _CALLS[k]
-    key = (day, "withheld" if withheld(number) else hashlib.sha256(f"{day}:{number}".encode()).hexdigest())
+    key = (day, "withheld" if withheld(number) else hmac.new(_CAP_KEY, f"{day}:{number}".encode(), hashlib.sha256).hexdigest())
     _CALLS[key] = _CALLS.get(key, 0) + 1
     return _CALLS[key] > CALLS_PER_DAY
 

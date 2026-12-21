@@ -261,3 +261,13 @@ def test_call_cap_ends_the_call_with_the_real_call_line(monkeypatch):
     said = " ".join(m.get("token", "") for m in got if m.get("type") == "text")
     assert got[-1]["type"] == "end"
     assert "real call" in said and "end this call" in said
+
+
+def test_daily_cap_keeps_no_reversible_hash():
+    """ADV-05-8 (judge r2): the count's keys are an HMAC under a key the process never writes down."""
+    import tyt.server as srv
+    import hashlib
+    n, day = "+447700900123", "2027-01-12"
+    srv.over_daily_cap(n, day)
+    plain = hashlib.sha256(f"{day}:{n}".encode()).hexdigest()
+    assert all(k[1] != plain and n not in k[1] for k in srv._CALLS)

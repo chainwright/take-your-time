@@ -467,3 +467,14 @@ def test_after_end_the_line_waits_for_relay_to_close_the_socket():
     t0 = __import__("time").monotonic()
     asyncio.run(drain(Relay(None), 0.2))      # Relay never closes: the line gives up after the grace
     assert __import__("time").monotonic() - t0 < 1.0
+
+
+def test_log_tag_needs_the_secret(monkeypatch):
+    """ADV-05-8 (judge r2): an unkeyed hash of a phone number is reversed by trying every number."""
+    import hashlib
+    n = "+12127361234"
+    monkeypatch.setenv("TYT_MEMORY_KEY", "one")
+    one = b.tag(n)
+    monkeypatch.setenv("TYT_MEMORY_KEY", "two")
+    assert b.tag(n) != one
+    assert one != hashlib.sha256(("tyt-bridge:" + n).encode()).hexdigest()[:10]

@@ -15,7 +15,9 @@ Nothing on the bridged leg is recorded or transcribed; the log keeps a short has
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
+import secrets
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -144,9 +146,15 @@ def offerable(caller: str, now: Optional[float] = None) -> bool:
     return _USED.get((day, caller), 0) < PER_CALLER_DAY and _USED.get((day, ""), 0) < PER_LINE_DAY
 
 
+_TAG_KEY = secrets.token_bytes(32)
+
+
 def tag(e164: str) -> str:
-    """What the log keeps instead of the number."""
-    return hashlib.sha256(("tyt-bridge:" + e164).encode()).hexdigest()[:10]
+    """What the log keeps instead of the number: an HMAC under the memory's secret (TYT_MEMORY_KEY),
+    so the same number tags the same across restarts, but trying every number gets nowhere without
+    the secret. Without it, a key that lives only as long as the process."""
+    key = os.environ.get("TYT_MEMORY_KEY", "").encode() or _TAG_KEY
+    return hmac.new(key, ("tyt-bridge:" + e164).encode(), hashlib.sha256).hexdigest()[:10]
 
 
 def dial_twiml(e164: str, caller_id: str, timeout_s: int = 30, limit_s: int = 1800) -> str:
