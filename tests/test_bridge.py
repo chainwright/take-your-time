@@ -407,3 +407,29 @@ def test_the_session_handoff_dials_through_after(monkeypatch, on):
     c = _client(monkeypatch)
     r = c.post("/after", data={"From": CALLER_US, "HandoffData": hand})
     assert "<Number>+12127365678</Number>" in r.text and "record" not in r.text.lower()
+
+
+def test_after_end_the_line_waits_for_relay_to_close_the_socket():
+    """21.12 live: the line closed the socket right after "end"; Twilio logged 64105 and posted no HandoffData."""
+    import asyncio
+    from fastapi import WebSocketDisconnect
+    from tyt.server import drain
+
+    class Relay:
+        def __init__(self, before_close):
+            self.left, self.reads = before_close, 0
+        async def receive_text(self):
+            self.reads += 1
+            if self.left is None:
+                await asyncio.sleep(10)
+            if self.left == 0:
+                raise WebSocketDisconnect(1000)
+            self.left -= 1
+            return "{}"
+
+    r = Relay(2)
+    asyncio.run(drain(r, 1.0))
+    assert r.reads == 3                       # read until Relay closed it
+    t0 = __import__("time").monotonic()
+    asyncio.run(drain(Relay(None), 0.2))      # Relay never closes: the line gives up after the grace
+    assert __import__("time").monotonic() - t0 < 1.0

@@ -324,6 +324,22 @@ CALLS_PER_DAY = int(os.environ.get("TYT_CALLS_PER_DAY", "10"))
 GLOBAL_MIN_PER_DAY = float(os.environ.get("TYT_GLOBAL_MIN_PER_DAY", "300"))
 MAX_CONCURRENT = int(os.environ.get("TYT_MAX_CONCURRENT", "3"))
 _CALLS: dict = {}        # (day, hash of the caller's number) -> calls today; memory only, never written
+END_GRACE_S = 15.0       # after "end", how long the line waits for Relay to close the socket
+
+
+async def drain(ws: WebSocket, grace: float) -> None:
+    """Read and drop whatever Relay still sends until it closes the socket, or `grace` runs out."""
+    try:
+        await asyncio.wait_for(_until_closed(ws), grace)
+    except (asyncio.TimeoutError, WebSocketDisconnect, RuntimeError):
+        pass
+
+
+async def _until_closed(ws: WebSocket) -> None:
+    while True:
+        await ws.receive_text()
+
+
 _LIVE: dict = {}         # CallSid -> when /voice let it in (monotonic); gone when its relay socket closes
 _USED: dict = {}         # day -> seconds of finished calls that day, all callers together
 LIVE_GRACE_S = 120.0     # a call let in whose socket never closed stops counting as live after its cap and this
@@ -589,6 +605,10 @@ async def relay(ws: WebSocket) -> None:
                               if m.get("type") == "config" else {})})
                 await send_all(out)
             if s.stage == "over":
+                # Relay closes the socket itself once it has acted on "end", and only then posts the
+                # handoffData to the <Connect action>. Closing first loses it: 21.12 live, Twilio 64105
+                # "Websocket ended", session_status failed, no HandoffData, and the bridge hung up.
+                await drain(ws, END_GRACE_S)
                 break
     except WebSocketDisconnect:
         pass
