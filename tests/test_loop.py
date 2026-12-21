@@ -462,3 +462,10 @@ def test_busier_receptionist_is_spoken_through_the_session_and_patience_is_uncha
     assert "keypad" in said(out)[0] and out[-1]["_voice"]["must_keep"] == "keypad"
     out = s.handle(p("the first of May 1990"), t + 60)
     assert out[-1]["_voice"]["must_keep"] == "the 1st of May, 1990" and out[-1]["_voice"]["manner"] == "busy"
+
+
+@pytest.mark.parametrize("answer", ["Hardly.", "Barely, to be honest.", "Hardly at all."])
+def test_hardly_and_barely_are_partly(answer):
+    """Live self-call 21.12: "Partly." came through the recogniser as "Hardly." and was asked again."""
+    from tyt.session import _happened
+    assert _happened(answer, "impatient") == "partly"

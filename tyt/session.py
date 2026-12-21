@@ -1701,8 +1701,9 @@ def _worry(said: str) -> Optional[str]:
     return "other"
 
 
+# "Hardly." also stands in for "Partly.": the recogniser heard one as the other on a live call (21.12)
 _PARTLY = re.compile(r"\b(?:partly|partially|part of it|a bit|a little(?: bit)?|sort of|kind of|kinda|somewhat|"
-                     r"slightly|half|a touch|some of it|in a way|mostly|most of it|not quite|not exactly|"
+                     r"slightly|hardly|barely|half|a touch|some of it|in a way|mostly|most of it|not quite|not exactly|"
                      r"not completely|not fully|not all of it)\b")
 _NO_LEAD = re.compile(r"(?:(?:well|actually|so|oh|hmm|um|uh) )*(?:no|nope|nah|never|not at all|not really|"
                       r"i don't think so|i dont think so|not yet)\b")
