@@ -176,7 +176,8 @@ async def after(request: Request) -> Response:
     if not isinstance(typed, str) or not typed:
         return Response(HANGUP_TWIML, media_type="application/xml")
     v = bridge.allow(caller, typed, bridge.own_number())
-    log.info("bridge %s %s", v.reason, bridge.tag(v.e164) if v.e164 else "-")
+    log.info("bridge %s call %s to %s", v.reason, str(form.get("CallSid") or "-")[:40],
+             bridge.tag(v.e164) if v.e164 else "-")
     if not v.ok:
         return Response(HANGUP_TWIML, media_type="application/xml")
     return Response(bridge.dial_twiml(v.e164, caller), media_type="application/xml")
