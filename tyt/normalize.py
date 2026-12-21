@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from itertools import product
-from typing import Iterable, List, Optional, Sequence
+from typing import Iterable, List, Optional, Sequence, Tuple
 
 FILLERS = {"um", "uh", "er", "erm", "uhm", "hmm", "mm", "ah", "eh"}
 
@@ -68,17 +68,44 @@ def tokens(text: str) -> List[str]:
     return _TOKEN.findall(text)
 
 
+SPELLED_MIN = 3   # letters in a row, and different letters among them, that make a spelling
+
+
+def spelled_span(toks: Sequence[str]) -> Optional[Tuple[int, int]]:
+    """Where a word is spelled out letter by letter ("h a r p e r", "l l o y d"): (start, end)
+    of the last such run, or None. A stammer on one sound repeats one or two letters
+    ("p p p", "t h"); a spelling has at least three different ones. Receptionists ask callers
+    to spell names, and spelling is a way round a block on the whole word."""
+    best = None
+    i = 0
+    while i < len(toks):
+        if len(toks[i]) == 1 and toks[i].isalpha():
+            j = i
+            while j < len(toks) and len(toks[j]) == 1 and toks[j].isalpha():
+                j += 1
+            if j - i >= SPELLED_MIN and len(set(toks[i:j])) >= SPELLED_MIN:
+                best = (i, j)
+            i = j
+        else:
+            i += 1
+    return best
+
+
 def collapse(text: str) -> str:
     """Drop fillers, part-word starts and whole-word repetitions.
 
     "M m my my name is Ja Ja James" -> "my name is james".
     Number words are left alone here: "one one" can be a real "11".
+    A spelled word keeps its double letters: "l l o y d".
     """
     toks = [t for t in tokens(text) if t not in FILLERS]
+    span = spelled_span(toks)
     out: List[str] = []
     for i, t in enumerate(toks):
         nxt = toks[i + 1] if i + 1 < len(toks) else None
         is_number = t in UNITS or t in TENS or t.isdigit()
+        if span and span[0] <= i < span[1] - 1:
+            nxt = None
         if nxt is not None and not is_number:
             if t == nxt:
                 continue  # whole-word repetition
@@ -123,7 +150,9 @@ def looks_unfinished(text: str) -> bool:
     # out letter by letter ("the t h."). Anywhere at the end of a turn, not only
     # when it is the whole turn (live call 14.12).
     if is_fragment(last):
-        return True
+        # A name spelled out ends on a letter and is finished: "Harper, H A R P E R."
+        span = spelled_span(toks)
+        return not (span and span[1] == len(toks))
     # Not caught on purpose: a cut-off with a vowel ("ro", "sep"). Too close to
     # short real names (Li, Wu, Bo), and a held turn waits for the caller to speak
     # again, so a false hold would leave a finished caller waiting.
