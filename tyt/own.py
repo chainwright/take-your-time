@@ -24,7 +24,7 @@ import re
 from typing import Optional
 
 from .normalize import FILLERS, collapse, tokens
-from .receptionist import SCENARIOS, Scenario, check_wording
+from .receptionist import Scenario, check_wording, scenario_for
 from .voice import _kept_open
 
 log = logging.getLogger("tyt.own")
@@ -57,12 +57,12 @@ _NEAREST = {
 }
 
 
-def nearest(said: str) -> Scenario:
-    """The built-in call closest to the caller's words; the front desk when none is close."""
+def nearest(said: str, us: bool = False) -> Scenario:
+    """The built-in call closest to the caller's words (in their English); the front desk when none is close."""
     for t in tokens(collapse(said or "")):
         t = t[:-2] if t.endswith("'s") else t
         if t in _NEAREST:
-            return SCENARIOS[_NEAREST[t]]
+            return scenario_for(_NEAREST[t], us)
     return GENERAL
 
 
@@ -276,9 +276,9 @@ class ClaudeFiller:
         self.model = os.environ.get("TYT_MODEL", "claude-haiku-5-5")
         self.timeout_s = timeout_s
 
-    async def fill(self, said: str) -> Optional[Scenario]:
+    async def fill(self, said: str, us: bool = False) -> Optional[Scenario]:
         try:
-            raw = await asyncio.wait_for(self._ask(said), self.timeout_s)
+            raw = await asyncio.wait_for(self._ask(said, us), self.timeout_s)
         except asyncio.TimeoutError:
             log.warning("own call: model timeout; built-in call used")
             return None
@@ -290,7 +290,7 @@ class ClaudeFiller:
             return None
         return parse(raw)
 
-    async def _ask(self, said: str) -> str:
+    async def _ask(self, said: str, us: bool = False) -> str:
         r = await self.client.beta.messages.create(
             model=self.model,
             max_tokens=2000,
@@ -298,7 +298,7 @@ class ClaudeFiller:
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            messages=[{"role": "user", "content": f"CALLER said: {said}"}],
+            messages=[{"role": "user", "content": f"CALLER ({'US' if us else 'UK'} English) said: {said}"}],
         )
         if r.stop_reason == "refusal":
             return ""

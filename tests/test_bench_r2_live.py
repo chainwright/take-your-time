@@ -92,7 +92,7 @@ def rig(tmp_path):
         tw = tw or FakeTwilio(bench, scripts, tmp_path)
         said = []
         kw.setdefault("load", lambda: 0.5)
-        r = Runner(tw, bench, out, stimuli, to="+15550000001", from_="+15550000001",
+        r = Runner(tw, bench, out, stimuli, to="+447700900001", from_="+447700900001",
                    clip_url=lambda name: f"https://bench.example/r2/clip/{name}?k=tok&v=1", fetch=tw.fetch,
                    say=said.append, sleep=lambda s: None, **kw)
         return r, tw, said
@@ -127,7 +127,7 @@ def test_twilio_plays_the_clip_and_records_both_channels_untrimmed(rig):
     runner.run(rig.plan, rig.clips, limit=1)
     c, p = tw.created[0], rig.plan[0]
     assert (c["record"], c["recording_channels"], c["trim"]) == (True, "dual", "do-not-trim")
-    assert c["to"] == c["from_"] == "+15550000001"
+    assert c["to"] == c["from_"] == "+447700900001"
     # the caller leg is TwiML at Twilio: wait, play the clip, wait, hang up. Nothing is timed here.
     assert c["twiml"] == ('<Response><Pause length="7"/><Play>https://bench.example/r2/clip/'
                           f'{p["clip"]}.wav?k=tok&amp;v=1</Play><Pause length="{int(p["tail_s"])}"/><Hangup/></Response>')
@@ -274,14 +274,14 @@ def test_cli_run_refuses_before_any_call(rig, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     base = ["run", "--stimuli", str(rig.clips), "--out", str(rig.tmp / "live"), "--public-host", "bench.example"]
     with pytest.raises(SystemExit, match="--budget is"):                         # money first
-        bench_r2.main(base + ["--to", "+15550000001", "--budget", "0.5"])
-    monkeypatch.setenv("TYT_NUMBER", "+15550000009")
+        bench_r2.main(base + ["--to", "+447700900001", "--budget", "0.5"])
+    monkeypatch.setenv("TYT_NUMBER", "+447700900009")
     with pytest.raises(SystemExit, match="practice line"):                       # never the line people call
-        bench_r2.main(base + ["--to", "+15550000009", "--budget", "50"])
+        bench_r2.main(base + ["--to", "+447700900009", "--budget", "50"])
     with pytest.raises(SystemExit, match=r"sip:\{run\}@"):
         bench_r2.main(base + ["--to", "sip:bench@x.sip.example", "--budget", "50"])
     with pytest.raises(SystemExit, match="TWILIO_ACCOUNT_SID"):                  # credentials only from the environment
-        bench_r2.main(base + ["--to", "+15550000001", "--budget", "50"])
+        bench_r2.main(base + ["--to", "+447700900001", "--budget", "50"])
     assert not (rig.tmp / "live").exists()
 
 
@@ -298,7 +298,7 @@ def test_cli_analyse_writes_the_report_and_a_part_of_the_plan_gives_no_verdict(r
     pilot_out.mkdir()
     bench = Bench(host="bench.example", token="tok", clips=rig.clips, log_path=pilot_out / "events.jsonl")
     tw = FakeTwilio(bench, rig.scripts, rig.tmp)
-    Runner(tw, bench, pilot_out, rig.stimuli, to="+15550000001", from_="+15550000001", clip_url=lambda n: n,
+    Runner(tw, bench, pilot_out, rig.stimuli, to="+447700900001", from_="+447700900001", clip_url=lambda n: n,
            fetch=tw.fetch, say=lambda s: None, sleep=lambda s: None, load=lambda: 0.5
            ).run(build_plan(rig.stimuli, pilot=True)[:8], rig.clips)
     capsys.readouterr()

@@ -19,7 +19,7 @@ def said(out):
 
 def test_full_pharmacy_call_with_blocks():
     s = Session(today=TODAY)
-    assert s.handle({"type": "setup", "callSid": "CA1", "from": "+15550001"}, 0) == []
+    assert s.handle({"type": "setup", "callSid": "CA1", "from": "+447700900011"}, 0) == []
     assert said(s.handle({"type": "dtmf", "digit": "1"}, 20)) == [ASK_PREDICT]
     out = said(s.handle(p("seven"), 40))
     assert "Riverside Pharmacy" in out[0]

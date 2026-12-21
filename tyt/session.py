@@ -32,7 +32,7 @@ from .floor import HOLD_ACK, WORDS_PER_SECOND, Action, Floor
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
 from .normalize import collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks
-from .receptionist import SCENARIOS, Call, Scenario, _is_bare_closing, _is_done, check_wording, given_name
+from .receptionist import SCENARIOS, Call, Scenario, scenario_for, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
 from . import care, own
 
@@ -192,6 +192,11 @@ class Session:
     _own_reasked: bool = False
     _ring_end: float = 0.0
 
+
+    @property
+    def us(self) -> bool:
+        """A caller on a US number hears US English: month before day, a refill, a doctor's office."""
+        return self.caller.startswith("+1")
     def __post_init__(self) -> None:
         self.voice = self.voice or self.coach_voice
         self.floor.settle = self._settle
@@ -593,7 +598,7 @@ class Session:
                 return self._ring_own(now)
             self.stage = "call"
             self.floor.unfinished = looks_unfinished   # blocks matter from here on
-            self.call = Call(SCENARIOS[self.scenario_key], today=self.today)
+            self.call = Call(scenario_for(self.scenario_key, self.us), today=self.today, us=self.us)
             return self._say(self.call.opening(), now, "receptionist")
         if self.stage == "debrief" and now - self._closed_at <= REOPEN_S and _reopens(said):
             # The caller went on after a long pause: the goodbye came too soon. Back to the
@@ -691,7 +696,7 @@ class Session:
         if not fill and not self._own_reasked:
             self._own_reasked = True
             return self._say(OWN_AGAIN, now)
-        self._own_nearest = own.nearest(said) if fill else own.GENERAL
+        self._own_nearest = own.nearest(said, self.us) if fill else own.GENERAL
         self.stage = "predict"
         self.floor.unfinished = _only_empty        # one key or one number, as on the other calls
         out = self._say(ASK_PREDICT, now)
@@ -721,11 +726,11 @@ class Session:
         self.own = scenario or self._own_nearest or own.GENERAL
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
-        self.call = Call(self.own, today=self.today)
+        self.call = Call(self.own, today=self.today, us=self.us)
         return self._guarded(self._say(self.call.opening(), max(now, self._ring_end), "receptionist"))
 
     def _scenario(self) -> Scenario:
-        return self.own if self.scenario_key == "own" and self.own else SCENARIOS[self.scenario_key]
+        return self.own if self.scenario_key == "own" and self.own else scenario_for(self.scenario_key, self.us)
 
     def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
         reply = self.call.hear(said)
@@ -783,14 +788,14 @@ class Session:
                                 "One hard practice is not a forecast for the real call."}[felt]
 
     def _date_unfinished(self, t: str) -> bool:
-        return looks_unfinished(t) or date_started(t, self.today)
+        return looks_unfinished(t) or date_started(t, self.today, self.us)
 
     def _level_up(self, now: float) -> List[dict]:
         self.level, self.manner = 2, "busy"
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(self._scenario(), today=self.today, level=2)
+        self.call = Call(self._scenario(), today=self.today, level=2, us=self.us)
         out = self._say(LEVEL_UP, now)
         out += self._say(self.call.opening(), now + len(LEVEL_UP.split()) / 2.4, "receptionist")
         return out
@@ -800,7 +805,7 @@ class Session:
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(self._scenario(), today=self.today)
+        self.call = Call(self._scenario(), today=self.today, us=self.us)
         out = self._say(SAME_AGAIN, now)
         out += self._say(self.call.opening(), now + len(SAME_AGAIN.split()) / 2.4, "receptionist")
         return out

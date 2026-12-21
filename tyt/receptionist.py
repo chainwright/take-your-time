@@ -12,7 +12,7 @@ held to the same banned-phrase check).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Dict, List, Optional
 
@@ -90,6 +90,29 @@ SCENARIOS: Dict[str, Scenario] = {
 }
 
 
+# The same calls for a caller on a US number: a refill picked up at a pharmacy, a doctor's
+# office rather than a surgery. Only the words a US caller would trip on change.
+US_SCENARIOS: Dict[str, Dict[str, object]] = {
+    "pharmacy": {"done": "That's all set. It'll be ready to pick up Thursday after two.",
+                 "task": "you ordered your prescription refill",
+                 "busy": {"done": "All set. Ready Thursday after two."}},
+    "doctor": {"place": "Park Lane Medical",
+               "greeting": "Good morning, Park Lane Medical.",
+               "busy": {"greeting": "Park Lane Medical, morning."}},
+    "bank": {},
+}
+
+
+def scenario_for(key: str, us: bool = False) -> Scenario:
+    """The scenario in the caller's English: UK unless the call comes from a US number."""
+    s = SCENARIOS[key]
+    if not us:
+        return s
+    over = dict(US_SCENARIOS.get(key, {}))
+    busy = {**s.busy, **over.pop("busy", {})}
+    return replace(s, busy=busy, **over)
+
+
 # Lines every scenario shares, per level. Level 2 is a receptionist with a queue: fewer
 # words, no small talk, still polite. What does not change with the level is the line's
 # patience: the floor holder, the silence ladder and Relay's turn settings are the same.
@@ -129,6 +152,7 @@ class Call:
     dob_raw: str = ""                # what was said for the date, kept in memory only until it is confirmed
     readbacks: int = 0
     keypad_id: bool = False          # the caller typed the date of birth
+    us: bool = False                 # a +1 caller: month before day, said and typed
     requests: List[str] = field(default_factory=list)   # asked after "Anything else?"
 
     def _slot(self, name: str) -> str:
@@ -136,7 +160,10 @@ class Call:
         return (self.level == 2 and self.scenario.busy.get(name)) or getattr(self.scenario, name)
 
     def _line(self, name: str, **kw) -> str:
-        return LINES[2 if self.level == 2 else 1][name].format(**kw)
+        line = LINES[2 if self.level == 2 else 1][name]
+        if self.us:
+            line = line.replace("day, month, year", "month, day, year").replace("day, month and year", "month, day and year")
+        return line.format(**kw)
 
     def opening(self) -> str:
         return self._slot("greeting")
@@ -152,7 +179,7 @@ class Call:
             told = given_name(text)
             self.name = told or self.name or (_name_from(text) if self.stage == "name" else None)
             if s.needs_dob and not self.dob_options and (told or self.stage == "name" or _BIRTH.search(text)):
-                self.dob_options = parse_date(turn, self.today)
+                self.dob_options = parse_date(turn, self.today, self.us)
                 self.dob_raw = turn if self.dob_options else ""
             if not self.name:
                 self.stage = "name"
@@ -171,13 +198,13 @@ class Call:
             if turn.startswith("[keypad]"):
                 self.keypad_id = True
                 typed = "".join(turn.split()[1:])
-                self.dob_options = parse_date(typed, self.today)
+                self.dob_options = parse_date(typed, self.today, self.us)
                 if not self.dob_options and len(typed) > 8:
                     # A stray key before the date, a second try without hash, two-two for more
                     # time: the date is the eight digits at one end. It is read back either way.
-                    self.dob_options = parse_date(typed[-8:], self.today) or parse_date(typed[:8], self.today)
+                    self.dob_options = parse_date(typed[-8:], self.today, self.us) or parse_date(typed[:8], self.today, self.us)
             else:
-                self.dob_options = parse_date(turn, self.today)
+                self.dob_options = parse_date(turn, self.today, self.us)
                 self.dob_raw = turn
             if not self.dob_options:
                 # Not "please repeat": ask for the part we lack, kindly. (Wording from the SLP
@@ -191,7 +218,7 @@ class Call:
                 fixed = self._amended(_after_no(text), shown)
                 self.readbacks += 1
                 if fixed and fixed != shown:
-                    self.dob_options = [DateReading(fixed, _readback(fixed))]
+                    self.dob_options = [DateReading(fixed, _readback(fixed, self.us))]
                     return self._line("readback_again", date=self.dob_options[0].text)
                 self.dob_options = self.dob_options[1:]
                 if self.dob_options:
@@ -205,7 +232,7 @@ class Call:
                 more = self._amended(text, shown)
                 if more and more != shown:
                     self.dob_raw = f"{self.dob_raw} {turn}".strip()
-                    self.dob_options = [DateReading(more, _readback(more))]
+                    self.dob_options = [DateReading(more, _readback(more, self.us))]
                     return self._line("readback", date=self.dob_options[0].text)
             self.dob = self.dob_options[0].value
             self.dob_raw = ""
@@ -233,10 +260,10 @@ class Call:
         (a year, a month, a day said as an ordinal, or day and month)."""
         if not text:
             return None
-        whole = parse_date(text, self.today)
+        whole = parse_date(text, self.today, self.us)
         if whole:
             return whole[0].value
-        joined = parse_date(f"{self.dob_raw} {text}", self.today) if self.dob_raw else []
+        joined = parse_date(f"{self.dob_raw} {text}", self.today, self.us) if self.dob_raw else []
         if joined:
             return joined[0].value
         ch = _chunks([t for t in tokens(text) if t not in DATE_LEAD_INS])

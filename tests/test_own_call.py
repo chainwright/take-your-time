@@ -189,7 +189,7 @@ def filler(monkeypatch):
 
 
 def test_filler_returns_the_validated_scenario(filler):
-    async def ask(said):
+    async def ask(said, us=False):
         return json.dumps(DENTIST)
     filler._ask = ask
     s = asyncio.run(filler.fill("the dentist to move Thursday's appointment"))
@@ -197,7 +197,7 @@ def test_filler_returns_the_validated_scenario(filler):
 
 
 def test_filler_timeout_gives_none(filler):
-    async def ask(said):
+    async def ask(said, us=False):
         await asyncio.sleep(1)
         return json.dumps(DENTIST)
     filler._ask = ask
@@ -208,10 +208,10 @@ def test_filler_api_error_and_any_other_error_give_none(filler):
     import anthropic
     import httpx2
 
-    async def api_error(said):
+    async def api_error(said, us=False):
         raise anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.invalid"))
 
-    async def broken(said):
+    async def broken(said, us=False):
         raise KeyError("x")
     for ask in (api_error, broken):
         filler._ask = ask
@@ -484,7 +484,7 @@ class FakeFiller:
     def __init__(self, scenario=None, delay=0.0):
         self.scenario, self.delay, self.asked = scenario, delay, []
 
-    async def fill(self, said):
+    async def fill(self, said, us=False):
         self.asked.append(said)
         await asyncio.sleep(self.delay)
         return self.scenario

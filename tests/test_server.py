@@ -159,9 +159,9 @@ def test_daily_cap_counts_a_hash_not_the_number(monkeypatch):
     import tyt.server as srv
     monkeypatch.setattr(srv, "CALLS_PER_DAY", 3)
     monkeypatch.setattr(srv, "_CALLS", {})
-    n = "+15550100"
+    n = "+447700900100"
     assert [srv.over_daily_cap(n, "2027-01-10") for _ in range(4)] == [False, False, False, True]
-    assert not srv.over_daily_cap("+15550199", "2027-01-10")          # another number
+    assert not srv.over_daily_cap("+447700900199", "2027-01-10")          # another number
     assert not srv.over_daily_cap(n, "2027-01-11")                    # a new day; yesterday forgotten
     assert all(k[0] == "2027-01-11" for k in srv._CALLS)
     assert n not in repr(srv._CALLS)
@@ -177,7 +177,7 @@ def test_daily_cap_twiml_ends_kindly(monkeypatch):
     monkeypatch.setattr(srv, "_CALLS", {})
     monkeypatch.setattr(srv, "CALLS_PER_DAY", 1)
     from twilio.request_validator import RequestValidator
-    form = {"From": "+15550100", "CallSid": "CA1"}
+    form = {"From": "+447700900100", "CallSid": "CA1"}
     sig = RequestValidator("t0ken").compute_signature("https://line.example/voice", form)
     c = TestClient(srv.app)
     first = c.post("/voice", data=form, headers={"X-Twilio-Signature": sig}).text

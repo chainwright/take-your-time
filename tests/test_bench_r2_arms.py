@@ -173,9 +173,9 @@ def events(b):
 def test_voice_serves_the_arm_of_the_run_being_called(tmp_path):
     b = bench(tmp_path)
     c = TestClient(make_app(b))
-    assert "<Reject" in c.post("/r2/voice", data={"To": "+15550100"}).text     # nothing is being dialled
+    assert "<Reject" in c.post("/r2/voice", data={"To": "+447700900100"}).text     # nothing is being dialled
     b.current = "r2"
-    r = c.post("/r2/voice", data={"To": "+15550100", "CallSid": "CAx"})
+    r = c.post("/r2/voice", data={"To": "+447700900100", "CallSid": "CAx"})
     assert "turnDetection" not in r.text and 'value="r2"' in r.text
     r = c.post("/r2/voice", data={"To": "sip:r1@bench.sip.twilio.com"})          # a SIP address names its run
     assert 'turnMinSilence="2000"' in r.text and 'value="r1"' in r.text
@@ -186,7 +186,7 @@ def test_voice_checks_the_twilio_signature_when_it_has_the_token(tmp_path):
     b = bench(tmp_path)
     b.auth_token, b.current = "t0ken", "r1"
     c = TestClient(make_app(b))
-    form = {"To": "+15550100", "CallSid": "CAx"}
+    form = {"To": "+447700900100", "CallSid": "CAx"}
     assert c.post("/r2/voice", data=form).status_code == 403
     sig = RequestValidator("t0ken").compute_signature("https://b.test/r2/voice", form)
     assert c.post("/r2/voice", data=form, headers={"X-Twilio-Signature": sig}).status_code == 200

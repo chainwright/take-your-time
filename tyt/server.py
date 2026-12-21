@@ -335,7 +335,7 @@ async def relay(ws: WebSocket) -> None:
     if not await ws_admit(ws):
         return
     host = os.environ.get("PUBLIC_HOST") or ws.headers.get("host", "")
-    s = Session(ring_url=f"https://{host}/ring.wav" if host else "", hush_url=f"https://{host}/hush.wav" if host else "")
+    s = base = Session(ring_url=f"https://{host}/ring.wav" if host else "", hush_url=f"https://{host}/hush.wav" if host else "")
     voices = line_voices()
     if voices and host:
         random.shuffle(voices)
@@ -351,7 +351,7 @@ async def relay(ws: WebSocket) -> None:
     def start_fill(said: str) -> None:
         """The caller's words go to the model here, once. They are not logged."""
         if filler is not None and own["fill"] is None:
-            own["fill"] = asyncio.create_task(filler.fill(said))
+            own["fill"] = asyncio.create_task(filler.fill(said, base.us))
             own["fill"].add_done_callback(lambda t: t.cancelled() or t.exception())
 
     async def hand_over(until: float) -> None:
