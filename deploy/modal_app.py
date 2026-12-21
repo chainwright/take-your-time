@@ -30,7 +30,9 @@ MEMORY_DIR = "/data/memory"
 
 @app.function(secrets=[modal.Secret.from_name("tyt-line"), modal.Secret.from_name("tyt-memory"), modal.Secret.from_dict({"TYT_BUILD": os.environ.get("TYT_BUILD", ""),
                        # the bridge to the real call is off unless the deploy is run with TYT_BRIDGE=1
-                       "TYT_BRIDGE": os.environ.get("TYT_BRIDGE", ""), "TYT_NUMBER": "+12792563226"})], region="us", cpu=0.25, memory=384,
+                       "TYT_BRIDGE": os.environ.get("TYT_BRIDGE", ""), "TYT_NUMBER": "+12792563226",
+                       # the live trace page (tyt/trace.py) only while a deploy names a key, e.g. for one filmed call
+                       **({"TYT_TRACE_KEY": os.environ["TYT_TRACE_KEY"]} if os.environ.get("TYT_TRACE_KEY") else {})})], region="us", cpu=0.25, memory=384,
               min_containers=1, max_containers=1, timeout=3600,   # a call holds one WebSocket for minutes
               volumes={"/data": memory})        # one container is the only writer
 @modal.concurrent(max_inputs=50)
