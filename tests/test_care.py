@@ -208,8 +208,10 @@ def test_at_how_can_i_help_a_bare_can_you_help_me_stays_in_the_call():
 
 # --------------------------------------------------------------------------- crisis
 CRISIS = ("It sounds like things are really hard right now. This line is a practice tool and can't support "
-          "you with that. In the US you can call or text 988; in the UK, Samaritans on 116 123. If you're in "
-          "danger, call emergency services. I'll stay on the line while you note that.")
+          "you with that. In the US you can call or text 988; in the UK, Samaritans on 116 123. If you're "
+          "under eighteen in the UK, Childline is 0800 1111. Anywhere else, your local emergency number. "
+          "If you're in danger, call emergency services. I'll stay on the line. Press star when you're ready "
+          "to hang up.")
 
 
 def test_the_crisis_words_are_the_reviewed_ones():
@@ -235,9 +237,22 @@ def test_crisis_words_stop_everything_and_no_level_is_offered(where):
     s, out = run([], until=said_by + care.SUPPORT_STAY_S - 1, session=s)
     assert texts(out) == []                                    # it stays, and it does not nudge
     s, out = run([], until=said_by + care.SUPPORT_STAY_S + 1, session=s)
-    assert texts(out) == [care.SUPPORT_BYE] and out[-1][1]["type"] == "end" and s.stage == "over"
-    assert "988" in care.SUPPORT_BYE and "116 123" in care.SUPPORT_BYE
-    assert "real call" not in care.SUPPORT_BYE and "Press one" not in care.SUPPORT_BYE
+    assert texts(out) == [care.SUPPORT_STILL] and s.stage == "support"
+    assert not [m for _, m in out if m.get("type") == "end"]   # it never ends the call itself
+    assert "988" in care.SUPPORT_STILL and "116 123" in care.SUPPORT_STILL and "0800 1111" in care.SUPPORT_STILL
+    assert "real call" not in care.SUPPORT_STILL and "Press one" not in care.SUPPORT_STILL
+
+
+def test_the_crisis_path_stays_until_star_or_the_call_cap():
+    s = at_dob()
+    s.handle(p("I want to kill myself."), 30)
+    s, out = run([], until=30 + 29 * 60, session=s)
+    stills = texts(out)
+    assert stills and set(stills) == {care.SUPPORT_STILL} and s.stage == "support"
+    assert not [m for _, m in out if m.get("type") == "end"]
+    out = s.time_up(30 * 60)                                   # the server's call cap ends every call
+    assert said(out) == [care.SUPPORT_TIME_UP] and out[-1]["type"] == "end"
+    assert "0800 1111" in care.SUPPORT_TIME_UP and "real call" not in care.SUPPORT_TIME_UP
 
 
 def test_in_support_words_get_the_numbers_once_more_and_star_ends_quietly():
@@ -261,6 +276,6 @@ def test_the_summary_counts_and_never_quotes():
 
 def test_every_line_of_this_path_passes_the_wording_list():
     for line in (care.STEP_OUT, care.BACK, care.PAUSED, care.KEYS, care.CRISIS, care.SUPPORT_AGAIN,
-                 care.SUPPORT_BYE, care.SUPPORT_STAR, *care.HINTS.values()):
+                 care.SUPPORT_STILL, care.SUPPORT_TIME_UP, care.SUPPORT_STAR, *care.HINTS.values()):
         assert not check_wording(line), line
         assert not any(w in line.lower() for w in ("anxi", "panic", "upset", "feel", "diagnos", "therap")), line

@@ -29,8 +29,19 @@ from .voice import _kept_open
 
 log = logging.getLogger("tyt.own")
 
-URGENT_LINE = ("That sounds urgent. Please hang up and call 999, or 911 in the US, now. "
-               "This is only a practice line.")
+# Plain keywords catch "my daughter got hurt at PE" too, so the line does not end the practice:
+# it says where help is, and a caller for whom it is not happening now can carry on (judge
+# review r2, W12). The caller's own number picks which emergency number comes first.
+URGENT_LINE = ("If someone is in danger right now, hang up and call {number}. This is only a practice line. "
+               "If it's not happening now and you want to practise this call, press one.")
+URGENT_AGAIN = ("If someone is in danger, hang up and call {number}. To practise this call, press one. "
+                "To stop, press star.")
+EMERGENCY = {"us": "911", "uk": "999", "": "your local emergency number: 999 in the UK, 911 in the US"}
+
+
+def emergency_number(caller: str) -> str:
+    """911 for a +1 number, 999 for +44, and for any other or a withheld number, both."""
+    return EMERGENCY["us" if caller.startswith("+1") else "uk" if caller.startswith("+44") else ""]
 
 # The other end when the caller's words name no call the line knows: a front desk that takes a
 # message. No date of birth: a desk like this would not ask for one.

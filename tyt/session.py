@@ -82,6 +82,7 @@ OWN_ASK = "Tell me who you need to ring, and what for. A few words is plenty. Ta
 OWN_AGAIN = "Just a few words is fine: who you're ringing, and what it's about."
 RINGING = "Okay, ringing them now."
 URGENT = own.URGENT_LINE
+URGENT_WAIT_S = 20.0      # after the emergency line, quiet this long, then the two keys once more
 # After the ring, the longest the line waits for the model's scenario before the built-in one.
 OWN_WAIT_S = 2.0
 ONE_WAIT_S = 1.5    # after "1" in the prediction, wait this long for a "0" (ten)
@@ -173,7 +174,7 @@ def _env_voice(name: str, default: str) -> str:
 @dataclass
 class Session:
     today: date = field(default_factory=date.today)
-    stage: str = "menu"          # menu, describe, predict, disclose_offer, ringing, disclose, call, debrief, offer_level, remember, over
+    stage: str = "menu"          # menu, describe, urgent, predict, disclose_offer, ringing, disclose, call, debrief, offer_level, remember, over
     call: Optional[Call] = None
     floor: Floor = field(default_factory=lambda: Floor(unfinished=_only_empty))
     prediction: Optional[int] = None
@@ -211,6 +212,8 @@ class Session:
     _line: tuple = (MENU_PROMPT, "coach")       # the last question, and who asked it
     _back: str = ""              # the stage the caller stepped out of
     _support_until: float = 0.0
+    _urgent_said: str = ""        # the words that sounded like an emergency, held for "press one" only
+    _urgent_until: float = 0.0
     _support_again: bool = False
     _closed_at: float = -1e9     # when the receptionist last said goodbye
     own: Optional[Scenario] = None           # your own call: the scenario it is played with
@@ -297,7 +300,7 @@ class Session:
                 return self._key_reply(digit, now)
             if self.stage in ("predict", "debrief") and digit.isdigit():
                 return self._predict_key(digit, now)
-            if self.stage in ("menu", "predict", "disclose_offer", "debrief", "offer_level", "remember") \
+            if self.stage in ("menu", "predict", "disclose_offer", "debrief", "offer_level", "remember", "urgent") \
                     and digit not in ("*",):
                 return self._key_reply(digit, now)
             return self._run(self.floor.on_dtmf(digit, now), now)
@@ -350,8 +353,9 @@ class Session:
         """The call has run as long as one line can give anyone (server.CALL_CAP_S)."""
         if self.stage == "over":
             return []
+        line = care.SUPPORT_TIME_UP if self.stage == "support" else TIME_UP
         self.stage = "over"
-        out = self._say(TIME_UP, now, keep=False)
+        out = self._say(line, now, keep=False)
         return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
 
     def _tick(self, now: float) -> List[dict]:
@@ -365,10 +369,15 @@ class Session:
         if self.stage == "disclose_offer" and self._disclose_due(now):
             self._disclose = "skipped"
             return self._put_through(now)
+        if self.stage in ("support", "urgent"):
+            self.floor.hold_until = max(self.floor.hold_until, now + 60.0)   # fixed lines only: no nudges
         if self.stage == "support" and now >= self._support_until:
-            self.stage = "over"
-            out = self._say(care.SUPPORT_BYE, now)
-            return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
+            out = self._say(care.SUPPORT_STILL, now)
+            self._support_until = now + len(care.SUPPORT_STILL.split()) / 2.4 + care.SUPPORT_REPEAT_S
+            return out
+        if self.stage == "urgent" and self._urgent_until and now >= self._urgent_until:
+            self._urgent_until = 0.0
+            return self._say(own.URGENT_AGAIN.format(number=own.emergency_number(self.caller)), now)
         if self.floor.reask_due(now):
             again = self._asking()
             if again:
@@ -448,7 +457,7 @@ class Session:
         kind = care.signal(said)
         if kind == "crisis":
             return kind
-        if self.stage == "stepped_out":
+        if self.stage in ("stepped_out", "urgent"):
             return None                # there the words are the caller's choice
         if kind == "pause":
             return kind
@@ -627,6 +636,15 @@ class Session:
             if pick == "pause":
                 self.floor.hold(now)
             return out
+        if self.stage == "urgent":
+            if said == "[key] 1" or (not keyed and (_yes(said) or "practi" in said.lower())):
+                said, self._urgent_said, self.ended = self._urgent_said, "", ""
+                self.stage, self.floor.unfinished = "describe", looks_unfinished
+                return self._own_go(said, now)
+            if self._urgent_until:
+                self._urgent_until = 0.0
+                return self._say(own.URGENT_AGAIN.format(number=own.emergency_number(self.caller)), now)
+            return []
         if self.stage == "support":
             if self._support_again:
                 return []
@@ -841,13 +859,20 @@ class Session:
 
     # your own call (tyt/own.py) ----------------------------------------
     def _describe(self, said: str, now: float) -> List[dict]:
-        """The caller has said who they need to ring. An emergency ends the practice here;
-        words that name no call are asked for once more, then the front desk stands in.
-        The words go to the server once (`_fill`, never logged) and are not kept here."""
+        """The caller has said who they need to ring. Words about an emergency get where help is
+        and a choice, before anything goes to the model; words that name no call are asked for
+        once more, then the front desk stands in. The words go to the server once (`_fill`, never
+        logged) and are not kept here past the call."""
         if own.urgent(said):
-            self.stage, self.ended = "over", "urgent"
-            out = self._say(URGENT, now, keep=False)
-            return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
+            self.stage, self.ended, self._urgent_said = "urgent", "urgent", said
+            self.floor.unfinished = _only_empty
+            line = URGENT.format(number=own.emergency_number(self.caller))
+            self._urgent_until = now + len(line.split()) / 2.4 + URGENT_WAIT_S
+            self.floor.hold(now, 120.0)
+            return self._say(line, now)
+        return self._own_go(said, now)
+
+    def _own_go(self, said: str, now: float) -> List[dict]:
         fill = own.usable(said)
         if not fill and not self._own_reasked:
             self._own_reasked = True
@@ -990,7 +1015,7 @@ class Session:
             return self._remembered(False, now)
         hard = (bool(self.felts) and self.felts[-1] in ("worse", "hard")) or self.stage == "stepped_out"
         self.ended = self.ended or ("stopped" if self.stage == "stepped_out" else "star" if early else "done")
-        if self.stage == "support":
+        if self.stage in ("support", "urgent"):
             bye = care.SUPPORT_STAR
         elif early and not self.calls_done:
             bye = BYE_FIRST_CALL_UNFINISHED
