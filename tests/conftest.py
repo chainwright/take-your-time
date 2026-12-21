@@ -9,3 +9,13 @@ import pytest
 @pytest.fixture(autouse=True)
 def _no_disclose_offer(monkeypatch):
     monkeypatch.setenv("TYT_DISCLOSE", "0")
+
+
+@pytest.fixture(autouse=True)
+def _line_caps_start_empty(monkeypatch):
+    """The server's caps (calls per number, minutes a day, calls at once) live in module dicts.
+    Each test starts with none of them used, whatever ran before it in the same process."""
+    import tyt.server as srv
+    monkeypatch.setattr(srv, "_CALLS", {})
+    monkeypatch.setattr(srv, "_LIVE", {})
+    monkeypatch.setattr(srv, "_USED", {})

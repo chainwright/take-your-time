@@ -165,7 +165,61 @@ def test_daily_cap_counts_a_hash_not_the_number(monkeypatch):
     assert not srv.over_daily_cap(n, "2027-01-11")                    # a new day; yesterday forgotten
     assert all(k[0] == "2027-01-11" for k in srv._CALLS)
     assert n not in repr(srv._CALLS)
-    assert not srv.over_daily_cap("", "2027-01-11")                  # no number: never refused
+
+
+def test_withheld_numbers_share_one_daily_count(monkeypatch):
+    import tyt.server as srv
+    monkeypatch.setattr(srv, "CALLS_PER_DAY", 3)
+    monkeypatch.setattr(srv, "_CALLS", {})
+    day = "2027-01-10"
+    got = [srv.over_daily_cap(n, day) for n in ("", "anonymous", "Restricted", "unknown", "+266696687")]
+    assert got == [False, False, False, True, True]          # five withheld calls, one count
+    assert not srv.over_daily_cap("+447700900100", day)      # a shown number has its own
+
+
+def _call(srv, c, sid, sig_for):
+    form = {"From": f"+4477009001{sid[-2:]}", "CallSid": sid}
+    return c.post("/voice", data=form, headers={"X-Twilio-Signature": sig_for(form)}).text
+
+
+def _signed(monkeypatch):
+    from twilio.request_validator import RequestValidator
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "t0ken")
+    monkeypatch.setenv("PUBLIC_HOST", "line.example")
+    monkeypatch.delenv("TYT_DEV", raising=False)
+    return lambda form: RequestValidator("t0ken").compute_signature("https://line.example/voice", form)
+
+
+def test_calls_at_once_are_capped_and_a_slot_frees_when_a_call_ends(monkeypatch):
+    from fastapi.testclient import TestClient
+    import tyt.server as srv
+    sig = _signed(monkeypatch)
+    monkeypatch.setattr(srv, "_CALLS", {})
+    monkeypatch.setattr(srv, "_LIVE", {})
+    monkeypatch.setattr(srv, "_USED", {})
+    monkeypatch.setattr(srv, "MAX_CONCURRENT", 2)
+    c = TestClient(srv.app)
+    assert "ConversationRelay" in _call(srv, c, "CA01", sig)
+    assert "ConversationRelay" in _call(srv, c, "CA02", sig)
+    busy = _call(srv, c, "CA03", sig)
+    assert "ConversationRelay" not in busy and "<Hangup/>" in busy and "in use" in busy
+    srv.call_ended("CA01")
+    assert "ConversationRelay" in _call(srv, c, "CA04", sig)
+
+
+def test_the_whole_line_has_a_daily_minute_cap(monkeypatch):
+    import tyt.server as srv
+    monkeypatch.setattr(srv, "_LIVE", {})
+    monkeypatch.setattr(srv, "_USED", {})
+    monkeypatch.setattr(srv, "MAX_CONCURRENT", 0)
+    monkeypatch.setattr(srv, "GLOBAL_MIN_PER_DAY", 10)
+    day = "2027-01-10"
+    assert srv.admit_call("CA1", 0.0, day) is None
+    srv.call_ended("CA1", 540.0, day)                         # 9 minutes used
+    assert srv.admit_call("CA2", 600.0, day) is None          # 9 < 10
+    assert srv.admit_call("CA3", 661.0, day) == srv.LINE_DAY_CAP_TWIML   # 9 + CA2's running minute
+    assert "tomorrow" in srv.LINE_DAY_CAP_TWIML and "<Hangup/>" in srv.LINE_DAY_CAP_TWIML
+    assert srv.admit_call("CA4", 700.0, "2027-01-11") is None  # a new day starts from nothing
 
 
 def test_daily_cap_twiml_ends_kindly(monkeypatch):

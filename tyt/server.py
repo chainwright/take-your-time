@@ -27,7 +27,7 @@ from fastapi.responses import StreamingResponse
 
 from . import trace
 from .ear import Ear
-from .memory import line_greeting
+from .memory import _ANONYMOUS, line_greeting
 from .other_end import GREETING, OtherEnd, load_voices
 from .own import FILL_S, ClaudeFiller
 from .ring import hush_wav, ring_wav
@@ -132,8 +132,12 @@ async def voice(request: Request) -> Response:
             signed_url(request, host), form, request.headers.get("X-Twilio-Signature", ""))
         if not ok:
             return Response(status_code=403)
-        if over_daily_cap(str(form.get("From", ""))):
-            return Response(DAILY_CAP_TWIML, media_type="application/xml")
+        number = str(form.get("From", ""))
+        if over_daily_cap(number):
+            return Response(WITHHELD_CAP_TWIML if withheld(number) else DAILY_CAP_TWIML, media_type="application/xml")
+        refused = admit_call(str(form.get("CallSid", "")))
+        if refused:
+            return Response(refused, media_type="application/xml")
     return Response(twiml(host, str(form.get("From", ""))), media_type="application/xml")
 
 
@@ -275,27 +279,83 @@ async def bench_clip(name: str, t: str = "") -> Response:
 
 # A practice call takes minutes; a line that is open to anyone still needs an end to what one
 # number can run up (inbound minutes are paid for).
+# The whole line has two more: minutes a day for everyone together, and calls at once.
 CALL_CAP_S = float(os.environ.get("TYT_CALL_CAP_MIN", "30")) * 60
 CALLS_PER_DAY = int(os.environ.get("TYT_CALLS_PER_DAY", "10"))
+GLOBAL_MIN_PER_DAY = float(os.environ.get("TYT_GLOBAL_MIN_PER_DAY", "300"))
+MAX_CONCURRENT = int(os.environ.get("TYT_MAX_CONCURRENT", "3"))
 _CALLS: dict = {}        # (day, hash of the caller's number) -> calls today; memory only, never written
+_LIVE: dict = {}         # CallSid -> when /voice let it in (monotonic); gone when its relay socket closes
+_USED: dict = {}         # day -> seconds of finished calls that day, all callers together
+LIVE_GRACE_S = 120.0     # a call let in whose socket never closed stops counting as live after its cap and this
+# Twilio's From when the caller withholds their number. All of them are one caller for the daily cap:
+# otherwise withholding the number would be a way round it.
+WITHHELD = {"", "anonymous", "restricted", "unknown", "private", "blocked", "unavailable"}
+
+
+def withheld(number: str) -> bool:
+    n = (number or "").strip()
+    return n.lower() in WITHHELD or n in _ANONYMOUS
 
 
 def over_daily_cap(number: str, today: Optional[str] = None) -> bool:
-    """Count this call against the number. The number itself is not kept, only a one-way hash."""
-    if not number or CALLS_PER_DAY <= 0:
+    """Count this call against the number. The number itself is not kept, only a hash
+    (unkeyed SHA-256 of the day and the number). Withheld numbers share one count."""
+    if CALLS_PER_DAY <= 0:
         return False
     day = today or time.strftime("%Y-%m-%d")
     for k in [k for k in _CALLS if k[0] != day]:
         del _CALLS[k]
-    key = (day, hashlib.sha256(f"{day}:{number}".encode()).hexdigest())
+    key = (day, "withheld" if withheld(number) else hashlib.sha256(f"{day}:{number}".encode()).hexdigest())
     _CALLS[key] = _CALLS.get(key, 0) + 1
     return _CALLS[key] > CALLS_PER_DAY
+
+
+def admit_call(sid: str, now: Optional[float] = None, today: Optional[str] = None) -> Optional[str]:
+    """None, and the call counts as live, if the line has room for it; otherwise the TwiML to say instead.
+    Room: under TYT_GLOBAL_MIN_PER_DAY minutes today (finished calls plus the time live ones have run)
+    and fewer than TYT_MAX_CONCURRENT calls live. 0 switches either check off."""
+    now = time.monotonic() if now is None else now
+    day = today or time.strftime("%Y-%m-%d")
+    for k in [k for k, t0 in _LIVE.items() if now - t0 > CALL_CAP_S + LIVE_GRACE_S]:
+        del _LIVE[k]
+    for d in [d for d in _USED if d != day]:
+        del _USED[d]
+    if GLOBAL_MIN_PER_DAY > 0 and _USED.get(day, 0.0) + sum(now - t0 for t0 in _LIVE.values()) >= GLOBAL_MIN_PER_DAY * 60:
+        return LINE_DAY_CAP_TWIML
+    if MAX_CONCURRENT > 0 and len(_LIVE) >= MAX_CONCURRENT:
+        return BUSY_TWIML
+    _LIVE[sid or f"unnamed-{now}"] = now
+    return None
+
+
+def call_ended(sid: str, now: Optional[float] = None, today: Optional[str] = None) -> None:
+    """The relay socket closed: the call is no longer live, and its minutes count for the day."""
+    t0 = _LIVE.pop(sid, None)
+    if t0 is None:
+        return
+    now = time.monotonic() if now is None else now
+    day = today or time.strftime("%Y-%m-%d")
+    _USED[day] = _USED.get(day, 0.0) + max(0.0, now - t0)
 
 
 DAILY_CAP_TWIML = ('<?xml version="1.0" encoding="UTF-8"?><Response><Say>'
                    f"You've had {CALLS_PER_DAY} practice calls today, which is as many as this line gives one number. "
                    "Ring again tomorrow. If you'd like to try the real call, now is a good time."
                    "</Say><Hangup/></Response>")
+WITHHELD_CAP_TWIML = ('<?xml version="1.0" encoding="UTF-8"?><Response><Say>'
+                      "Calls from withheld numbers have had all the practice calls this line gives today. "
+                      "Ring again tomorrow, or from a number that isn't withheld. "
+                      "If you'd like to try the real call, now is a good time."
+                      "</Say><Hangup/></Response>")
+LINE_DAY_CAP_TWIML = ('<?xml version="1.0" encoding="UTF-8"?><Response><Say>'
+                      "This practice line has given all the time it has for today. Ring again tomorrow. "
+                      "If you'd like to try the real call, now is a good time."
+                      "</Say><Hangup/></Response>")
+BUSY_TWIML = ('<?xml version="1.0" encoding="UTF-8"?><Response><Say>'
+              "Every practice line is in use right now. Ring again in a few minutes. "
+              "If you'd like to try the real call, now is a good time."
+              "</Say><Hangup/></Response>")
 
 
 # enforce: refuse unsigned; check: log only. Unset: /relay enforces (a live call on 21.12 arrived
@@ -498,6 +558,7 @@ async def relay(ws: WebSocket) -> None:
         for task in own["tasks"] + ([own["fill"]] if own["fill"] is not None else []):
             task.cancel()
         forget_ear(s.call_sid)
+        call_ended(s.call_sid)
         w.end(time.monotonic())
         if ahead is not None:
             ahead.close()
