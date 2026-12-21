@@ -108,3 +108,12 @@ def test_no_with_the_right_part_corrects_the_read_back():
         ["Sorry about that. Is it the 4th of March, 1985?"]
     assert s.summary()["readback_corrections"] == 1
     assert "ready to collect" in said(s.handle(p("yes, 1985"), 40))[0]
+
+
+def test_year_end_with_apostrophe_after_a_block():
+    # self-call gap20, 21.12: "The 3rd of March 19." then 20 s, then "'85." — the apostrophe made
+    # "'85" a cut-off sound, the turn stayed held and the receptionist never read the date back
+    from tyt.normalize import looks_unfinished, parse_date
+    whole = "The 3rd of March 19. '85."
+    assert not looks_unfinished(whole)
+    assert parse_date(whole, today=date(2026, 12, 21))[0].value == date(1985, 3, 3)

@@ -63,8 +63,13 @@ MONTHS = {
 _TOKEN = re.compile(r"[a-z0-9']+")
 
 
+_YEAR_APOSTROPHE = re.compile(r"(?<![a-z0-9])'(?=\d)")
+
+
 def tokens(text: str) -> List[str]:
-    text = text.lower().replace("-", " ")
+    # "'85": the recogniser writes a year's end said after a long block with an apostrophe; as a
+    # token it read as a cut-off sound and the line held the turn for good (self-call gap20, 21.12)
+    text = _YEAR_APOSTROPHE.sub("", text.lower().replace("-", " "))
     return _TOKEN.findall(text)
 
 
