@@ -2,7 +2,7 @@
 
 A phone line that never hangs up on you.
 
-Take Your Time is a practice line for adults who stammer (stutter). You call a real phone number and rehearse the calls people dread most: ordering a repeat prescription, booking a doctor's appointment, getting through a bank's security questions. The receptionist on the other end waits through blocks, never finishes your words and never praises fluency. When the call is done it tells you what you got done, not how you sounded, and nudges you towards making the real call.
+Take Your Time is a practice line for adults who stammer (stutter). You call a real phone number and rehearse the calls people dread most: ordering a repeat prescription, booking a doctor's appointment, getting through a bank's security questions, or the call you actually have to make. The receptionist on the other end waits through blocks, never finishes your words and never praises fluency. When the call is done it tells you what you got done, not how you sounded, and nudges you towards making the real call.
 
 Status: the line is up on a public US number, **+1 (279) 256-3226**, hosted on Modal. Timings of an early browser call are in `bench/live_call_2026-12-14.jsonl`.
 
@@ -15,11 +15,11 @@ What the first live calls changed: with `partialPrompts` off, a 9-second block i
 ## How Twilio powers it
 | Twilio | What we do with it |
 |---|---|
-| Phone number + `<Connect><ConversationRelay>` | Any phone, no app. The welcome line says what it is and the rules: an AI practice line for people who stammer, take all the time you need, star ends the call. |
+| Phone number + `<Connect><ConversationRelay>` | Any phone, no app. The welcome line says what it is and the rules: an AI practice line for people who stammer, take all the time you need, star to stop, and four for your own call. |
 | ConversationRelay turn detection (`turnDetection`, `turnMinSilence=2000`, `speechTimeout=5000`, `eotThreshold=0.9`) | The most patience Relay allows. It still isn't enough for a 10-second block, so our own floor holder sits on top (below). |
 | `interruptible="any"` | Any sound from the caller stops the receptionist mid-sentence. If that sound stopped a question before it was asked and no words follow for 5 seconds, the question is said again, once. |
 | `reportInputDuringAgentSpeech="speech"` | Relay's default drops what the caller says while the line is talking: on a recorded test call "Yes, it is." said under the read-back never arrived. Now it does. The line's own echo and double reports are filtered out. |
-| DTMF over the WebSocket | Menu, a one-key prediction, star to stop, "press two twice" to ask for more time, and a keypad route for the date of birth, offered with the question itself. It is never offered in the middle of a block. |
+| DTMF over the WebSocket | Menu (four choices), a one-key prediction, star to stop, "press two twice" to ask for more time, and a keypad route for the date of birth, offered with the question itself. It is never offered in the middle of a block. |
 | `config` message mid-call | Patience follows the question: `turnMinSilence=700`, `speechTimeout=1500`, `eotThreshold=0.8` while the line waits for a yes or no, back to the maximum for names, dates and requests. The receptionist has her own voice, the coach's returns for the debrief. After a finished call, and only if the caller agrees, the same call again with a busier receptionist. |
 | `play` message | A short ring between the coach and the receptionist. |
 
@@ -42,6 +42,13 @@ The call's structure (what to ask, which date to read back) is code. Claude only
 
 "Sorry, what was that?" gets the same question again, word for word, from whoever asked it.
 
+## Your own call (`tyt/own.py`)
+Nobody dreads "a pharmacy". They dread the dentist to move Thursday's appointment, the council about a bin, the landlord about the boiler. Press four and the line asks: "Tell me who you need to ring, and what for. A few words is plenty. Take your time." The answer is held through blocks like any other turn. Then the 0 to 10 guess, "Okay, ringing them now." and the ring. While that happens Claude writes the other end of that call: who answers, the greeting, what they say when it's sorted, and a brisker version for the busier level.
+
+The call's shape stays in code: greeting, the reason, the name, the date of birth only where a real place would ask for it (a dentist yes, a landlord no), then "Anything else?". What Claude writes has to pass checks or it isn't used: at most 20 words a line, plain spoken English, none of the banned phrases, no question the line can't follow up (address, phone number, account), nothing promised beyond the call. If it fails, or isn't back within 2 seconds of the ring ending, the built-in call nearest your words answers instead (dentist or GP: the surgery; prescription: the pharmacy; card: the bank), or a front desk that takes a message.
+
+If the words are about an emergency (an ambulance, 999, someone hurt, a fire), the line doesn't rehearse it. It says to hang up and call 999, or 911 in the US, and ends the call. That check is plain keywords and runs before anything goes to Claude. Words about wanting to hurt yourself get the support numbers instead, as everywhere on the line.
+
 ## Before and after the call (`tyt/session.py`)
 Before the call the line asks one thing: zero to ten, how badly might it go? Afterwards it asks how badly it did go, takes a number or a phrase ("about a three", "better than I thought", "it was hard"), and says the two side by side: "Before the call you said 7. Now you say 3." A phrase is said back as the caller's phrase, not turned into a score. Then what got done ("you ordered your repeat prescription"), never how the speech sounded.
 
@@ -51,7 +58,7 @@ If it went no worse than feared, the caller is offered the same call with a busi
 "Can I have a minute?" is a pause, the same as pressing two twice. "I can't do this", "stop" or "I need help" stop the role-play at once, through repeated sounds and a trailing "sorry" too. The coach says the call is stopped and gives three ways on: carry on, pause, or finish. No "relax", no "take a breath", no guess at how the caller feels. Words that sound like a crisis get the numbers of people who can help (988, Samaritans 116 123) and the line stays open while the caller notes them. All of this is fixed text; the model is not asked.
 
 ## Tests
-- `pytest`: 453 tests. Besides the units (floor holder, normalizer, session, server, voice rails) they cover the prediction loop, the care path, words over the line, replays of three recorded test calls (`tests/fixtures/`), and the findings from reading six whole conversations as a caller (`tests/test_read_through.py`).
+- `pytest`: 542 tests. Besides the units (floor holder, normalizer, session, server, voice rails) they cover the prediction loop, the care path, words over the line, replays of three recorded test calls (`tests/fixtures/`), and the findings from reading six whole conversations as a caller (`tests/test_read_through.py`).
 - `bench/bench.py`: 101 generated hostile calls in 8 classes (dates with stammer repeats, split names, blocks of 5–600 s, wrong read-backs, real repeated digits like 11/11/1999, interruptions, keypad, wording). 101/101 pass on transcripts from our stammer model; real recordings are in Bench R below.
 - `bench/bench_r.py`: 207 windows of real stammered speech from the SEP-28k dataset (Apple, block-labelled podcast clips) played through a real phone call, Relay's own turn-taking vs ours inside each labelled block. The first run (14.12, `bench/RESULTS_R.md`) is withdrawn: its clips played while the call was still at the menu, so it never reached our floor holder. It is being redone.
 
@@ -76,8 +83,8 @@ It has not yet been tried by people who stammer. Everything above was tested on 
 
 ## What happens to what you say
 - No audio is recorded or kept.
-- During the call your speech passes through Twilio, which turns it into text with Deepgram and speaks the line's words with ElevenLabs. To word the receptionist's next line, that text and the scripted line go to Anthropic's API.
-- The server logs one line per finished call: the scenario, the two 0 to 10 numbers, and counts (turns held, read-backs corrected). Not your words, not your number.
+- During the call your speech passes through Twilio, which turns it into text with Deepgram and speaks the line's words with ElevenLabs. To word the receptionist's next line, that text and the scripted line go to Anthropic's API. For your own call, the few words you say about who you're ringing go there too, once, to write the other end of the call.
+- The server logs one line per finished call: the scenario ("own" for your own call, and whether a built-in call stood in for Claude's), the two 0 to 10 numbers, and counts (turns held, read-backs corrected). Not your words, not your number.
 - To cap calls at 10 a day per number, the server keeps a one-way hash of the number in memory for that day only.
 
 ## Limits
