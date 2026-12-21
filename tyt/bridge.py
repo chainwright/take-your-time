@@ -126,6 +126,24 @@ def allow(caller: str, typed: str, own_number: str = "", now: Optional[float] = 
     return v
 
 
+def on() -> bool:
+    """The bridge to the real number is off unless TYT_BRIDGE=1."""
+    return os.environ.get("TYT_BRIDGE") == "1"
+
+
+def own_number() -> str:
+    return os.environ.get("TYT_NUMBER", "")
+
+
+def offerable(caller: str, now: Optional[float] = None) -> bool:
+    """Worth offering at all: the bridge is on, the caller's number is one the line can match a
+    country to, and neither daily cap is spent. The number they type is checked when they type it."""
+    if not on() or _country(caller) is None:
+        return False
+    day = _day(now)
+    return _USED.get((day, caller), 0) < PER_CALLER_DAY and _USED.get((day, ""), 0) < PER_LINE_DAY
+
+
 def tag(e164: str) -> str:
     """What the log keeps instead of the number."""
     return hashlib.sha256(("tyt-bridge:" + e164).encode()).hexdigest()[:10]

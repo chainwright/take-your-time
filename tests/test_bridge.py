@@ -119,8 +119,7 @@ def test_log_tag_hides_the_number():
 # --- the server's side: Connect action and /after ---------------------------------------
 
 def _client(monkeypatch, on=True):
-    import os
-    os.environ["TYT_DEV"] = "1"
+    monkeypatch.setenv("TYT_DEV", "1")
     from fastapi.testclient import TestClient
     from tyt.server import app
     if on:
@@ -146,13 +145,13 @@ def test_connect_points_to_after_when_bridge_on(monkeypatch):
 
 def test_after_dials_an_allowed_number(monkeypatch):
     c = _client(monkeypatch)
-    r = c.post("/after", data={"From": US, "HandoffData": json.dumps({"bridge": "2127361234", "stage": "done"})})
+    r = c.post("/after", data={"From": US, "HandoffData": json.dumps({"bridge_number": "2127361234", "stage": "done"})})
     assert "<Dial" in r.text and "<Number>+12127361234</Number>" in r.text and f'callerId="{US}"' in r.text
 
 
 @pytest.mark.parametrize("hand", [
-    "", "not json", json.dumps([1]), json.dumps({"stage": "done"}), json.dumps({"bridge": 2127361234}),
-    json.dumps({"bridge": "9005551234"}), json.dumps({"bridge": "911"}), json.dumps({"bridge": "2792563226"}),
+    "", "not json", json.dumps([1]), json.dumps({"stage": "done"}), json.dumps({"bridge_number": 2127361234}),
+    json.dumps({"bridge_number": "9005551234"}), json.dumps({"bridge_number": "911"}), json.dumps({"bridge_number": "2792563226"}),
 ])
 def test_after_hangs_up_on_anything_else(monkeypatch, hand):
     c = _client(monkeypatch)
@@ -162,20 +161,20 @@ def test_after_hangs_up_on_anything_else(monkeypatch, hand):
 
 def test_after_hangs_up_when_bridge_off_even_if_asked(monkeypatch):
     c = _client(monkeypatch, on=False)
-    r = c.post("/after", data={"From": US, "HandoffData": json.dumps({"bridge": "2127361234"})})
+    r = c.post("/after", data={"From": US, "HandoffData": json.dumps({"bridge_number": "2127361234"})})
     assert "<Dial" not in r.text
 
 
 def test_after_hangs_up_for_an_anonymous_caller(monkeypatch):
     c = _client(monkeypatch)
-    r = c.post("/after", data={"From": "anonymous", "HandoffData": json.dumps({"bridge": "2127361234"})})
+    r = c.post("/after", data={"From": "anonymous", "HandoffData": json.dumps({"bridge_number": "2127361234"})})
     assert "<Dial" not in r.text
 
 
 def test_after_second_bridge_same_day_hangs_up(monkeypatch):
     c = _client(monkeypatch)
     monkeypatch.setattr(b, "PER_CALLER_DAY", 1)
-    d = {"From": US, "HandoffData": json.dumps({"bridge": "2127361234"})}
+    d = {"From": US, "HandoffData": json.dumps({"bridge_number": "2127361234"})}
     assert "<Dial" in c.post("/after", data=d).text
     assert "<Dial" not in c.post("/after", data=d).text
 
@@ -184,5 +183,227 @@ def test_after_needs_a_twilio_signature(monkeypatch):
     c = _client(monkeypatch)
     monkeypatch.setenv("TYT_DEV", "0")
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "x" * 32)
-    r = c.post("/after", data={"From": US, "HandoffData": json.dumps({"bridge": "2127361234"})})
+    r = c.post("/after", data={"From": US, "HandoffData": json.dumps({"bridge_number": "2127361234"})})
     assert r.status_code == 403
+
+
+# --- the session's side: the offer, the typed number, what leaves -----------------------
+
+from tyt import memory as mem                                   # noqa: E402
+from tyt.memory import DictStore, Memory                        # noqa: E402
+from tyt.session import (BRIDGE_ASK, BRIDGE_GIVE_UP, BRIDGE_GO, BRIDGE_NO, BRIDGE_OFFER,  # noqa: E402
+                         BRIDGE_WAIT_S, Session)
+
+CALLER_US = "+12127361234"
+REAL = "2125550199"[:3] + "7365678"        # 212 736 5678: an ordinary New York number
+
+
+def _p(text):
+    return {"type": "prompt", "voicePrompt": text, "last": True, "lang": "en-US"}
+
+
+def _k(d):
+    return {"type": "dtmf", "digit": d}
+
+
+def _said(out):
+    return [m["token"] for m in out if m["type"] == "text"]
+
+
+def _end(out):
+    ends = [m for m in out if m["type"] == "end"]
+    return json.loads(ends[-1]["handoffData"]) if ends else None
+
+
+@pytest.fixture
+def on(monkeypatch):
+    monkeypatch.setenv("TYT_BRIDGE", "1")
+    monkeypatch.setenv("TYT_NUMBER", OWN)
+    monkeypatch.delenv("TYT_MEMORY_KEY", raising=False)
+    b._USED.clear()
+
+
+def _practice(number=CALLER_US, guess="seven", after="three", memory=None):
+    s = Session(memory=memory)
+    s.handle({"type": "setup", "callSid": "CA1", "from": number}, 0)
+    s.handle(_k("1"), 20)
+    s.handle(_p(guess), 40)
+    s.handle(_p("repeat prescription please"), 50)
+    s.handle(_p("Ja Ja James Okafor"), 60)
+    s.handle(_p("the third of March nineteen eighty five"), 70)
+    s.handle(_p("yes"), 75)
+    s.handle(_p("no that's all thanks"), 80)
+    s.handle(_p(after), 90)
+    return s, s.handle(_p("no thanks"), 100)
+
+
+def _type(s, digits, t=120.0):
+    out = []
+    for d in digits:
+        out += s.handle(_k(d), t)
+        t += 0.5
+    return out, t
+
+
+def test_off_by_default_the_call_ends_as_before(monkeypatch):
+    monkeypatch.delenv("TYT_BRIDGE", raising=False)
+    monkeypatch.delenv("TYT_MEMORY_KEY", raising=False)
+    s, out = _practice()
+    assert out[-1]["type"] == "end" and not any("nine" in t for t in _said(out))
+    assert _end(out)["bridge"] is None
+
+
+def test_offer_after_a_finished_call_keeps_the_real_call_line(on):
+    s, out = _practice()
+    line = _said(out)[-1]
+    assert line.endswith(BRIDGE_OFFER) and "make the real call today" in line and "Bye for now" not in line
+    assert s.stage == "bridge_offer" and _end(out) is None
+    assert "won't listen" in BRIDGE_OFFER and "won't record" in BRIDGE_OFFER
+
+
+def test_nine_then_the_number_then_pound_connects_and_only_the_handoff_carries_it(on):
+    s, _ = _practice()
+    out = s.handle(_k("9"), 115)
+    assert _said(out) == [BRIDGE_ASK.format(key="pound")] and s.stage == "bridge_number"
+    out, t = _type(s, REAL)
+    assert out == []                                   # typing is silent
+    out = s.handle(_k("#"), t)
+    assert _said(out) == [BRIDGE_GO]
+    hand = _end(out)
+    assert hand["bridge_number"] == REAL and hand["bridge"] == "connected"
+    assert REAL not in json.dumps(s.summary()) and REAL not in json.dumps(s.transcript)
+    assert "7365678" not in json.dumps(s.summary())
+
+
+def test_uk_caller_hears_hash(on):
+    s, _ = _practice(number=UK)
+    assert _said(s.handle(_k("9"), 115)) == [BRIDGE_ASK.format(key="hash")]
+
+
+@pytest.mark.parametrize("typed,reason", [("911", "emergency"), ("9005551234", "premium"),
+                                          ("011442071234567", "foreign"), ("2792563226", "self")])
+def test_refused_numbers_end_the_call_and_never_leave(on, typed, reason):
+    s, _ = _practice()
+    s.handle(_k("9"), 115)
+    out, t = _type(s, typed)
+    out = s.handle(_k("#"), t)
+    hand = _end(out)
+    assert hand is not None and "bridge_number" not in hand and hand["bridge"] == reason
+    if reason == "emergency":
+        assert "dial 911 yourself" in _said(out)[-1]
+
+
+def test_an_incomplete_number_gets_one_retry_then_a_goodbye(on):
+    s, _ = _practice()
+    s.handle(_k("9"), 115)
+    out, t = _type(s, "21273")
+    out = s.handle(_k("#"), t)
+    assert _said(out) == [BRIDGE_NO["format"].format(key="pound")] and _end(out) is None
+    out, t = _type(s, "555", t + 1)
+    out = s.handle(_k("#"), t)
+    assert _said(out) == [BRIDGE_GIVE_UP] and "bridge_number" not in _end(out)
+
+
+def test_a_retry_that_is_right_still_connects(on):
+    s, _ = _practice()
+    s.handle(_k("9"), 115)
+    _, t = _type(s, "21273")
+    s.handle(_k("#"), t)
+    _, t = _type(s, REAL, t + 1)
+    assert _end(s.handle(_k("#"), t))["bridge_number"] == REAL
+
+
+def test_silence_after_the_offer_is_a_no(on):
+    s, _ = _practice()
+    assert s.tick(105) == []
+    out = s.tick(100 + 40 + BRIDGE_WAIT_S)
+    assert _said(out) == [mem.NOT_KEPT] and _end(out)["bridge"] == "declined"
+
+
+def test_silence_while_typing_asks_once_then_ends_without_dialling(on):
+    s, _ = _practice()
+    s.handle(_k("9"), 115)
+    _type(s, "212")
+    out = s.tick(200)
+    assert "keypad" in _said(out)[0] and _end(out) is None
+    out = s.tick(300)
+    assert _said(out) == [mem.NOT_KEPT] and "bridge_number" not in _end(out)
+
+
+def test_star_while_typing_stops_and_dials_nothing(on):
+    s, _ = _practice()
+    s.handle(_k("9"), 115)
+    _, t = _type(s, REAL)
+    out = s.handle(_k("*"), t)
+    assert _said(out) == [mem.NOT_KEPT] and "bridge_number" not in _end(out)
+
+
+def test_spoken_yes_asks_for_the_keypad_and_spoken_digits_are_never_dialled(on):
+    s, _ = _practice()
+    assert _said(s.handle(_p("yes please"), 115)) == [BRIDGE_ASK.format(key="pound")]
+    out = s.handle(_p("two one two seven three six five six seven eight"), 125)
+    assert "keypad" in _said(out)[0] and _end(out) is None and s._typed == ""
+
+
+def test_spoken_no_ends(on):
+    s, _ = _practice()
+    out = s.handle(_p("no thanks"), 115)
+    assert _said(out) == [mem.NOT_KEPT] and _end(out)["bridge"] == "declined"
+
+
+def test_a_nine_before_the_offer_is_said_is_not_an_answer(on):
+    s, out = _practice()
+    lead = _said(out)[-1][:-len(BRIDGE_OFFER)]
+    assert lead.strip()
+    assert s.handle(_k("9"), 100.1) == [] and s.stage == "bridge_offer"
+
+
+def test_no_offer_after_a_hard_call(on):
+    s, out = _practice(guess="three", after="nine")
+    assert not any("press nine" in t for t in _said(out)) and _end(out) is not None
+
+
+@pytest.mark.parametrize("number", ["anonymous", "", "+33612345678"])
+def test_no_offer_when_the_line_cannot_tell_the_country(on, number):
+    s, out = _practice(number=number)
+    assert not any("press nine" in t for t in _said(out))
+
+
+def test_no_offer_once_the_caller_has_had_today_s_bridge(on):
+    b.allow(CALLER_US, REAL, OWN)
+    s, out = _practice()
+    assert not any("press nine" in t for t in _said(out))
+
+
+def test_star_mid_practice_gets_no_offer(on):
+    s = Session(memory=None)
+    s.handle({"type": "setup", "from": CALLER_US}, 0)
+    s.handle(_k("1"), 20)
+    s.handle(_p("seven"), 40)
+    out = s.handle(_k("*"), 45)
+    assert not any("press nine" in t for t in _said(out))
+
+
+def test_after_the_remember_offer_comes_the_bridge(on):
+    memory = Memory(DictStore(), "k")
+    s, out = _practice(memory=memory)
+    assert _said(out)[-1].endswith(mem.OFFER)
+    out = s.handle(_k("1"), 110)
+    line = _said(out)[-1]
+    assert line.startswith(mem.KEPT[:-len(" Bye for now.")]) and line.endswith(BRIDGE_OFFER)
+
+
+def test_star_at_the_remember_offer_gets_no_bridge(on):
+    s, _ = _practice(memory=Memory(DictStore(), "k"))
+    out = s.handle(_k("*"), 105)
+    assert _said(out) == [mem.NOT_KEPT] and _end(out) is not None
+
+
+def test_the_session_handoff_dials_through_after(monkeypatch, on):
+    s, _ = _practice()
+    s.handle(_k("9"), 115)
+    _, t = _type(s, REAL)
+    hand = [m for m in s.handle(_k("#"), t) if m["type"] == "end"][0]["handoffData"]
+    c = _client(monkeypatch)
+    r = c.post("/after", data={"From": CALLER_US, "HandoffData": hand})
+    assert "<Number>+12127365678</Number>" in r.text and "record" not in r.text.lower()

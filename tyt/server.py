@@ -118,7 +118,7 @@ def twiml(host: str, caller: str = "") -> str:
 
 def bridge_on() -> bool:
     """The bridge to the real number is off unless TYT_BRIDGE=1."""
-    return os.environ.get("TYT_BRIDGE") == "1"
+    return bridge.on()
 
 
 HANGUP_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>'
@@ -169,11 +169,11 @@ async def after(request: Request) -> Response:
         hand = json.loads(str(form.get("HandoffData") or "{}"))
     except ValueError:
         hand = {}
-    typed = hand.get("bridge") if isinstance(hand, dict) else None
+    typed = hand.get("bridge_number") if isinstance(hand, dict) else None
     caller = str(form.get("From", ""))
     if not isinstance(typed, str) or not typed:
         return Response(HANGUP_TWIML, media_type="application/xml")
-    v = bridge.allow(caller, typed, os.environ.get("TYT_NUMBER", ""))
+    v = bridge.allow(caller, typed, bridge.own_number())
     log.info("bridge %s %s", v.reason, bridge.tag(v.e164) if v.e164 else "-")
     if not v.ok:
         return Response(HANGUP_TWIML, media_type="application/xml")

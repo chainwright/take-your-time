@@ -35,7 +35,7 @@ TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
 from .normalize import collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks
 from .receptionist import SCENARIOS, Call, Scenario, scenario_for, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
-from . import care, own
+from . import bridge, care, own
 from . import memory as mem
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
@@ -107,6 +107,28 @@ CLOSE_S = 1.5
 BARE_NO_S = 3.0
 HUSH_TAIL_S = 2.0   # our clock of when the line stops talking is an estimate: speech may run a little longer
 REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
+# The bridge (tyt/bridge.py, off unless TYT_BRIDGE=1): after a practice call that did not go
+# hard, the line offers to connect the caller to the real number and step out. It hears none of
+# that call and records none of it. The typed number goes to the server in handoffData only:
+# never into summary(), the transcript or a log line.
+BRIDGE_OFFER = ("One more thing. If you'd like to make the real call now, press nine. "
+                "I'll connect you and step out. I won't listen and I won't record. Or just hang up.")
+BRIDGE_ASK = "Type their number, then the {key} key."
+BRIDGE_ASK_AGAIN = "Type their number on the keypad, then the {key} key. Or press star to stop."
+BRIDGE_GO = "Connecting you now. You've just practised this. Good luck."
+BRIDGE_NO = {
+    "format": "That number looks incomplete. Type it again, then the {key} key.",
+    "emergency": "I can't connect that one. If it's an emergency, hang up and dial {emergency} yourself now.",
+    "foreign": "I can only connect ordinary numbers in your own country. This one is yours to dial. Bye for now.",
+    "premium": "I can only connect ordinary numbers in your own country. This one is yours to dial. Bye for now.",
+    "self": "That's this line's own number. Bye for now.",
+    "cap": "I've already connected a call today, so this one is yours to dial. Bye for now.",
+    "anonymous": "I can't connect from a withheld number. This one is yours to dial. Bye for now.",
+}
+BRIDGE_GIVE_UP = "I couldn't connect that one. It's yours to dial. Bye for now."
+BRIDGE_WAIT_S = 10.0     # after the offer: silence is a no, as after "Want me to remember…?"
+BRIDGE_DIGIT_S = 20.0    # between keys while typing the number; once more, then goodbye
+BRIDGE_MAX_DIGITS = 16
 REMEMBER_WAIT_S = 10.0   # after "Want me to remember…? Press 1. Or just hang up.": silence is a no
 
 # Saying it first (judge_r1 ADV-DISC-7). Telling the listener "I have a stammer" at the start
@@ -228,6 +250,13 @@ class Session:
     _disclose: str = ""          # "", "offered", "taken", "skipped": the say-it-first offer, once per call
     _disclose_hold: float = 0.0       # the floor's hold when the offer was made: a new one is "hold on"
     _disclose_until: float = 0.0
+    bridge: str = ""             # "", "offered", "typing", "connected", or the reason it was refused: no digits
+    _typed: str = ""             # the number as typed; leaves only in the end message's handoffData
+    _bridge_until: float = 0.0
+    _bridge_nudged: bool = False
+    _bridge_tries: int = 0
+    _bridge_ok: bool = False     # this goodbye may carry the offer (a finished call that did not go hard)
+    _bridge_from: float = 0.0    # keys before the offer is being said are not an answer to it
 
 
     @property
@@ -294,6 +323,8 @@ class Session:
             return self._run(self.floor.on_interrupt(msg.get("utteranceUntilInterrupt", ""), now), now)
         if kind == "dtmf":
             digit = str(msg.get("digit", ""))
+            if self.stage in ("bridge_offer", "bridge_number"):
+                return self._bridge_key(digit, now)
             if self.stage == "support" and digit != "*":
                 return []
             if self.stage == "stepped_out" and digit != "*":
@@ -366,6 +397,13 @@ class Session:
             return self._key_reply("1", now)
         if self.stage == "remember" and now >= self._remember_until:
             return self._remembered(False, now)
+        if self.stage in ("bridge_offer", "bridge_number") and now >= self._bridge_until:
+            if self.stage == "bridge_number" and not self._bridge_nudged:
+                self._bridge_nudged = True
+                return self._bridge_say(BRIDGE_ASK_AGAIN.format(key=self._hash_key()), BRIDGE_DIGIT_S, now)
+            return self._bridge_end(mem.NOT_KEPT, now)
+        if self.stage in ("bridge_offer", "bridge_number"):
+            return []
         if self.stage == "disclose_offer" and self._disclose_due(now):
             self._disclose = "skipped"
             return self._put_through(now)
@@ -407,7 +445,7 @@ class Session:
         return self._run([Action("reply", f"[key] {digit}")], now)
 
     def _wanted_patience(self) -> str:
-        if self.stage in ("offer_level", "remember", "disclose_offer"):
+        if self.stage in ("offer_level", "remember", "disclose_offer", "bridge_offer", "bridge_number"):
             return "quick"
         if self.stage == "call" and self.call and self.call.stage == "confirm_dob":
             return "quick"
@@ -626,6 +664,8 @@ class Session:
     def _turn(self, said: str, now: float, at: Optional[float] = None) -> List[dict]:
         at = now if at is None else at
         keyed = said.startswith("[key]")
+        if self.stage in ("bridge_offer", "bridge_number"):
+            return self._bridge_turn(said, now)
         if self.stage == "stepped_out":
             pick = care.choice(said)
             if pick == "go":
@@ -1012,8 +1052,11 @@ class Session:
         """Say goodbye. Once a practice call has been carried to its end, every way out,
         star included, keeps the pointer to the real call (it used to be lost on star)."""
         if self.stage == "remember":
+            self._bridge_ok = False            # star over "Want me to remember…?" is a stop
             return self._remembered(False, now)
         hard = (bool(self.felts) and self.felts[-1] in ("worse", "hard")) or self.stage == "stepped_out"
+        self._bridge_ok = (not early and not hard and self.calls_done >= 1
+                           and self.stage not in ("support", "urgent", "stepped_out"))
         self.ended = self.ended or ("stopped" if self.stage == "stepped_out" else "star" if early else "done")
         if self.stage in ("support", "urgent"):
             bye = care.SUPPORT_STAR
@@ -1026,10 +1069,7 @@ class Session:
             bye = f"{lead} {(BYE_HARD_AFTER if named else BYE_HARD) if hard else (BYE_AFTER if named else BYE)}".strip()
         if self._may_remember():
             return self._ask_remember(bye, now)
-        self.stage = "over"
-        out = self._say(bye, now)
-        out.append({"type": "end", "handoffData": json.dumps(self.summary())})
-        return out
+        return self._close(bye, now)
 
     # remembering the caller, only if they ask (tyt/memory.py) ---------------
     def _may_remember(self) -> bool:
@@ -1054,10 +1094,86 @@ class Session:
             before = self.recalled["practices"] if self.recalled else 0
             kept = self.memory.keep(self.caller, self.today, self.scenario_key, self.prediction,
                                     self.afters[-1], self.felts[-1], before + max(1, self.calls_done))
+        return self._close(mem.KEPT if kept else mem.NOT_KEPT, now)
+
+    # the bridge to the real call (tyt/bridge.py) -------------------------------
+    def _close(self, bye: str, now: float) -> List[dict]:
+        """The last line of the call; after a call that did not go hard, it offers the bridge."""
+        if not (self._bridge_ok and bridge.offerable(self.caller)):
+            return self._bridge_end(bye, now)
+        lead = bye[:-len(" Bye for now.")] if bye.endswith(" Bye for now.") else ""
+        self.stage, self.bridge = "bridge_offer", "offered"
+        self._bridge_from = now + len(lead.split()) / WORDS_PER_SECOND
+        self.floor.unfinished = _offer_unfinished
+        return self._bridge_say(f"{lead} {BRIDGE_OFFER}".strip(), BRIDGE_WAIT_S, now)
+
+    def _hash_key(self) -> str:
+        return "pound" if self.us else "hash"
+
+    def _bridge_say(self, line: str, wait: float, now: float) -> List[dict]:
+        self._bridge_until = now + len(line.split()) / WORDS_PER_SECOND + wait
+        self.floor.hold(now, self._bridge_until - now + 60.0)   # no "I'm still here" over this
+        return self._say(line, now, keep=False)
+
+    def _bridge_key(self, digit: str, now: float) -> List[dict]:
+        if digit == "*":
+            return self._bridge_end(mem.NOT_KEPT, now)
+        if self.stage == "bridge_offer":
+            if now < self._bridge_from:
+                return []
+            return self._bridge_start(now) if digit == "9" else \
+                self._bridge_say("Press nine to be connected, or just hang up.", BRIDGE_WAIT_S, now)
+        if digit == "#":
+            return self._bridge_dial(now)
+        if digit.isdigit() and len(self._typed) < BRIDGE_MAX_DIGITS:
+            self._typed += digit
+        self._bridge_until = max(self._bridge_until, now + BRIDGE_DIGIT_S)
+        return []
+
+    def _bridge_start(self, now: float) -> List[dict]:
+        self.stage, self.bridge, self._typed = "bridge_number", "typing", ""
+        return self._bridge_say(BRIDGE_ASK.format(key=self._hash_key()), BRIDGE_DIGIT_S, now)
+
+    def _bridge_dial(self, now: float) -> List[dict]:
+        v = bridge.check(self.caller, self._typed, bridge.own_number())
+        if v.ok and not bridge.offerable(self.caller):
+            v = bridge.Verdict(False, "cap")
+        if v.ok:
+            self.bridge = "connected"
+            return self._bridge_end(BRIDGE_GO, now, typed=self._typed)
+        self._typed = ""
+        if v.reason == "format":
+            self._bridge_tries += 1
+            if self._bridge_tries < 2:
+                return self._bridge_say(BRIDGE_NO["format"].format(key=self._hash_key()), BRIDGE_DIGIT_S, now)
+            self.bridge = "format"
+            return self._bridge_end(BRIDGE_GIVE_UP, now)
+        self.bridge = v.reason
+        return self._bridge_end(BRIDGE_NO[v.reason].format(emergency=own.emergency_number(self.caller)), now)
+
+    def _bridge_end(self, line: str, now: float, typed: str = "") -> List[dict]:
+        """Say the last line and end. Only a number the line will connect leaves, in handoffData."""
+        if self.bridge in ("offered", "typing"):
+            self.bridge = "declined"
         self.stage = "over"
-        out = self._say(mem.KEPT if kept else mem.NOT_KEPT, now)
-        out.append({"type": "end", "handoffData": json.dumps(self.summary())})
+        out = self._say(line, now)
+        hand = self.summary()
+        if typed:
+            hand["bridge_number"] = typed
+        out.append({"type": "end", "handoffData": json.dumps(hand)})
         return out
+
+    def _bridge_turn(self, said: str, now: float) -> List[dict]:
+        """Words while the offer is open. The number itself is typed: a misheard digit would
+        ring a stranger, so spoken numbers are never dialled."""
+        words = set(tokens(collapse(said)))
+        if _no(said) or _BYE.search(" ".join(tokens(collapse(said)))) or (words and words <= _THANKS):
+            return self._bridge_end(mem.NOT_KEPT, now)
+        if self.stage == "bridge_offer" and _yes(said):
+            return self._bridge_start(now)
+        if self.stage == "bridge_offer":
+            return self._bridge_say("Press nine to be connected, or just hang up.", BRIDGE_WAIT_S, now)
+        return self._bridge_say(BRIDGE_ASK_AGAIN.format(key=self._hash_key()), BRIDGE_DIGIT_S, now)
 
     def diagnostics(self) -> dict:
         """Counts for the call log: how Relay reported this call. No words."""
@@ -1079,6 +1195,7 @@ class Session:
             "stepped_out": self.stepped_out,
             "ended": self.ended,
             "requests": len(c.requests) if c else 0,
+            "bridge": self.bridge or None,      # what came of the offer; never the number
         }
 
 
