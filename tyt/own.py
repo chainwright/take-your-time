@@ -273,7 +273,7 @@ class ClaudeFiller:
         import anthropic
         self.anthropic = anthropic
         self.client = anthropic.AsyncAnthropic(timeout=timeout_s, max_retries=0, **_kept_open(anthropic))
-        self.model = os.environ.get("TYT_MODEL", "claude-opus-5-5")
+        self.model = os.environ.get("TYT_MODEL", "claude-haiku-5-5")
         self.timeout_s = timeout_s
 
     async def fill(self, said: str) -> Optional[Scenario]:
