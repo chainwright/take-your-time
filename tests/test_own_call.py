@@ -345,16 +345,45 @@ def test_words_that_name_no_call_are_asked_once_more_then_the_front_desk_plays()
     assert said(s.handle(p("Sam Lee"), 40)) == [own.GENERAL.done + " Anything else?"]
 
 
-def test_an_emergency_is_not_rehearsed_and_the_model_is_never_asked():
+@pytest.mark.parametrize("caller,number", [("+15551234567", "911"), ("+447700900123", "999"),
+                                           ("", "your local emergency number: 999 in the UK, 911 in the US")])
+def test_an_emergency_gets_where_help_is_and_the_model_is_never_asked(caller, number):
     s = Session(today=TODAY)
-    s.handle({"type": "setup"}, 0)
+    s.handle({"type": "setup", "from": caller}, 0)
     s.handle({"type": "dtmf", "digit": "4"}, 1)
     out = s.handle(p("my dad's collapsed, I need an ambulance"), 10)
-    assert said(out) == [URGENT] and out[-1]["type"] == "end"
-    assert not any("_fill" in m for m in out) and s.stage == "over"
+    assert said(out) == [URGENT.format(number=number)]
+    assert said(out)[0].startswith(f"If someone is in danger right now, hang up and call {number}.")
+    assert "press one" in said(out)[0]
+    assert not any("_fill" in m for m in out) and not any(m["type"] == "end" for m in out)
+    assert s.stage == "urgent" and s.summary()["ended"] == "urgent"
+
+
+def test_after_the_emergency_line_silence_never_ends_the_practice_and_star_does():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "from": "+447700900123"}, 0)
+    s.handle({"type": "dtmf", "digit": "4"}, 1)
+    s.handle(p("my daughter got hurt at PE, I need to ring the school"), 10)
+    heard = []
+    for t in range(11, 600):
+        heard += said(s.tick(float(t)))
+    assert heard == [own.URGENT_AGAIN.format(number="999")] and s.stage == "urgent"   # said once, no nudges
+    out = s.handle({"type": "dtmf", "digit": "*"}, 601)
+    assert said(out) == ["Okay. You can call back any time."] and out[-1]["type"] == "end"
     assert json.loads(out[-1]["handoffData"])["ended"] == "urgent"
-    assert URGENT == ("That sounds urgent. Please hang up and call 999, or 911 in the US, now. "
-                      "This is only a practice line.")
+
+
+@pytest.mark.parametrize("answer", [{"type": "dtmf", "digit": "1"}, p("Yes, I want to practise it.")])
+def test_press_one_after_the_emergency_line_practises_the_call_the_caller_described(answer):
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "from": "+15551234567"}, 0)
+    s.handle({"type": "dtmf", "digit": "4"}, 1)
+    words = "my daughter got hurt at PE, I need to ring the school"
+    assert own.urgent(words)
+    assert not any("_fill" in m for m in s.handle(p(words), 10))
+    out = s.handle(answer, 30)
+    assert said(out) == [ASK_PREDICT] and out[-1]["_fill"] == words and s.stage == "predict"
+    assert s.summary()["ended"] == "" and s._urgent_said == ""
 
 
 def test_crisis_words_about_the_caller_get_the_support_numbers_not_a_rehearsal():
@@ -565,6 +594,9 @@ def test_server_emergency_never_reaches_the_model(monkeypatch):
         ws.send_json({"type": "dtmf", "digit": "4"})
         ws.receive_json()
         ws.send_json({"type": "prompt", "voicePrompt": "someone is hurt, I need an ambulance", "last": True})
+        first = ws.receive_json()
+        ws.send_json({"type": "dtmf", "digit": "*"})
         msgs = [ws.receive_json() for _ in range(2)]
-    assert msgs[0]["token"] == URGENT and msgs[1]["type"] == "end"
+    assert first["token"] == URGENT.format(number=own.emergency_number(""))
+    assert msgs[0]["token"] == "Okay. You can call back any time." and msgs[1]["type"] == "end"
     assert f.asked == []

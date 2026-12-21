@@ -1,8 +1,8 @@
 """The practice receptionist: one rehearsal call, slot by slot.
 
 Slots are the parts of a real call that people who stammer name as hardest:
-the opening reason, their name, date of birth (STAMMA 2025: 94% find ID words
-hard). The receptionist never finishes a word, never comments on fluency, and
+the opening reason, their name, date of birth (in STAMMA's 2025 survey, giving
+information was among the hardest parts of a call). The receptionist never finishes a word, never comments on fluency, and
 confirms numbers by reading back what it understood, the way a good agent does,
 instead of "sorry, can you repeat that?".
 
@@ -24,15 +24,18 @@ BANNED = [
     r"\bspit it out\b", r"\bwell done\b", r"\bgreat job\b", r"\bfluent",
     r"\bsmooth(ly)?\b", r"\bslow down\b", r"\bsuffer", r"\bovercome\b",
     r"\bcure\b", r"\bforgot(ten)? your (own )?name\b",
-    # SLP review r1 (word audit, line 10): verdicts on the person or their speech, and hurry-ups
+    # judge review r1 (word audit, line 10): verdicts on the person or their speech, and hurry-ups
     r"\bbrave", r"\binspir", r"\bdon't worry\b", r"\bnervous\b", r"\bare you (still )?there\b",
     r"\byou sound\b", r"\byour speech\b", r"\beveryone stammers\b", r"\byou did it\b", r"\bproud\b",
     r"\bhurry\b", r"\bcome on\b", r"\bbe quick\b",
+    # judge review r2 (W3): heard as a polite "slow down", a comment on the caller. The coach's
+    # "Take the time you need" (STAMMA's listener wording) is not caught by these.
+    r"\bno rush\b", r"\btake your time\b", r"\bin your own time\b",
 ]
 
 
 def check_wording(text: str) -> List[str]:
-    """Phrases the line must never say (STAMMA editorial guidance)."""
+    """Phrases the line must never say (BANNED above)."""
     return [p for p in BANNED if re.search(p, text, re.I)]
 
 
@@ -121,7 +124,7 @@ def scenario_for(key: str, us: bool = False) -> Scenario:
 # Lines every scenario shares, per level. Level 2 is a receptionist with a queue: fewer
 # words, no small talk, still polite. What does not change with the level is the line's
 # patience: the floor holder, the silence ladder and Relay's turn settings are the same.
-# No "hello? are you there?", no "say again?": the SLP review puts those a level higher,
+# No "hello? are you there?", no "say again?": judge review r1 puts those a level higher,
 # and this line does not go there.
 LINES = {
     1: {"keypad": "Say it, or type it on the keypad: day, month, year, then hash.",
@@ -211,8 +214,8 @@ class Call:
                 self.dob_options = parse_date(turn, self.today, self.us)
                 self.dob_raw = turn
             if not self.dob_options:
-                # Not "please repeat": ask for the part we lack, kindly. (Wording from the SLP
-                # review: "take your time" from the receptionist reads as a comment on the caller.)
+                # Not "please repeat": ask for the part we lack, kindly. (Wording from judge
+                # review r1: "take your time" from the receptionist reads as a comment on the caller.)
                 return self._line("missed")
             self.stage = "confirm_dob"
             return self._line("readback", date=self.dob_options[0].text)

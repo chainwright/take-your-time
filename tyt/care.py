@@ -3,7 +3,7 @@
 It is a practice line, not a therapist. It notices a small set of plain phrases, stops the
 role-play, and hands the choice back: a pause, carry on, or finish. It gives no advice,
 names no feelings and makes no guess about the person. For the short crisis lexicon it
-says the words the speech-and-language-therapy review wrote (judge_r1 R13, ADV-13-2),
+says the words judge review r1 wrote (judge_r1 R13, ADV-13-2),
 offers nothing else, stays a while and ends.
 
 Everything here is a fixed sentence: nothing on this path is reworded by a model.
@@ -17,7 +17,7 @@ from .normalize import FILLERS
 
 # ------------------------------------------------------------------- the line's words
 STEP_OUT = ("Okay. I've stopped the practice call. Take all the time you need. "
-            "You can pause, carry on, or finish: press two, one, or star, or just tell me.")
+            "Press one to carry on, two for a pause, or star to finish. Or just tell me.")
 HELP_OUT = "Okay. I've stopped the practice call for a moment. {hint} Press one to carry on, two for a pause, or star to finish."
 HINTS = {
     "menu": "First you choose a call to practise: a pharmacy, a doctor, a bank, or your own.",
@@ -34,17 +34,25 @@ HINTS = {
 }
 BACK = "Okay. Back to the call."
 PAUSED = "Of course. I'll wait. Press one when you'd like to carry on."
-KEYS = "Press two for a pause, one to carry on, or star to finish."
+KEYS = "Press one to carry on, two for a pause, or star to finish."
 
+# The line does not end a call on someone who has just said this (judge review r2, W10): it stays
+# until they press star or hang up, or until the call cap (server.CALL_CAP_S) ends every call.
 CRISIS = ("It sounds like things are really hard right now. This line is a practice tool and can't support "
-          "you with that. In the US you can call or text 988; in the UK, Samaritans on 116 123. If you're in "
-          "danger, call emergency services. I'll stay on the line while you note that.")
-SUPPORT_AGAIN = ("The numbers again. In the US, call or text 988. In the UK, Samaritans on 116 123. "
-                 "I'll stay on the line a little longer.")
-SUPPORT_BYE = ("I'm going to end this call now. The numbers once more: 988 in the US, "
-               "and Samaritans on 116 123 in the UK. You can call this line back any time.")
+          "you with that. In the US you can call or text 988; in the UK, Samaritans on 116 123. If you're "
+          "under eighteen in the UK, Childline is 0800 1111. Anywhere else, your local emergency number. If you're "
+          "in danger, call emergency services. "
+          "I'll stay on the line. Press star when you're ready to hang up.")
+SUPPORT_AGAIN = ("The numbers again. In the US, call or text 988. In the UK, Samaritans on 116 123, "
+                 "or Childline on 0800 1111 if you're under eighteen. I'm still on the line.")
+SUPPORT_STILL = ("I'll stay on the line. Press star when you're ready to hang up. The numbers once more: "
+                 "988 in the US, Samaritans on 116 123 in the UK, Childline on 0800 1111.")
+SUPPORT_TIME_UP = ("This line can only stay open so long, so the call ends here. The numbers once more: "
+                   "988 in the US, Samaritans on 116 123 in the UK, Childline on 0800 1111. "
+                   "You can call this line back any time.")
 SUPPORT_STAR = "Okay. You can call back any time."
-SUPPORT_STAY_S = 45.0     # silence the line keeps after the crisis words, so the numbers can be written down
+SUPPORT_STAY_S = 45.0     # quiet after the crisis words, so the numbers can be written down
+SUPPORT_REPEAT_S = 300.0  # then SUPPORT_STILL every five minutes, so the open line is not mistaken for a dead one
 
 # --------------------------------------------------------------------- what it listens for
 _CANT = r"(?:can't|cant|cannot|can not)"

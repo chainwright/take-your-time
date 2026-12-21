@@ -114,7 +114,7 @@ def test_opening_discloses_ai_names_the_caller_says_time_and_stop():
     assert all(k in low for k in ("one", "two", "three"))
 
 
-def test_receptionist_speaks_by_about_15_seconds_after_pickup():
+def test_receptionist_speaks_by_about_18_seconds_after_pickup():
     """Pickup -> intro -> one key -> prediction -> one key -> ring -> receptionist.
     Speech timed at the floor's own conservative 2.4 words/s, keys pressed as soon as
     each line ends (the old opening took about 40 s: 3 questions and 99 words)."""
@@ -126,7 +126,7 @@ def test_receptionist_speaks_by_about_15_seconds_after_pickup():
     out = s.handle({"type": "dtmf", "digit": "6"}, t)
     t += RING_S
     assert "Riverside Pharmacy" in said(out)[0]
-    assert t <= 16.0, t
+    assert t <= 18.0, t      # 16 s before W1 made the stop rule four words longer
 
 
 def test_prediction_is_one_key_and_ten_is_one_then_zero():
@@ -184,7 +184,7 @@ def test_no_ring_without_a_public_host_and_one_voice_when_switched_off(monkeypat
 
 def test_nudges_at_the_dob_question_never_mention_keys():
     """Silence after "your date of birth?": the STAMMA ladder, but no keypad and no
-    "press two twice" (keys there are the date, and the keypad is never offered mid-block)."""
+    "press two" (keys there are the date, and the keypad is never offered mid-block)."""
     s = Session(today=TODAY)
     _to_receptionist(s)
     s.handle(p("repeat prescription"), 10)
@@ -283,3 +283,24 @@ def test_a_spelled_name_is_taken_at_once_and_the_call_moves_on():
     out = caller("Harper. H, A, R, P, E, R.", 35.0)
     assert s.call.name == "Harper" and s.call.stage == "dob"
     assert "date of birth" in said(out)[0]
+
+
+def test_press_two_is_offered_only_where_two_means_more_time():
+    """At the menu two is the doctor's call and in the prediction it is a number, so the
+    second nudge offers no key there. During the practice call one two asks for more time."""
+    s = Session(today=TODAY)
+    s.handle({"type": "setup"}, 0)
+    out = []
+    for t in range(1, 200):
+        out += s.tick(float(t))
+    assert NUDGE_2 not in said(out) and NUDGE_2_TYPING in said(out) and s.stage == "menu"
+    assert "press two" in NUDGE_2 and "twice" not in NUDGE_2 and "two" not in NUDGE_2_TYPING
+
+
+def test_the_receptionist_may_not_say_no_rush_or_take_your_time_but_the_coach_says_take_the_time_you_need():
+    from tyt.receptionist import check_wording
+    from tyt.session import DISCLOSE_ACK, OWN_ASK
+    for bad in ("No rush at all.", "Take your time.", "In your own time, then."):
+        assert check_wording(bad), bad
+    assert not check_wording(DISCLOSE_ACK) and not check_wording(OWN_ASK) and not check_wording(INTRO)
+    assert "Press star at any time to stop." in INTRO

@@ -39,15 +39,16 @@ from . import care, own
 from . import memory as mem
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
-# The fourth choice cost the line's own name and two words of "star ends the call": the
-# receptionist of a one-key call still speaks within 16 s of pickup (27 words of welcome at most).
+# The fourth choice cost the line's own name and two words of "star ends the call". "Press star
+# at any time to stop" (judge review r2, W1: "Star to stop" was heard as "Start a stop") puts
+# four words back: the receptionist of a one-key call speaks about 17.5 s after pickup.
 INTRO = ("An AI practice line for people who stammer. "
-         "Take all the time you need. Star to stop. "
+         "Take all the time you need. Press star at any time to stop. "
          "One: pharmacy. Two: doctor. Three: bank. Four: your own call.")
 ASK_PREDICT = "Zero to ten: how badly might it go?"
 # After the call the coach puts the guess and the rating side by side, says what the gap
 # means for the real call, and offers one more go. A harder level is offered only when the
-# call went no worse than feared (SLP review r1, ADV-13-6); otherwise the same call again.
+# call went no worse than feared (judge review r1, ADV-13-6); otherwise the same call again.
 ASK_AFTER = "Zero to ten, or in your own words: how badly did it go?"
 ASK_AFTER_SECOND = "Zero to ten, or in your own words: how badly did that one go?"
 OFFER_BUSIER = ("Want the same call again with a busier receptionist? Brisker, never rude, and I still wait "
@@ -64,7 +65,7 @@ BYE_FIRST_CALL_UNFINISHED = "Okay, stopping here. You can call back any time."
 BYE_STAR = "Okay, stopping here. If you'd like to try the real call, now is a good time. You can call back any time."
 BYE_STAR_MID_SECOND = "Okay, stopping here. When you're ready, try the real call. You can call back any time."
 BYE_STAR_HARD = "Okay, stopping here. The real call can wait until you choose. You can call back any time."
-BYE = "When you're ready, try the real call. Bye for now."
+BYE = "If you can, make the real call today, while this one is fresh. Bye for now."
 BYE_HARD = "The real call can wait until you choose. You can call back any time. Bye for now."
 # After a sentence that has just named the real call, the goodbye does not name it again.
 BYE_AFTER = "Try it when you're ready. Bye for now."
@@ -77,10 +78,11 @@ MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "ph
               "bank": "bank", "card": "bank",
               "own": "own", "else": "own", "other": "own", "four": "own", "4": "own"}
 # Your own call (tyt/own.py). Fixed words: nothing here is written by a model.
-OWN_ASK = "Tell me who you need to ring, and what for. A few words is plenty. Take your time."
+OWN_ASK = "Tell me who you need to ring, and what for. A few words is plenty. Take the time you need."
 OWN_AGAIN = "Just a few words is fine: who you're ringing, and what it's about."
 RINGING = "Okay, ringing them now."
 URGENT = own.URGENT_LINE
+URGENT_WAIT_S = 20.0      # after the emergency line, quiet this long, then the two keys once more
 # After the ring, the longest the line waits for the model's scenario before the built-in one.
 OWN_WAIT_S = 2.0
 ONE_WAIT_S = 1.5    # after "1" in the prediction, wait this long for a "0" (ten)
@@ -108,14 +110,15 @@ REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belong
 REMEMBER_WAIT_S = 10.0   # after "Want me to remember…? Press 1. Or just hang up.": silence is a no
 
 # Saying it first (judge_r1 ADV-DISC-7). Telling the listener "I have a stammer" at the start
-# of a call is a skill speech and language therapists teach, and listeners rate a speaker who
-# says it at the start more favourably (AJSLP 2022, doi 10.1044/2022_AJSLP-22-00048). STAMMA's
+# of a call is a skill speech and language therapists teach. Byrd, McGill, Gkalitsiou &
+# Cappellini 2017, AJSLP 26(1):69–80 (n=173; listeners more often rated speakers who said they
+# stutter, at the start of the video, as friendly, outgoing and confident). STAMMA's
 # guidance gives the listener's half: "Take the time you need, I'm listening." So before the
 # first practice call, once, the coach offers the line and the caller may take it or not.
 # Silence or any other key is a no and costs DISCLOSE_WAIT_S after the offer; nothing is asked
 # twice, nothing about it is kept, and the busier or same-again call is not offered it again.
 # The receptionist's answer is fixed text: never re-worded, never sent to the model. Her "take
-# the time you need" answers the caller's own words; unasked, the SLP review found that it reads
+# the time you need" answers the caller's own words; unasked, judge review r1 found that it reads
 # as a comment on the caller (receptionist.py, the missed-date line), so it is said nowhere else.
 DISCLOSE_LINE = {False: "I have a stammer, so I may take a little longer.",
                  True: "I stutter, so I may take a little longer."}      # a caller on a US number
@@ -171,7 +174,7 @@ def _env_voice(name: str, default: str) -> str:
 @dataclass
 class Session:
     today: date = field(default_factory=date.today)
-    stage: str = "menu"          # menu, describe, predict, disclose_offer, ringing, disclose, call, debrief, offer_level, remember, over
+    stage: str = "menu"          # menu, describe, urgent, predict, disclose_offer, ringing, disclose, call, debrief, offer_level, remember, over
     call: Optional[Call] = None
     floor: Floor = field(default_factory=lambda: Floor(unfinished=_only_empty))
     prediction: Optional[int] = None
@@ -209,6 +212,8 @@ class Session:
     _line: tuple = (MENU_PROMPT, "coach")       # the last question, and who asked it
     _back: str = ""              # the stage the caller stepped out of
     _support_until: float = 0.0
+    _urgent_said: str = ""        # the words that sounded like an emergency, held for "press one" only
+    _urgent_until: float = 0.0
     _support_again: bool = False
     _closed_at: float = -1e9     # when the receptionist last said goodbye
     own: Optional[Scenario] = None           # your own call: the scenario it is played with
@@ -295,7 +300,7 @@ class Session:
                 return self._key_reply(digit, now)
             if self.stage in ("predict", "debrief") and digit.isdigit():
                 return self._predict_key(digit, now)
-            if self.stage in ("menu", "predict", "disclose_offer", "debrief", "offer_level", "remember") \
+            if self.stage in ("menu", "predict", "disclose_offer", "debrief", "offer_level", "remember", "urgent") \
                     and digit not in ("*",):
                 return self._key_reply(digit, now)
             return self._run(self.floor.on_dtmf(digit, now), now)
@@ -348,8 +353,9 @@ class Session:
         """The call has run as long as one line can give anyone (server.CALL_CAP_S)."""
         if self.stage == "over":
             return []
+        line = care.SUPPORT_TIME_UP if self.stage == "support" else TIME_UP
         self.stage = "over"
-        out = self._say(TIME_UP, now, keep=False)
+        out = self._say(line, now, keep=False)
         return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
 
     def _tick(self, now: float) -> List[dict]:
@@ -363,10 +369,15 @@ class Session:
         if self.stage == "disclose_offer" and self._disclose_due(now):
             self._disclose = "skipped"
             return self._put_through(now)
+        if self.stage in ("support", "urgent"):
+            self.floor.hold_until = max(self.floor.hold_until, now + 60.0)   # fixed lines only: no nudges
         if self.stage == "support" and now >= self._support_until:
-            self.stage = "over"
-            out = self._say(care.SUPPORT_BYE, now)
-            return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
+            out = self._say(care.SUPPORT_STILL, now)
+            self._support_until = now + len(care.SUPPORT_STILL.split()) / 2.4 + care.SUPPORT_REPEAT_S
+            return out
+        if self.stage == "urgent" and self._urgent_until and now >= self._urgent_until:
+            self._urgent_until = 0.0
+            return self._say(own.URGENT_AGAIN.format(number=own.emergency_number(self.caller)), now)
         if self.floor.reask_due(now):
             again = self._asking()
             if again:
@@ -376,6 +387,8 @@ class Session:
                 if self.stage == "disclose_offer":
                     self._arm_disclose(now)        # the wait starts again from the end of the question
                 return out
+        # "press two" only where two reaches the floor (see _handle): elsewhere it is a menu choice or a number
+        self.floor.keys_taken = self.stage not in ("describe", "disclose", "call")
         return self._run(self.floor.tick(now), now)
 
     # internals ---------------------------------------------------------
@@ -444,7 +457,7 @@ class Session:
         kind = care.signal(said)
         if kind == "crisis":
             return kind
-        if self.stage == "stepped_out":
+        if self.stage in ("stepped_out", "urgent"):
             return None                # there the words are the caller's choice
         if kind == "pause":
             return kind
@@ -510,7 +523,7 @@ class Session:
         return out + self._say(line, now + len(care.BACK.split()) / 2.4, "receptionist", ring=False)
 
     def _support(self, now: float) -> List[dict]:
-        """The crisis words of the SLP review, then quiet, then the end. No level, no real-call pointer."""
+        """The crisis words of judge review r1, then quiet, then the end. No level, no real-call pointer."""
         self.stage, self.ended = "support", "support"
         self._clear_floor()
         out = self._say(care.CRISIS, now)
@@ -623,6 +636,15 @@ class Session:
             if pick == "pause":
                 self.floor.hold(now)
             return out
+        if self.stage == "urgent":
+            if said == "[key] 1" or (not keyed and (_yes(said) or "practi" in said.lower())):
+                said, self._urgent_said, self.ended = self._urgent_said, "", ""
+                self.stage, self.floor.unfinished = "describe", looks_unfinished
+                return self._own_go(said, now)
+            if self._urgent_until:
+                self._urgent_until = 0.0
+                return self._say(own.URGENT_AGAIN.format(number=own.emergency_number(self.caller)), now)
+            return []
         if self.stage == "support":
             if self._support_again:
                 return []
@@ -837,13 +859,20 @@ class Session:
 
     # your own call (tyt/own.py) ----------------------------------------
     def _describe(self, said: str, now: float) -> List[dict]:
-        """The caller has said who they need to ring. An emergency ends the practice here;
-        words that name no call are asked for once more, then the front desk stands in.
-        The words go to the server once (`_fill`, never logged) and are not kept here."""
+        """The caller has said who they need to ring. Words about an emergency get where help is
+        and a choice, before anything goes to the model; words that name no call are asked for
+        once more, then the front desk stands in. The words go to the server once (`_fill`, never
+        logged) and are not kept here past the call."""
         if own.urgent(said):
-            self.stage, self.ended = "over", "urgent"
-            out = self._say(URGENT, now, keep=False)
-            return out + [{"type": "end", "handoffData": json.dumps(self.summary())}]
+            self.stage, self.ended, self._urgent_said = "urgent", "urgent", said
+            self.floor.unfinished = _only_empty
+            line = URGENT.format(number=own.emergency_number(self.caller))
+            self._urgent_until = now + len(line.split()) / 2.4 + URGENT_WAIT_S
+            self.floor.hold(now, 120.0)
+            return self._say(line, now)
+        return self._own_go(said, now)
+
+    def _own_go(self, said: str, now: float) -> List[dict]:
         fill = own.usable(said)
         if not fill and not self._own_reasked:
             self._own_reasked = True
@@ -887,6 +916,7 @@ class Session:
         return self.own if self.scenario_key == "own" and self.own else scenario_for(self.scenario_key, self.us)
 
     def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
+        answering = self.call.stage == "detail"     # the open question: its answer is never said back
         reply = self.call.hear(said)
         self.floor.collecting_digits = self.call.stage == "dob"
         if not self.floor.collecting_digits:
@@ -898,7 +928,7 @@ class Session:
         out[-1]["_voice"] = {"line": reply, "must_keep": keep.group(0) if keep else
                              ("keypad" if self.call.stage == "dob" and "keypad" in reply else None),
                              "caller": said, "place": self.call.scenario.place,
-                             "manner": self.manner}
+                             "manner": self.manner, "no_echo": answering}
         if self.call.stage == "over":
             self._closed_at = now
             return out + self._debrief(now + len(reply.split()) / 2.4)
@@ -985,7 +1015,7 @@ class Session:
             return self._remembered(False, now)
         hard = (bool(self.felts) and self.felts[-1] in ("worse", "hard")) or self.stage == "stepped_out"
         self.ended = self.ended or ("stopped" if self.stage == "stepped_out" else "star" if early else "done")
-        if self.stage == "support":
+        if self.stage in ("support", "urgent"):
             bye = care.SUPPORT_STAR
         elif early and not self.calls_done:
             bye = BYE_FIRST_CALL_UNFINISHED

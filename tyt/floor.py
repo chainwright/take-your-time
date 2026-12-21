@@ -6,8 +6,11 @@ A caller quoted by STAMMA ("Silence on the line", 2025) sometimes needs
 a caller stuck mid-word. This class sits between Relay and the receptionist:
 
 * a turn that looks unfinished is buffered, not answered;
-* silence is met with STAMMA's ladder (wait at least 15 s, then a short
-  "I'm still here", then an offer to tap twice), and never with a hang-up;
+* silence is met with a ladder timed on STAMMA's advice to call handlers
+  (https://stamma.org/about-us/blog/blog-call-centres-bad-lines-silent-calls, 12 Nov 2024:
+  wait at least 15 seconds, and after another 30 ask the caller to tap if they want you to
+  stay on the line). The words are ours: a short "I'm still here", then an offer of more
+  time. This class never ends a call;
 * the caller can interrupt anything we say;
 * the keypad is offered with the date-of-birth question, never in the
   silence of a block.
@@ -22,8 +25,8 @@ from typing import Callable, List, Optional, Tuple
 
 from .normalize import looks_unfinished
 
-FIRST_NUDGE_S = 15.0      # STAMMA script: wait 15 s before saying anything
-SECOND_NUDGE_S = 45.0     # then +30 s: offer "tap twice"
+FIRST_NUDGE_S = 15.0      # STAMMA (link above): wait at least 15 s before saying anything
+SECOND_NUDGE_S = 45.0     # then +30 s: offer more time on a key
 REPEAT_NUDGE_S = 90.0     # afterwards a quiet reminder every 90 s
 HOLD_EXTRA_S = 120.0      # "2 2" pressed: stay silent this much longer
 DOUBLE_TAP_WINDOW_S = 3.0
@@ -50,11 +53,13 @@ ECHO_MIN_WORDS = 3
 WORDS_PER_SECOND = 2.4    # estimate of our TTS speed, to know when we stopped
 
 NUDGE_1 = "I'm still here. Take all the time you need."
-NUDGE_2 = ("No rush at all. If you'd like me to keep waiting, press two twice. "
+# One key, not two: one keypress is what someone mid-block can manage (judge review r2, W8).
+# "No rush" is gone from both: it reads as a comment on the caller (receptionist.BANNED).
+NUDGE_2 = ("If you'd like me to keep waiting, press two. "
            "Or just carry on whenever you're ready.")
-# While the line is listening for a typed date of birth, digits are the date,
-# so the "press two twice" offer would collide with it (and with "22nd").
-NUDGE_2_TYPING = "No rush at all. Carry on whenever you're ready."
+# Where keys already mean something (the typed date of birth, the menu, the 0 to 10), a
+# "press two" would collide with them, so this nudge offers no key.
+NUDGE_2_TYPING = "Carry on whenever you're ready."
 NUDGE_REPEAT = "Still here, whenever you're ready."
 HOLD_ACK = "Of course. I'll wait."
 
@@ -80,6 +85,7 @@ class Floor:
     hold_until: float = 0.0
     last_dtmf: Optional[tuple] = None
     collecting_digits: bool = False  # set while the date-of-birth question is open: keys are the date
+    keys_taken: bool = False         # the session's own question uses the keys here (menu, 0 to 10, offers)
     keypad_digits: List[str] = field(default_factory=list)
     keypad_times: List[float] = field(default_factory=list)
     tap_held: bool = False            # "2 2" and nothing more while typing was taken as the request for time
@@ -332,9 +338,11 @@ class Floor:
                 self.keypad_times = (self.keypad_times + [now])[-2:]
                 self.tap_held = False
             return []
-        if digit == "2" and self.last_dtmf and self.last_dtmf[0] == "2" \
-                and now - self.last_dtmf[1] <= DOUBLE_TAP_WINDOW_S:
-            self.last_dtmf = None
+        if digit == "2":
+            again = self.last_dtmf and self.last_dtmf[0] == "2" and now - self.last_dtmf[1] <= DOUBLE_TAP_WINDOW_S
+            self.last_dtmf = None if again else (digit, now)
+            if again:
+                return []          # "2 2", the old way to ask: the first two already did it
             self.hold(now)
             return [Action("say", HOLD_ACK)]
         self.last_dtmf = (digit, now)
@@ -376,7 +384,7 @@ class Floor:
         if self.nudges_given == 0 and quiet >= FIRST_NUDGE_S:
             due = NUDGE_1
         elif self.nudges_given == 1 and quiet >= SECOND_NUDGE_S:
-            due = NUDGE_2_TYPING if self.collecting_digits else NUDGE_2
+            due = NUDGE_2_TYPING if self.collecting_digits or self.keys_taken else NUDGE_2
         elif self.nudges_given >= 2 and quiet >= SECOND_NUDGE_S + REPEAT_NUDGE_S * (self.nudges_given - 1):
             due = NUDGE_REPEAT
         if due is None:

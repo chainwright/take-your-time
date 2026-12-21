@@ -83,7 +83,7 @@ def test_a_harder_call_than_expected_gets_its_own_answer_and_no_busier_level():
     out = said(s.handle(p("awful, like an eight"), t))[0]
     assert "Before the call you said 4. Now you say 8." in out
     assert "harder than you expected" in out
-    assert "busier" not in out and "same receptionist" in out        # SLP review: no step up after a hard call
+    assert "busier" not in out and "same receptionist" in out        # judge review r1: no step up after a hard call
     better = said(to_debrief("7")[0].handle(p("a three"), 60))[0]
     assert "busier receptionist" in better
 
