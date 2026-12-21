@@ -447,7 +447,7 @@ def test_own_call_behind_the_other_end():
 
 
 # ---------------------------------------------------------------- the server: the model's scenario over the websocket
-def _relay_own_call(monkeypatch, filler, words=SAID):
+def _relay_own_call(monkeypatch, filler, words=SAID, voices=False):
     import os
     os.environ.setdefault("TYT_DEV", "1")
     from fastapi.testclient import TestClient
@@ -455,7 +455,11 @@ def _relay_own_call(monkeypatch, filler, words=SAID):
     from tyt import server
     monkeypatch.setenv("TYT_DEV", "1")
     monkeypatch.setenv("PUBLIC_HOST", "tyt.test")
-    monkeypatch.setattr(server, "line_voices", lambda: [])
+    if voices:      # the live line: the other end answers first, and the caller speaks the choices
+        from tyt.other_end import Voice
+        monkeypatch.setattr(server, "line_voices", lambda: [Voice("j", "Jamie", 3.0)])
+    else:
+        monkeypatch.setattr(server, "line_voices", lambda: [])
     monkeypatch.setattr(server.app.state, "filler", filler, raising=False)
     got = []
     with TestClient(server.app).websocket_connect("/relay") as ws:
@@ -467,11 +471,19 @@ def _relay_own_call(monkeypatch, filler, words=SAID):
                     return m
             raise AssertionError("not received")
         ws.send_json({"type": "setup", "callSid": "CAown"})
-        ws.send_json({"type": "dtmf", "digit": "4"})
+        if voices:      # 1 at the other end goes to the practice menu; the choice is then said
+            ws.send_json({"type": "dtmf", "digit": "1"})
+            until(lambda m: "your own call" in (m.get("token") or ""))
+            ws.send_json({"type": "prompt", "voicePrompt": "My own call, please.", "last": True})
+        else:
+            ws.send_json({"type": "dtmf", "digit": "4"})
         until(lambda m: m.get("token") == OWN_ASK)
         ws.send_json({"type": "prompt", "voicePrompt": words, "last": True})
         until(lambda m: m.get("token") == ASK_PREDICT)
-        ws.send_json({"type": "dtmf", "digit": "6"})
+        if voices:
+            ws.send_json({"type": "prompt", "voicePrompt": "6", "last": True})
+        else:
+            ws.send_json({"type": "dtmf", "digit": "6"})
         until(lambda m: m.get("token") == RINGING)
         until(lambda m: m.get("type") == "play")
         greeting = until(lambda m: m.get("type") == "text")
@@ -499,6 +511,27 @@ def test_server_plays_the_models_scenario_after_the_ring(monkeypatch, caplog):
     assert not any(k.startswith("_") for m in got for k in m)        # markers never reach Twilio
     assert SAID not in caplog.text and "Thursday" not in caplog.text # nor the call log
     assert '"own_fallback": false' in caplog.text
+
+
+def test_server_own_call_behind_the_other_end_said_not_typed(monkeypatch):
+    # 21.12: the server tests ran without voices and keys only; the live line has both
+    greeting, got = _relay_own_call(monkeypatch, FakeFiller(DENTIST_SCN, delay=0.2), voices=True)
+    assert greeting == DENTIST["greeting"]
+    assert not any(k.startswith("_") for m in got for k in m)
+
+
+def test_a_scenario_that_breaks_the_call_gives_the_built_in_one_not_silence(monkeypatch, caplog):
+    from tyt import session
+    real = session.Session.own_ready
+
+    def own_ready(self, scenario, now):
+        if scenario is not None:
+            raise KeyError("broken")
+        return real(self, scenario, now)
+    monkeypatch.setattr(session.Session, "own_ready", own_ready)
+    greeting, _ = _relay_own_call(monkeypatch, FakeFiller(DENTIST_SCN, delay=0.2))
+    assert greeting == "Good morning, Park Lane Surgery."
+    assert "built-in call used" in caplog.text
 
 
 def test_server_uses_the_built_in_call_when_the_model_is_late(monkeypatch):

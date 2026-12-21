@@ -114,7 +114,8 @@ def twiml(host: str, caller: str = "") -> str:
 
 @app.get("/health")
 async def health() -> dict:
-    return {"ok": True}
+    # Which deploy answered: after a deploy the old container keeps answering for about a minute.
+    return {"ok": True, "build": os.environ.get("TYT_BUILD", "")}
 
 
 @app.post("/voice")
@@ -370,9 +371,20 @@ async def relay(ws: WebSocket) -> None:
         bench({"t": time.time(), "call": s.call_sid, "own": "model" if scenario else "built-in"})
         async with lock:
             try:
-                await send_all(s.own_ready(scenario, time.monotonic()))
-            except (WebSocketDisconnect, RuntimeError):
-                pass                             # the caller hung up while it rang
+                out = s.own_ready(scenario, time.monotonic())
+            except Exception:
+                # a task's exception is never seen: the caller would hear the ring and then nothing
+                log.exception("own call: the model's scenario broke the call; built-in call used")
+                out = s.own_ready(None, time.monotonic())
+            if not out:
+                bench({"t": time.time(), "call": s.call_sid, "own": "nothing to say", "stage": s.stage})
+            for m in out:
+                bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"),
+                       **{k: m[k] for k in ("interruptible", "preemptible") if k in m}})
+            try:
+                await send_all(out)
+            except (WebSocketDisconnect, RuntimeError) as e:
+                bench({"t": time.time(), "call": s.call_sid, "own": f"not sent: {type(e).__name__}"})
 
     async def send_all(msgs):
         for m in msgs:
