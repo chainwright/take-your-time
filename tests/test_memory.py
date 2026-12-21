@@ -37,7 +37,7 @@ def practice(s, number=NUM, worry="1", guess="seven", happened="Partly.", said_i
     worry "#" skips the worry, and then `after` answers the old after question."""
     s.handle({"type": "setup", "callSid": "CA1", "from": number}, 0)
     if s.stage == "real_call":
-        s.handle(key("2"), 5)
+        s.handle(key("2"), 15)          # once "Did you make the real call?" is out
     s.handle(key("1"), 20)
     s.handle(key(worry), 22)
     if s.stage == "predict":
@@ -206,6 +206,18 @@ def test_a_call_chosen_at_the_real_call_question_goes_straight_to_it(memory):
     assert said(s.handle(key("4"), 20)) == [OWN_ASK] and s.stage == "describe" and s.real_call is None
     s = remembered(memory)
     assert said(s.handle(p("The pharmacy, please."), 20)) == [ASK_WORRY] and s.scenario_key == "pharmacy"
+
+
+def test_a_one_or_two_before_the_real_call_question_is_the_menu_they_know(memory):
+    """Agent review 21.12: a returning caller pressing 1 for the pharmacy out of habit, during
+    "Welcome back. Last time…", was taken as "yes, I made the real call"."""
+    s = remembered(memory)
+    assert said(s.handle(key("1"), 1.0)) == [ASK_WORRY] and s.scenario_key == "pharmacy" and s.real_call is None
+    s = remembered(memory)
+    assert said(s.handle(key("2"), 1.0)) == [ASK_WORRY] and s.scenario_key == "doctor" and s.real_call is None
+    s = remembered(memory)
+    assert s._real_asked > 1.0
+    assert said(s.handle(key("1"), s._real_asked + 0.1)) == ["Good to hear. " + REST] and s.real_call == "yes"
 
 
 def test_star_at_the_real_call_question_stops(memory):

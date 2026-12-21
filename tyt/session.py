@@ -225,6 +225,7 @@ class Session:
     said_its: List[Optional[str]] = field(default_factory=list)    # said what they rang for (first call): yes / no / partly
     real_call: Optional[str] = None    # the answer at the welcome-back: yes / not_yet
     _real_until: float = 0.0
+    _real_asked: float = 0.0     # when "Did you make the real call?" begins; a 1 or 2 before it is the menu
     _keys_said: tuple = ()       # (call, stage) whose short keys line has been said: once per question
     call_sid: str = ""
     caller: str = ""
@@ -343,6 +344,8 @@ class Session:
             if mem.asks(self.recalled):          # the greeting ends on "Did you make the real call?"
                 self.stage = "real_call"
                 self._real_until = self.floor.agent_speaking_until + REAL_WAIT_S
+                ahead = self.intro().split(mem.REAL_ASK)[0]
+                self._real_asked = now + len(ahead.split()) / WORDS_PER_SECOND
             return []          # the intro goes out as welcomeGreeting in TwiML
         if kind == "prompt":
             acts = self.floor.on_prompt(msg.get("voicePrompt", ""), msg.get("last", True), now)
@@ -924,11 +927,11 @@ class Session:
         Nine still forgets; a call named from the menu goes straight to it."""
         if keyed:
             d = said[len("[key] "):]
-            if d in ("1", "2"):
+            if d in ("1", "2") and at >= self._real_asked:
                 return self._real_answer("yes" if d == "1" else "not_yet", now)
             if d == "9":
                 return self._real_forget(now)
-            self.stage = "menu"                    # three, four: a call chosen from the menu they know
+            self.stage = "menu"                    # three, four, or a one or two before the question: the menu they know
             return self._turn(said, now, at)
         words = tokens(collapse(said))
         if "forget" in words:
