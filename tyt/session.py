@@ -122,6 +122,9 @@ AHEAD_S = 0.3
 # a different voice for a UK pharmacy, surgery and bank. "off" keeps one voice.
 COACH_VOICE = "UgBBYS2sOqTuMpoF3BR0"
 RECEPTIONIST_VOICE = "Fahco4VZzobUeiPqni1S"
+# For a caller on a US number: the voice id that page uses in its own examples; ElevenLabs lists it
+# (GET /v1/voices, 21.12) as a woman with a neutral American accent and a professional tone.
+US_RECEPTIONIST_VOICE = "21m00Tcm4TlvDq8ikWAM"
 
 # Turn-detection settings per question, sent as `config` {"session": {...}}
 # (twilio.com/docs/voice/conversationrelay/turn-detection: turnMinSilence 100-2000 ms,
@@ -202,6 +205,7 @@ class Session:
     def us(self) -> bool:
         """A caller on a US number hears US English: month before day, a refill, a doctor's office."""
         return self.caller.startswith("+1")
+
     def __post_init__(self) -> None:
         self.voice = self.voice or self.coach_voice
         self.floor.settle = self._settle
@@ -527,7 +531,10 @@ class Session:
         if speaker != self.speaker:
             voice = self.coach_voice
             if speaker == "receptionist":
-                voice = (self.level == 2 and _env_voice("TYT_BUSY_VOICE", "")) or self.receptionist_voice or voice
+                desk = self.receptionist_voice
+                if desk and self.us:      # "off" keeps one voice for everyone
+                    desk = _env_voice("TYT_US_RECEPTIONIST_VOICE", US_RECEPTIONIST_VOICE) or desk
+                voice = (self.level == 2 and _env_voice("TYT_BUSY_VOICE", "")) or desk or voice
             if voice and voice != self.voice:
                 out.append({"type": "config", "language": {"voice": voice}})   # applies from the next text
                 self.voice = voice

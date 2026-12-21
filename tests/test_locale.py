@@ -71,3 +71,17 @@ def test_own_call_falls_back_to_the_built_in_call_in_the_callers_english():
     from tyt import own
     assert own.nearest("the doctor about my results", us=True).place == "Park Lane Medical"
     assert own.nearest("the doctor about my results").place == "Park Lane Surgery"
+
+
+def _receptionist_voice(caller):
+    s = Session(today=TODAY, caller=caller)
+    s.handle({"type": "setup", "callSid": "CAv", "from": caller}, 0)
+    out = s.handle({"type": "dtmf", "digit": "1"}, 1)
+    out += s.handle({"type": "dtmf", "digit": "5"}, 2)
+    return [m["language"]["voice"] for m in out if m.get("type") == "config" and "language" in m]
+
+
+def test_a_us_caller_hears_an_american_receptionist_and_everyone_else_the_british_one():
+    from tyt.session import RECEPTIONIST_VOICE, US_RECEPTIONIST_VOICE
+    assert _receptionist_voice("+13125550100") == [US_RECEPTIONIST_VOICE]
+    assert _receptionist_voice("+447700900123") == [RECEPTIONIST_VOICE]
