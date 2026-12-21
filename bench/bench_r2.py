@@ -154,8 +154,15 @@ def _tunnel(port: int):
         line = proc.stderr.readline()
         m = re.search(r"https://([a-z0-9-]+\.trycloudflare\.com)", line or "")
         if m:
+            host = m.group(1)
+            # the address is printed before the tunnel is connected; asking it earlier fails and
+            # the failed DNS answer is cached, so wait for the first registered connection
+            while time.time() < deadline + 30:
+                line = proc.stderr.readline()
+                if not line or "Registered tunnel connection" in line:
+                    break
             threading.Thread(target=lambda: [None for _ in proc.stderr], daemon=True).start()
-            return proc, m.group(1)
+            return proc, host
     proc.terminate()
     sys.exit("cloudflared gave no address in 40 s")
 
@@ -198,12 +205,13 @@ def cmd_run(a) -> None:
     restore = None
     try:
         # everything that can be checked without a call is checked before the first one
-        for _ in range(30):
+        for _ in range(60):
             try:
                 if _get(f"https://{host}/r2/health") == b"ok":
                     break
             except Exception:
-                time.sleep(1.0)
+                pass
+            time.sleep(1.5)
         else:
             sys.exit(f"https://{host}/r2/health does not answer: the tunnel does not reach port {a.port}. Nothing was called.")
         probe = st[0]

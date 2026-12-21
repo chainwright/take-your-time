@@ -89,6 +89,17 @@ def lost_words(text: str, answered: str, finals: str, partials: str, slices: Seq
     return out
 
 
+def settings_echo(events: Sequence[dict], before_t: float) -> Dict[str, str]:
+    """The settings Relay reports before the first prompt. Live Relay nests them under
+    "session" (seen 21 Dec 2026); the fake Relay sends them flat. Both are read."""
+    echo: Dict[str, str] = {}
+    for e in events:
+        if e.get("in") == "info" and isinstance(e.get("info"), dict) and e["t"] <= before_t:
+            info = e["info"]
+            echo.update(info["session"] if isinstance(info.get("session"), dict) else info)
+    return echo
+
+
 def analyse_row(row: dict, events: Sequence[dict], rec: Optional[Tuple[int, Sequence[Sequence[int]]]],
                 clip: Tuple[int, Sequence[int]], stim: dict, rules: Optional[Rules] = None) -> dict:
     rules = rules or Rules()
@@ -111,11 +122,7 @@ def analyse_row(row: dict, events: Sequence[dict], rec: Optional[Tuple[int, Sequ
             drop.append(f"6 {k} {v / cores:.2f} per core")
     prompts = [e for e in events if e.get("in") == "prompt"]
     first_prompt_t = prompts[0]["t"] if prompts else float("inf")
-    echo: Dict[str, str] = {}
-    for e in events:
-        if e.get("in") == "info" and isinstance(e.get("info"), dict) and e["t"] <= first_prompt_t:
-            echo.update(e["info"])
-    for bad in echo_mismatch(arm, echo):
+    for bad in echo_mismatch(arm, settings_echo(events, first_prompt_t)):
         drop.append(f"5 settings echo, {bad}")
     setup = [e for e in events if e.get("in") == "setup"]
     if not setup:

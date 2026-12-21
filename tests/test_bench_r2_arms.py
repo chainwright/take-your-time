@@ -241,3 +241,16 @@ def test_socket_refuses_a_call_it_was_not_told_about(tmp_path):
         except Exception:
             raised = True
     assert raised and not b.log_path.exists()
+
+
+def test_live_relay_nests_the_settings_echo_under_session():
+    """Live Relay (21 Dec 2026) sends {"session": {...}}; the gate must read inside it."""
+    from bench.r2.analyse import settings_echo
+    from bench.r2.arms import ARMS, echo_mismatch
+    live = [{"in": "info", "t": 1.0, "info": {"session": {"turnDetection": "true", "eotThreshold": "0.9",
+                                                          "turnMinSilence": "2000", "speechTimeout": "5000"}}},
+            {"in": "info", "t": 1.1, "info": {"language": [{"code": "en-US"}]}}]
+    arm = next(a for a in ARMS.values() if a.name == "smart_turn_max") if isinstance(ARMS, dict) else \
+        next(a for a in ARMS if a.name == "smart_turn_max")
+    assert echo_mismatch(arm, settings_echo(live, 2.0)) == []
+    assert echo_mismatch(arm, settings_echo(live, 0.5))          # after the first prompt: not counted
