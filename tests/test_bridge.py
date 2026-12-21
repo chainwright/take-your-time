@@ -1,4 +1,6 @@
 """The bridge dials a number a stranger typed: every hostile target must be refused."""
+import json
+
 import pytest
 
 from tyt import bridge as b
@@ -112,3 +114,75 @@ def test_dial_twiml_steps_out_and_records_nothing():
 def test_log_tag_hides_the_number():
     t = b.tag("+12127361234")
     assert len(t) == 10 and "2127361234" not in t and t == b.tag("+12127361234")
+
+
+# --- the server's side: Connect action and /after ---------------------------------------
+
+def _client(monkeypatch, on=True):
+    import os
+    os.environ["TYT_DEV"] = "1"
+    from fastapi.testclient import TestClient
+    from tyt.server import app
+    if on:
+        monkeypatch.setenv("TYT_BRIDGE", "1")
+    else:
+        monkeypatch.delenv("TYT_BRIDGE", raising=False)
+    monkeypatch.setenv("TYT_NUMBER", OWN)
+    b._USED.clear()
+    return TestClient(app)
+
+
+def test_connect_has_no_action_while_bridge_off(monkeypatch):
+    c = _client(monkeypatch, on=False)
+    r = c.post("/voice", headers={"host": "tyt.test"})
+    assert "<Connect>" in r.text and "action=" not in r.text
+
+
+def test_connect_points_to_after_when_bridge_on(monkeypatch):
+    c = _client(monkeypatch)
+    r = c.post("/voice", headers={"host": "tyt.test"})
+    assert '<Connect action="https://tyt.test/after">' in r.text
+
+
+def test_after_dials_an_allowed_number(monkeypatch):
+    c = _client(monkeypatch)
+    r = c.post("/after", data={"From": US, "HandoffData": json.dumps({"bridge": "2127361234", "stage": "done"})})
+    assert "<Dial" in r.text and "<Number>+12127361234</Number>" in r.text and f'callerId="{US}"' in r.text
+
+
+@pytest.mark.parametrize("hand", [
+    "", "not json", json.dumps([1]), json.dumps({"stage": "done"}), json.dumps({"bridge": 2127361234}),
+    json.dumps({"bridge": "9005551234"}), json.dumps({"bridge": "911"}), json.dumps({"bridge": "2792563226"}),
+])
+def test_after_hangs_up_on_anything_else(monkeypatch, hand):
+    c = _client(monkeypatch)
+    r = c.post("/after", data={"From": US, "HandoffData": hand})
+    assert r.text.endswith("<Response><Hangup/></Response>") and "<Dial" not in r.text
+
+
+def test_after_hangs_up_when_bridge_off_even_if_asked(monkeypatch):
+    c = _client(monkeypatch, on=False)
+    r = c.post("/after", data={"From": US, "HandoffData": json.dumps({"bridge": "2127361234"})})
+    assert "<Dial" not in r.text
+
+
+def test_after_hangs_up_for_an_anonymous_caller(monkeypatch):
+    c = _client(monkeypatch)
+    r = c.post("/after", data={"From": "anonymous", "HandoffData": json.dumps({"bridge": "2127361234"})})
+    assert "<Dial" not in r.text
+
+
+def test_after_second_bridge_same_day_hangs_up(monkeypatch):
+    c = _client(monkeypatch)
+    monkeypatch.setattr(b, "PER_CALLER_DAY", 1)
+    d = {"From": US, "HandoffData": json.dumps({"bridge": "2127361234"})}
+    assert "<Dial" in c.post("/after", data=d).text
+    assert "<Dial" not in c.post("/after", data=d).text
+
+
+def test_after_needs_a_twilio_signature(monkeypatch):
+    c = _client(monkeypatch)
+    monkeypatch.setenv("TYT_DEV", "0")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "x" * 32)
+    r = c.post("/after", data={"From": US, "HandoffData": json.dumps({"bridge": "2127361234"})})
+    assert r.status_code == 403

@@ -25,7 +25,7 @@ from xml.sax.saxutils import quoteattr
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 
-from . import trace
+from . import bridge, trace
 from .ear import Ear
 from .memory import _ANONYMOUS, line_greeting
 from .other_end import GREETING, OtherEnd, load_voices
@@ -112,7 +112,16 @@ def twiml(host: str, caller: str = "") -> str:
         attrs.pop("voice")
     a = " ".join(f"{k}={quoteattr(v)}" for k, v in attrs.items())
     ear = f'<Start><Stream url="wss://{host}/ear" track="inbound_track"/></Start>' if line_voices() else ""
-    return f'<?xml version="1.0" encoding="UTF-8"?><Response>{ear}<Connect><ConversationRelay {a}/></Connect></Response>'
+    act = f' action={quoteattr(f"https://{host}/after")}' if bridge_on() else ""
+    return f'<?xml version="1.0" encoding="UTF-8"?><Response>{ear}<Connect{act}><ConversationRelay {a}/></Connect></Response>'
+
+
+def bridge_on() -> bool:
+    """The bridge to the real number is off unless TYT_BRIDGE=1."""
+    return os.environ.get("TYT_BRIDGE") == "1"
+
+
+HANGUP_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>'
 
 
 @app.get("/health")
@@ -139,6 +148,36 @@ async def voice(request: Request) -> Response:
         if refused:
             return Response(refused, media_type="application/xml")
     return Response(twiml(host, str(form.get("From", ""))), media_type="application/xml")
+
+
+@app.post("/after")
+async def after(request: Request) -> Response:
+    """Twilio asks here what to do once the Relay session has ended. Only a session that asked for
+    the bridge, on a signed request, for a number that still passes bridge.allow(), is connected;
+    everything else hangs up, as every call did before there was a bridge."""
+    host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
+    form = dict(await request.form())
+    if os.environ.get("TYT_DEV") != "1":
+        from twilio.request_validator import RequestValidator  # type: ignore
+        ok = RequestValidator(os.environ["TWILIO_AUTH_TOKEN"]).validate(
+            signed_url(request, host), form, request.headers.get("X-Twilio-Signature", ""))
+        if not ok:
+            return Response(status_code=403)
+    if not bridge_on():
+        return Response(HANGUP_TWIML, media_type="application/xml")
+    try:
+        hand = json.loads(str(form.get("HandoffData") or "{}"))
+    except ValueError:
+        hand = {}
+    typed = hand.get("bridge") if isinstance(hand, dict) else None
+    caller = str(form.get("From", ""))
+    if not isinstance(typed, str) or not typed:
+        return Response(HANGUP_TWIML, media_type="application/xml")
+    v = bridge.allow(caller, typed, os.environ.get("TYT_NUMBER", ""))
+    log.info("bridge %s %s", v.reason, bridge.tag(v.e164) if v.e164 else "-")
+    if not v.ok:
+        return Response(HANGUP_TWIML, media_type="application/xml")
+    return Response(bridge.dial_twiml(v.e164, caller), media_type="application/xml")
 
 
 def signed_url(request: Request, host: str) -> str:
