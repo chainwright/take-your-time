@@ -16,13 +16,16 @@ import json
 import logging
 import os
 import random
+import re
 import time
 from pathlib import Path
 from typing import Optional
 from xml.sax.saxutils import quoteattr
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import StreamingResponse
 
+from . import trace
 from .ear import Ear
 from .memory import line_greeting
 from .other_end import GREETING, OtherEnd, load_voices
@@ -177,6 +180,38 @@ async def phone_token(k: str = "") -> Response:
                       os.environ["TWILIO_API_SECRET"], identity="tester", ttl=900)
     tok.add_grant(VoiceGrant(outgoing_application_sid=os.environ["TWILIO_TWIML_APP_SID"]))
     return Response(json.dumps({"token": tok.to_jwt()}), media_type="application/json")
+
+
+class _NoKey(logging.Filter):
+    """The trace key rides in the page's URL; the access log keeps the path, never the key."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and any(isinstance(a, str) and "k=" in a for a in record.args):
+            record.args = tuple(re.sub(r"([?&]k=)[^&\s]*", r"\1•", a) if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_NoKey())
+
+
+# The live turn trace (tyt/trace.py). Off unless TYT_TRACE_KEY is set; without the key both
+# answer 404, as if they did not exist. The page takes the key and the call from its own URL.
+_PRIVATE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
+
+
+@app.get("/trace")
+async def trace_page(k: str = "") -> Response:
+    if not trace.allowed(k):
+        return Response(status_code=404)
+    html = (Path(__file__).parent / "trace.html").read_text()
+    return Response(html, media_type="text/html", headers=_PRIVATE)
+
+
+@app.get("/trace/events")
+async def trace_events(request: Request, k: str = "", call: str = "latest") -> Response:
+    if not trace.allowed(k) or (call != "latest" and trace.find(call) is None):
+        return Response(status_code=404)
+    return StreamingResponse(trace.stream(call, request.headers.get("last-event-id", ""), request.is_disconnected),
+                             media_type="text/event-stream", headers={**_PRIVATE, "X-Accel-Buffering": "no"})
 
 
 # How often silence is looked at. The line's own end-of-turn waits (1.5-4 s) are met to
@@ -344,6 +379,7 @@ async def relay(ws: WebSocket) -> None:
         random.shuffle(voices)
         s = OtherEnd(voices, f"https://{host}", s)
         s.ear = lambda: EARS.get(s.call_sid)
+    w = trace.watch(base, s)                  # reads the call, never changes it; does nothing when off
     lock = asyncio.Lock()
     voice = app.state.voice if hasattr(app.state, "voice") else None
     ahead = Ahead(voice, voice_budget()) if voice is not None else None
@@ -394,14 +430,17 @@ async def relay(ws: WebSocket) -> None:
                 start_fill(said)
             wait = m.pop("_own_wait", None)
             ctx = m.pop("_voice", None)
+            ms = None
             if ctx and ahead is not None:
                 t0 = time.monotonic()
                 m["token"] = await ahead.say(Ctx(**ctx))     # at most the budget; usually ready already
                 s.spoke(ctx["line"], m["token"], time.monotonic())
+                ms = round((time.monotonic() - t0) * 1000)
                 bench({"t": time.time(), "call": s.call_sid, "voiced": m["token"],
-                       "scripted": m["token"] == ctx.get("line"), "ms": round((time.monotonic() - t0) * 1000),
+                       "scripted": m["token"] == ctx.get("line"), "ms": ms,
                        **ahead.last})
             await ws.send_text(json.dumps(m))
+            w.sent(m, time.monotonic(), ctx.get("line") if ctx else None, ms)
             if wait is not None:
                 own["tasks"].append(asyncio.create_task(hand_over(wait)))
 
@@ -415,7 +454,9 @@ async def relay(ws: WebSocket) -> None:
                 now = time.monotonic()
                 if s.stage == "practice":
                     forget_ear(s.call_sid)          # a practice call is nobody's to time
+                w.before(now)
                 out = s.time_up(now) if now - began >= CALL_CAP_S else s.tick(now)
+                w.after(now)
                 for m in out:
                     bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"), "tick": True})
                 await send_all(out)
@@ -440,7 +481,9 @@ async def relay(ws: WebSocket) -> None:
             if msg.get("type") == "setup" and warm is None and hasattr(voice, "warm"):
                 warm = asyncio.create_task(voice.warm())      # the greeting takes 15 s; the connection is open by then
             async with lock:
+                w.before(now)
                 out = s.handle(msg, now)
+                w.after(now, msg)
                 for m in out:
                     bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"),
                            **({"config": {k: m[k] for k in ("language", "session") if k in m}}
@@ -455,6 +498,7 @@ async def relay(ws: WebSocket) -> None:
         for task in own["tasks"] + ([own["fill"]] if own["fill"] is not None else []):
             task.cancel()
         forget_ear(s.call_sid)
+        w.end(time.monotonic())
         if ahead is not None:
             ahead.close()
         log.info("call %s summary %s relay %s voice %s", s.call_sid, json.dumps(s.summary()),

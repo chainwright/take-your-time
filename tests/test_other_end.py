@@ -180,6 +180,7 @@ def test_with_voices_the_line_opens_on_the_other_end_and_serves_only_their_clips
         (tmp_path / f"{n}.wav").write_bytes(b"RIFF")
     (tmp_path / "voices.json").write_text(json.dumps([{"id": "j", "name": "Jamie", "gap_s": 9, "ok": True}]))
     monkeypatch.setattr(server, "VOICES_DIR", str(tmp_path))
+    monkeypatch.setenv("TYT_DEV", "1")            # an unsigned /voice: dev only (passed before only after a module that set it)
     c = TestClient(server.app)
     t = c.post("/voice", headers={"host": "tyt.test"}).text
     assert "The callers you" in t and 'events="speaker-events config-updated"' in t
