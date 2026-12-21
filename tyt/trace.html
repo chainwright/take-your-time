@@ -222,7 +222,7 @@ main{padding:8px 0 260px}
       turn = utt = null;
       const b = row("line", ev.t, WHO[ev.who] || ev.who);
       b.append(ev.text);
-      if (ev.reworded != null) b.append(el("span", "tag", ev.reworded ? `reworded live${ev.ms != null ? " · " + secs(ev.ms / 1000) : ""}` : "scripted line"));
+      if (ev.reworded != null) b.append(el("span", "tag", ev.reworded ? `reworded live${ev.ms != null ? " · " + secs(ev.ms / 1000) : ""}` : "line as written"));
       if (ev.welcome) b.append(el("span", "why", "The welcome, said as the call connects."));
       if (ev.why) b.append(el("span", "why", ev.why));
     } else if (ev.k === "note") {
