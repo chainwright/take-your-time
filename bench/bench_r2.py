@@ -136,9 +136,9 @@ def _twilio():
     return client, fetch, token or ""
 
 
-def _get(url: str) -> bytes:
+def _get(url: str, timeout: float = 20) -> bytes:
     import requests
-    r = requests.get(url, timeout=20)
+    r = requests.get(url, timeout=timeout)
     r.raise_for_status()
     return r.content
 
@@ -215,7 +215,14 @@ def cmd_run(a) -> None:
         else:
             sys.exit(f"https://{host}/r2/health does not answer: the tunnel does not reach port {a.port}. Nothing was called.")
         probe = st[0]
-        if hashlib.sha256(_get(clip_url(probe["file"]))).hexdigest()[:16] != probe["sha"]:
+        body = b""
+        for _ in range(3):                             # a fresh quick tunnel can stall on its first file
+            try:
+                body = _get(clip_url(probe["file"]), timeout=60)
+                break
+            except Exception:
+                time.sleep(3.0)
+        if hashlib.sha256(body).hexdigest()[:16] != probe["sha"]:
             sys.exit("the clip fetched through the public address is not the clip on disk. Nothing was called.")
         if not a.to.startswith("sip:"):
             numbers = client.incoming_phone_numbers.list(phone_number=a.to, limit=1)
