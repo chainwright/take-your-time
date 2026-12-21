@@ -138,6 +138,23 @@ def test_ws_signature_check_mode_lets_in(monkeypatch):
         ws.send_text('{"event": "stop"}')
 
 
+def test_ws_signature_default_refuses_unsigned_relay_and_only_logs_ear(monkeypatch):
+    import pytest
+    from fastapi.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+    import tyt.server as srv
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "t0ken")
+    monkeypatch.setenv("PUBLIC_HOST", "line.example")
+    monkeypatch.delenv("TYT_DEV", raising=False)
+    monkeypatch.setattr(srv, "WS_SIGNATURE", "")
+    c = TestClient(srv.app)
+    with pytest.raises(WebSocketDisconnect):
+        with c.websocket_connect("/relay") as ws:
+            ws.receive_text()
+    with c.websocket_connect("/ear") as ws:
+        ws.send_text('{"event": "stop"}')
+
+
 def test_daily_cap_counts_a_hash_not_the_number(monkeypatch):
     import tyt.server as srv
     monkeypatch.setattr(srv, "CALLS_PER_DAY", 3)

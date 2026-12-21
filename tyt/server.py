@@ -257,7 +257,13 @@ DAILY_CAP_TWIML = ('<?xml version="1.0" encoding="UTF-8"?><Response><Say>'
                    "</Say><Hangup/></Response>")
 
 
-WS_SIGNATURE = os.environ.get("TYT_WS_SIGNATURE", "check")   # check: log only; enforce: refuse unsigned
+# enforce: refuse unsigned; check: log only. Unset: /relay enforces (a live call on 21.12 arrived
+# signed and passed), /ear only logs until a call with recorded voices shows its stream signed too.
+WS_SIGNATURE = os.environ.get("TYT_WS_SIGNATURE", "")
+
+
+def ws_mode(path: str) -> str:
+    return WS_SIGNATURE or ("enforce" if path == "/relay" else "check")
 
 
 def ws_signed(ws: WebSocket) -> bool:
@@ -280,7 +286,7 @@ async def ws_admit(ws: WebSocket) -> bool:
     ok = ws_signed(ws)
     if not ok:
         log.warning("ws %s: signature %s", ws.url.path, "missing" if not ws.headers.get("x-twilio-signature") else "wrong")
-        if WS_SIGNATURE == "enforce":
+        if ws_mode(ws.url.path) == "enforce":
             await ws.close(code=1008)
             return False
     await ws.accept()
