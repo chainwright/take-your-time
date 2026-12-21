@@ -2,6 +2,7 @@
 
 POST /voice  -> TwiML that connects the call to our WebSocket.
 WS   /relay  -> ConversationRelay messages <-> Session.
+WS   /ear    -> the caller's side of the audio, only to time it (see ear.py).
 
 Env: PUBLIC_HOST (e.g. tyt.example.com), TWILIO_AUTH_TOKEN (request signature
 check; skipped only when TYT_DEV=1).
@@ -9,30 +10,65 @@ check; skipped only when TYT_DEV=1).
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import json
 import logging
 import os
+import random
 import time
 from pathlib import Path
+from typing import Optional
 from xml.sax.saxutils import quoteattr
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
-from .ring import ring_wav
+from .ear import Ear
+from .other_end import GREETING, OtherEnd, load_voices
+from .ring import hush_wav, ring_wav
 from .session import COACH_VOICE, INTRO, PATIENCE, Session, _env_voice
-from .voice import ClaudeVoice, Ctx
+from .voice import BUDGET_S as VOICE_BUDGET_S, Ahead, ClaudeVoice, Ctx
 
 log = logging.getLogger("tyt")
 app = FastAPI()
+
+
+def _seconds(name: str, default: float, low: float, high: float) -> float:
+    try:
+        v = float(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return v if low <= v <= high else default
+
+
+def voice_budget() -> float:
+    """Seconds one wording request may take before the scripted line is spoken (tyt/voice.py)."""
+    return _seconds("TYT_VOICE_BUDGET_S", VOICE_BUDGET_S, 0.1, 2.5)
+
+
 if os.environ.get("TYT_VOICE", "claude") == "claude" and os.environ.get("TYT_DEV") != "1":
-    app.state.voice = ClaudeVoice()
+    # The request itself may live longer than the budget: it is started before the turn ends.
+    app.state.voice = ClaudeVoice(timeout_s=_seconds("TYT_VOICE_HTTP_S", 4.0, 1.0, 10.0))
+
+# Real people's names, kept outside the repository. With none, the line opens straight on
+# the practice call, exactly as it did before there was an other end.
+VOICES_DIR = os.environ.get("TYT_VOICES", "")
+
+
+def line_voices() -> list:
+    return load_voices(VOICES_DIR)
+
+
+def _report_input() -> str:
+    v = os.environ.get("TYT_REPORT_INPUT", "speech")
+    return v if v in ("none", "dtmf", "speech", "any") else "speech"
 
 
 def twiml(host: str) -> str:
     long = PATIENCE["long"]
     attrs = {
         "url": f"wss://{host}/relay",
-        "welcomeGreeting": INTRO,
+        "welcomeGreeting": GREETING if line_voices() else INTRO,
         "welcomeGreetingInterruptible": "dtmf",
         "interruptible": "any",
         "dtmfDetection": "true",
@@ -50,7 +86,12 @@ def twiml(host: str) -> str:
         "speechTimeout": str(long["speechTimeout"]),
         # Relay echoes each config change as an `info` message when it takes effect,
         # so the call log shows the voice and patience switches really happened.
-        "events": "config-updated",
+        # Speaker events time the caller's "Hello?" against the silence of The Other End.
+        "events": "speaker-events config-updated" if line_voices() else "config-updated",
+        # Report what the caller says while the line itself is talking (Relay's default since
+        # May 2025 is "none": on the self-call of 20.12 "Yes, it is." said under the read-back
+        # never reached us). The floor holder drops the line's own echo and double reports.
+        "reportInputDuringAgentSpeech": _report_input(),
         "ttsProvider": "ElevenLabs",
         "voice": _env_voice("TYT_COACH_VOICE", COACH_VOICE),
         "transcriptionProvider": "Deepgram",
@@ -58,12 +99,18 @@ def twiml(host: str) -> str:
     }
     if os.environ.get("TYT_RELAY_DEFAULTS") == "1":
         # bench R baseline: Relay's own turn-taking, none of our patience settings
-        for k in ("turnDetection", "eotThreshold", "turnMinSilence", "speechTimeout"):
+        for k in ("turnDetection", "eotThreshold", "turnMinSilence", "speechTimeout", "reportInputDuringAgentSpeech"):
             attrs.pop(k, None)
     if not attrs["voice"]:
         attrs.pop("voice")
     a = " ".join(f"{k}={quoteattr(v)}" for k, v in attrs.items())
-    return f'<?xml version="1.0" encoding="UTF-8"?><Response><Connect><ConversationRelay {a}/></Connect></Response>'
+    ear = f'<Start><Stream url="wss://{host}/ear" track="inbound_track"/></Start>' if line_voices() else ""
+    return f'<?xml version="1.0" encoding="UTF-8"?><Response>{ear}<Connect><ConversationRelay {a}/></Connect></Response>'
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {"ok": True}
 
 
 @app.post("/voice")
@@ -76,6 +123,8 @@ async def voice(request: Request) -> Response:
             signed_url(request, host), form, request.headers.get("X-Twilio-Signature", ""))
         if not ok:
             return Response(status_code=403)
+        if over_daily_cap(str(form.get("From", ""))):
+            return Response(DAILY_CAP_TWIML, media_type="application/xml")
     return Response(twiml(host), media_type="application/xml")
 
 
@@ -124,6 +173,9 @@ async def phone_token(k: str = "") -> Response:
     return Response(json.dumps({"token": tok.to_jwt()}), media_type="application/json")
 
 
+# How often silence is looked at. The line's own end-of-turn waits (1.5-4 s) are met to
+# within this; at 1 s a "No, that's all" could wait 2.5 s instead of 1.5.
+TICK_S = 0.25
 BENCH_LOG = os.environ.get("TYT_BENCH_LOG")   # bench R: one JSON line per Relay event and per our decision
 
 
@@ -141,10 +193,30 @@ def bench(event: dict) -> None:
             f.write(json.dumps(event) + "\n")
 
 
+@app.get("/hush.wav")
+async def hush() -> Response:
+    return Response(hush_wav(), media_type="audio/wav")
+
+
 @app.get("/ring.wav")
 async def ring() -> Response:
     """The hand-over ring, fetched by Relay's `play` message. Generated, not a stored file."""
     return Response(ring_wav(), media_type="audio/wav")
+
+
+@app.get("/ring-us.wav")
+async def ring_us() -> Response:
+    return Response(ring_wav(us=True), media_type="audio/wav")
+
+
+@app.get("/voices/{name}")
+async def voice_clip(name: str) -> Response:
+    """Half a name, for Relay's `play`. Only the files of voices somebody has listened to."""
+    parts = ("a", "b", "thanks")
+    if name not in {f"{v.id}-{p}.wav" for v in line_voices() for p in parts}:
+        return Response(status_code=404)
+    p = Path(VOICES_DIR) / name
+    return Response(p.read_bytes(), media_type="audio/wav") if p.is_file() else Response(status_code=404)
 
 
 @app.get("/bench/clip/{name}")
@@ -160,32 +232,143 @@ async def bench_clip(name: str, t: str = "") -> Response:
         return Response(f.read(), media_type="audio/wav")
 
 
+# A practice call takes minutes; a line that is open to anyone still needs an end to what one
+# number can run up (inbound minutes are paid for).
+CALL_CAP_S = float(os.environ.get("TYT_CALL_CAP_MIN", "30")) * 60
+CALLS_PER_DAY = int(os.environ.get("TYT_CALLS_PER_DAY", "10"))
+_CALLS: dict = {}        # (day, hash of the caller's number) -> calls today; memory only, never written
+
+
+def over_daily_cap(number: str, today: Optional[str] = None) -> bool:
+    """Count this call against the number. The number itself is not kept, only a one-way hash."""
+    if not number or CALLS_PER_DAY <= 0:
+        return False
+    day = today or time.strftime("%Y-%m-%d")
+    for k in [k for k in _CALLS if k[0] != day]:
+        del _CALLS[k]
+    key = (day, hashlib.sha256(f"{day}:{number}".encode()).hexdigest())
+    _CALLS[key] = _CALLS.get(key, 0) + 1
+    return _CALLS[key] > CALLS_PER_DAY
+
+
+DAILY_CAP_TWIML = ('<?xml version="1.0" encoding="UTF-8"?><Response><Say>'
+                   f"You've had {CALLS_PER_DAY} practice calls today, which is as many as this line gives one number. "
+                   "Ring again tomorrow. If you'd like to try the real call, now is a good time."
+                   "</Say><Hangup/></Response>")
+
+
+WS_SIGNATURE = os.environ.get("TYT_WS_SIGNATURE", "check")   # check: log only; enforce: refuse unsigned
+
+
+def ws_signed(ws: WebSocket) -> bool:
+    """Twilio signs the WebSocket handshake the same way as a webhook: X-Twilio-Signature over
+    the wss URL with no form fields. Without the auth token (tests, TYT_DEV) there is nothing to check."""
+    token = os.environ.get("TWILIO_AUTH_TOKEN")
+    if not token or os.environ.get("TYT_DEV") == "1":
+        return True
+    from twilio.request_validator import RequestValidator  # type: ignore
+    sig = ws.headers.get("x-twilio-signature", "")
+    host = os.environ.get("PUBLIC_HOST") or ws.headers.get("host", "")
+    q = f"?{ws.url.query}" if ws.url.query else ""
+    v = RequestValidator(token)
+    return bool(sig) and any(v.validate(f"{scheme}://{host}{ws.url.path}{q}", {}, sig) for scheme in ("wss", "https"))
+
+
+async def ws_admit(ws: WebSocket) -> bool:
+    """Accept the socket if Twilio signed it. In check mode an unsigned one is logged and let in,
+    so a live call can show the header arrives before anything is refused."""
+    ok = ws_signed(ws)
+    if not ok:
+        log.warning("ws %s: signature %s", ws.url.path, "missing" if not ws.headers.get("x-twilio-signature") else "wrong")
+        if WS_SIGNATURE == "enforce":
+            await ws.close(code=1008)
+            return False
+    await ws.accept()
+    return True
+
+
+EARS: dict = {}          # call sid -> Ear, for as long as the call needs one
+
+
+def forget_ear(sid: str) -> None:
+    e = EARS.pop(sid, None)
+    if e:
+        e.done = True
+
+
+@app.websocket("/ear")
+async def ear_stream(ws: WebSocket) -> None:
+    """Twilio Media Stream, one way. The call sid in `start` is the key, and only Twilio knows it."""
+    if not await ws_admit(ws):
+        return
+    sid, e = "", Ear()
+    try:
+        while not e.done:
+            m = json.loads(await ws.receive_text())
+            if m.get("event") == "start":
+                sid = str(m["start"].get("callSid", ""))
+                EARS[sid] = e
+            elif m.get("event") == "media" and sid:
+                e.feed(base64.b64decode(m["media"]["payload"]), float(m["media"]["timestamp"]), time.monotonic())
+            elif m.get("event") == "stop":
+                break
+        else:
+            await ws.close()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        EARS.pop(sid, None)                     # half an ear is worse than none
+        bench({"t": time.time(), "call": sid, "in": "ear", "frames": e.frames, "spans": len(e.spans)})
+
+
 @app.websocket("/relay")
 async def relay(ws: WebSocket) -> None:
-    await ws.accept()
+    if not await ws_admit(ws):
+        return
     host = os.environ.get("PUBLIC_HOST") or ws.headers.get("host", "")
-    s = Session(ring_url=f"https://{host}/ring.wav" if host else "")
+    s = Session(ring_url=f"https://{host}/ring.wav" if host else "", hush_url=f"https://{host}/hush.wav" if host else "")
+    voices = line_voices()
+    if voices and host:
+        random.shuffle(voices)
+        s = OtherEnd(voices, f"https://{host}", s)
+        s.ear = lambda: EARS.get(s.call_sid)
     lock = asyncio.Lock()
     voice = app.state.voice if hasattr(app.state, "voice") else None
+    ahead = Ahead(voice, voice_budget()) if voice is not None else None
+    warm = None
 
     async def send_all(msgs):
         for m in msgs:
             ctx = m.pop("_voice", None)
-            if ctx and voice is not None:
+            if ctx and ahead is not None:
                 t0 = time.monotonic()
-                m["token"] = await voice.say(Ctx(**ctx))
+                m["token"] = await ahead.say(Ctx(**ctx))     # at most the budget; usually ready already
+                s.spoke(ctx["line"], m["token"], time.monotonic())
                 bench({"t": time.time(), "call": s.call_sid, "voiced": m["token"],
-                       "scripted": m["token"] == ctx.get("line"), "ms": round((time.monotonic() - t0) * 1000)})
+                       "scripted": m["token"] == ctx.get("line"), "ms": round((time.monotonic() - t0) * 1000),
+                       **ahead.last})
             await ws.send_text(json.dumps(m))
+
+    began = time.monotonic()
 
     async def ticker():
         while s.stage != "over":
-            await asyncio.sleep(1.0)
+            due = s.next_due() if isinstance(s, OtherEnd) else None    # a person's own pause ends on time
+            await asyncio.sleep(TICK_S if due is None else min(TICK_S, max(0.01, due - time.monotonic())))
             async with lock:
-                out = s.tick(time.monotonic())
+                now = time.monotonic()
+                if s.stage == "practice":
+                    forget_ear(s.call_sid)          # a practice call is nobody's to time
+                out = s.time_up(now) if now - began >= CALL_CAP_S else s.tick(now)
                 for m in out:
                     bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"), "tick": True})
                 await send_all(out)
+                if ahead is not None and not out:
+                    # the caller's words have stopped moving: ask for the reply's wording now,
+                    # while Relay is still deciding that the turn is over
+                    ctx = s.foresee(now)
+                    if ctx and ahead.start(Ctx(**ctx)):
+                        bench({"t": time.time(), "call": s.call_sid, "ahead": "asked"})
 
     t = asyncio.create_task(ticker())
     try:
@@ -194,9 +377,12 @@ async def relay(ws: WebSocket) -> None:
             now = time.monotonic()
             ev = {"t": time.time(), "call": s.call_sid or msg.get("callSid", ""), "in": msg.get("type"),
                   "text": msg.get("voicePrompt"), "last": msg.get("last")}
-            if msg.get("type") == "info":     # config echo: voice ids and turn settings, no caller words
-                ev["info"] = msg.get("value")
+            if msg.get("type") == "info":     # config echo and on/off events; never what was said
+                ev["name"] = msg.get("name")
+                ev["info"] = msg.get("value") if msg.get("name") != "tokensPlayed" else None
             bench(ev)
+            if msg.get("type") == "setup" and warm is None and hasattr(voice, "warm"):
+                warm = asyncio.create_task(voice.warm())      # the greeting takes 15 s; the connection is open by then
             async with lock:
                 out = s.handle(msg, now)
                 for m in out:
@@ -210,4 +396,8 @@ async def relay(ws: WebSocket) -> None:
         pass
     finally:
         t.cancel()
-        log.info("call %s summary %s", s.call_sid, json.dumps(s.summary()))
+        forget_ear(s.call_sid)
+        if ahead is not None:
+            ahead.close()
+        log.info("call %s summary %s relay %s voice %s", s.call_sid, json.dumps(s.summary()),
+                 json.dumps(s.diagnostics()), json.dumps(ahead.counts() if ahead is not None else {}))

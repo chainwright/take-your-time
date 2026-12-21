@@ -16,13 +16,18 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Dict, List, Optional
 
-from .normalize import collapse, parse_date
+from .normalize import (DATE_LEAD_INS, DateReading, _chunks, _date_words_only, _mk, _readback, _year,
+                        collapse, parse_date, tokens)
 
 BANNED = [
     r"\brelax\b", r"\bcalm down\b", r"\bdeep breath\b", r"\btake a breath\b",
     r"\bspit it out\b", r"\bwell done\b", r"\bgreat job\b", r"\bfluent",
     r"\bsmooth(ly)?\b", r"\bslow down\b", r"\bsuffer", r"\bovercome\b",
     r"\bcure\b", r"\bforgot(ten)? your (own )?name\b",
+    # SLP review r1 (word audit, line 10): verdicts on the person or their speech, and hurry-ups
+    r"\bbrave", r"\binspir", r"\bdon't worry\b", r"\bnervous\b", r"\bare you (still )?there\b",
+    r"\byou sound\b", r"\byour speech\b", r"\beveryone stammers\b", r"\byou did it\b", r"\bproud\b",
+    r"\bhurry\b", r"\bcome on\b", r"\bbe quick\b",
 ]
 
 
@@ -40,6 +45,7 @@ class Scenario:
     ask_dob: str
     done: str
     task: str  # what "success" means, in the caller's words
+    busy: Dict[str, str] = field(default_factory=dict)   # the same slots at level 2: brisker, never rude
 
 
 SCENARIOS: Dict[str, Scenario] = {
@@ -50,6 +56,10 @@ SCENARIOS: Dict[str, Scenario] = {
         ask_dob="Thanks. And your date of birth?",
         done="That's all ordered. It'll be ready to collect on Thursday after two.",
         task="you ordered your repeat prescription",
+        busy={"greeting": "Riverside Pharmacy, yep, go ahead.",
+              "ask_name": "Okay. Name, please?",
+              "ask_dob": "Date of birth?",
+              "done": "Ordered. Ready Thursday after two."},
     ),
     "doctor": Scenario(
         key="doctor", place="Park Lane Surgery",
@@ -58,6 +68,10 @@ SCENARIOS: Dict[str, Scenario] = {
         ask_dob="And the date of birth?",
         done="I've got you down for ten forty tomorrow with Doctor Shah.",
         task="you booked an appointment",
+        busy={"greeting": "Park Lane Surgery, morning.",
+              "ask_name": "Patient's name?",
+              "ask_dob": "Date of birth?",
+              "done": "Ten forty tomorrow, Doctor Shah."},
     ),
     "bank": Scenario(
         key="bank", place="North Bank",
@@ -66,7 +80,38 @@ SCENARIOS: Dict[str, Scenario] = {
         ask_dob="And to confirm it's you, your date of birth?",
         done="Thanks, you're verified. I've ordered the new card, it'll arrive in three to five days.",
         task="you got through security and ordered a card",
+        busy={"greeting": "North Bank, go ahead.",
+              "ask_name": "Full name, please?",
+              "ask_dob": "Date of birth?",
+              "done": "You're verified. New card in three to five days."},
     ),
+}
+
+
+# Lines every scenario shares, per level. Level 2 is a receptionist with a queue: fewer
+# words, no small talk, still polite. What does not change with the level is the line's
+# patience: the floor holder, the silence ladder and Relay's turn settings are the same.
+# No "hello? are you there?", no "say again?": the SLP review puts those a level higher,
+# and this line does not go there.
+LINES = {
+    1: {"keypad": "Say it, or type it on the keypad: day, month, year, then hash.",
+        "missed": "Sorry, I missed part of that. Could you give me the day, month and year again?",
+        "readback": "Thank you. That's {date}?",
+        "readback_again": "Sorry about that. Is it {date}?",
+        "once_more": "My mistake. Could you give me the date of birth once more, whenever you're ready?",
+        "anything_else": "Anything else?",
+        "noted": "You asked: {req}. I've noted that, and it'll be checked for you.",
+        "go_ahead": "Sure, go ahead. What else do you need?",
+        "bye": "No problem. Have a good day."},
+    2: {"keypad": "Say it, or use the keypad: day, month, year, then hash.",
+        "missed": "Sorry, missed part of that. Day, month and year?",
+        "readback": "So {date}?",
+        "readback_again": "Sorry. Is it {date}?",
+        "once_more": "My mistake. The date of birth once more?",
+        "anything_else": "Anything else?",
+        "noted": "Noted: {req}. We'll check that.",
+        "go_ahead": "Go ahead.",
+        "bye": "Okay. Bye now."},
 }
 
 
@@ -74,92 +119,208 @@ SCENARIOS: Dict[str, Scenario] = {
 class Call:
     scenario: Scenario
     today: date = field(default_factory=date.today)
+    level: int = 1                   # 2 = the busier receptionist (only ever on the caller's say-so)
     stage: str = "reason"            # reason -> name -> dob -> confirm_dob -> done
     name: Optional[str] = None
     dob_options: List = field(default_factory=list)
     dob: Optional[date] = None
+    dob_raw: str = ""                # what was said for the date, kept in memory only until it is confirmed
     readbacks: int = 0
     keypad_id: bool = False          # the caller typed the date of birth
     requests: List[str] = field(default_factory=list)   # asked after "Anything else?"
 
+    def _slot(self, name: str) -> str:
+        """A scenario line at this call's level."""
+        return (self.level == 2 and self.scenario.busy.get(name)) or getattr(self.scenario, name)
+
+    def _line(self, name: str, **kw) -> str:
+        return LINES[2 if self.level == 2 else 1][name].format(**kw)
+
     def opening(self) -> str:
-        return self.scenario.greeting
+        return self._slot("greeting")
 
     def hear(self, turn: str) -> str:
         """Caller finished a turn (floor holder decided). Return what to say."""
         text = collapse(turn)
         s = self.scenario
-        if self.stage == "reason":
-            self.stage = "name"
-            return s.ask_name
-        if self.stage == "name":
-            self.name = _name_from(text)
+        if self.stage in ("reason", "name"):
+            # Many callers rehearse the whole opening and say it in one go. Being asked for a
+            # name they have just got out is the worst thing this line could do to them, so
+            # what was said is taken wherever it was said. The date is read back either way.
+            told = given_name(text)
+            self.name = told or self.name or (_name_from(text) if self.stage == "name" else None)
+            if not self.dob_options and (told or self.stage == "name" or _BIRTH.search(text)):
+                self.dob_options = parse_date(turn, self.today)
+                self.dob_raw = turn if self.dob_options else ""
+            if not self.name:
+                self.stage = "name"
+                return self._slot("ask_name")
+            if self.dob_options:
+                self.stage = "confirm_dob"
+                return self._line("readback", date=self.dob_options[0].text)
             self.stage = "dob"
             # The keypad is offered with the question, before any block, never in the
             # silence after it (judges r1: choosing it up front cost 8 s of every call).
-            return s.ask_dob + " " + KEYPAD_OFFER
+            return self._slot("ask_dob") + " " + self._line("keypad")
         if self.stage == "dob":
             if turn.startswith("[keypad]"):
                 self.keypad_id = True
-                self.dob_options = parse_date(" ".join(turn.split()[1:]), self.today)
+                typed = "".join(turn.split()[1:])
+                self.dob_options = parse_date(typed, self.today)
+                if not self.dob_options and len(typed) > 8:
+                    # A stray key before the date, a second try without hash, two-two for more
+                    # time: the date is the eight digits at one end. It is read back either way.
+                    self.dob_options = parse_date(typed[-8:], self.today) or parse_date(typed[:8], self.today)
             else:
                 self.dob_options = parse_date(turn, self.today)
+                self.dob_raw = turn
             if not self.dob_options:
-                # Not "please repeat": ask for the part we lack, kindly.
-                return "Sorry, I didn't catch all of that. Take your time. The day, month and year?"
+                # Not "please repeat": ask for the part we lack, kindly. (Wording from the SLP
+                # review: "take your time" from the receptionist reads as a comment on the caller.)
+                return self._line("missed")
             self.stage = "confirm_dob"
-            return f"Thank you. That's {self.dob_options[0].text}?"
+            return self._line("readback", date=self.dob_options[0].text)
         if self.stage == "confirm_dob":
+            shown = self.dob_options[0].value
             if _is_no(text):
-                self.dob_options = self.dob_options[1:]
+                fixed = self._amended(_after_no(text), shown)
                 self.readbacks += 1
+                if fixed and fixed != shown:
+                    self.dob_options = [DateReading(fixed, _readback(fixed))]
+                    return self._line("readback_again", date=self.dob_options[0].text)
+                self.dob_options = self.dob_options[1:]
                 if self.dob_options:
-                    return f"Sorry about that. Is it {self.dob_options[0].text}?"
+                    return self._line("readback_again", date=self.dob_options[0].text)
                 self.stage = "dob"
-                return "My mistake. Could you give me the date of birth once more, whenever you're ready?"
+                return self._line("once_more")
+            if not _is_yes(text) and _date_words_only(tokens(text)) and _chunks(tokens(text)):
+                # Not yes, not no, and it is made of date words: the caller is still saying
+                # the date. The read-back came inside a block ("nineteen eighty" … "five");
+                # taking this turn as a yes would confirm a year they never said.
+                more = self._amended(text, shown)
+                if more and more != shown:
+                    self.dob_raw = f"{self.dob_raw} {turn}".strip()
+                    self.dob_options = [DateReading(more, _readback(more))]
+                    return self._line("readback", date=self.dob_options[0].text)
             self.dob = self.dob_options[0].value
+            self.dob_raw = ""
             self.stage = "done"
-            return s.done + " " + ANYTHING_ELSE
+            return self._slot("done") + " " + self._line("anything_else")
         if self.stage == "done":
             # Only a "no" ends the call. Anything else is a request: say back what it
             # was and ask again (judges r1: "can it be delivered?" got "No problem.
             # Have a good day." and the call ended on an unanswered question).
             if _is_done(text):
                 self.stage = "over"
-                return "No problem. Have a good day."
+                return self._line("bye")
             req = _as_request(text)
             if not req:
-                return "Sure, go ahead. What else do you need?"
+                return self._line("go_ahead")
             self.requests.append(req)
-            return f"You asked: {req}. I've noted that, and it'll be checked for you. {ANYTHING_ELSE}"
+            return self._line("noted", req=req) + " " + self._line("anything_else")
         return ""
 
+    def _amended(self, text: str, shown: date) -> Optional[date]:
+        """The date after the caller adds to it or corrects part of it at the read-back.
 
-KEYPAD_OFFER = "Say it, or type it on the keypad: day, month, year, then hash."
-ANYTHING_ELSE = "Anything else?"
-_DONE_PHRASES = ("that's all", "that is all", "that's it", "that is it", "nothing else",
-                 "all good", "i'm good", "i am good", "i'm fine", "i am fine", "all done")
+        Tried in order: a whole date in this turn; what was said before plus this turn
+        (the end of a year arriving late: "nineteen eighty" + "five"); one part replaced
+        (a year, a month, a day said as an ordinal, or day and month)."""
+        if not text:
+            return None
+        whole = parse_date(text, self.today)
+        if whole:
+            return whole[0].value
+        joined = parse_date(f"{self.dob_raw} {text}", self.today) if self.dob_raw else []
+        if joined:
+            return joined[0].value
+        ch = _chunks([t for t in tokens(text) if t not in DATE_LEAD_INS])
+        year, month, day = shown.year, shown.month, shown.day
+        months = [c for c in ch if isinstance(c.value, tuple)]
+        nums = [c for c in ch if isinstance(c.value, int)]
+        if len(months) == 1 and len(nums) <= 1:
+            month = months[0].value[1]
+            if nums:
+                if nums[0].year or nums[0].value > 31:
+                    return None
+                day = nums[0].value
+        elif not months and len(nums) == 1 and nums[0].ordinal:
+            day = nums[0].value
+        elif not months and nums:
+            y = _year(nums, self.today)
+            if not y:
+                return None
+            year = y
+        else:
+            return None
+        return (_mk(year, month, day, self.today) or [None])[0]
+
+
+KEYPAD_OFFER = LINES[1]["keypad"]
+ANYTHING_ELSE = LINES[1]["anything_else"]
+# Everything a caller says to mean "nothing else". A turn is a closing only when it is made
+# of these and nothing more: "No. Actually, one more thing" and "no, can it be delivered"
+# are not (a leading "no" used to end the call whatever followed it).
+_CLOSERS = sorted((
+    "no", "nope", "nah", "nothing", "nothing else", "nothing more", "not right now", "not today",
+    "not at the moment", "i don't think so", "i dont think so", "don't think so",
+    "that's all", "that is all", "thats all", "that's it", "that is it", "thats it",
+    "that's everything", "that is everything", "that's all i need", "that's all i needed",
+    "that is all i need", "all good", "all done", "i'm good", "i am good", "im good", "i'm fine",
+    "i am fine", "i'm done", "we're done", "for now", "for today", "thank you very much",
+    "thank you so much", "thanks very much", "thanks a lot", "thank you", "thanks", "cheers",
+    "bye", "goodbye", "bye bye", "ok", "okay", "great", "lovely", "perfect",
+), key=len, reverse=True)
+_CLOSER = re.compile(r"(?:%s)(?:\s+|$)" % "|".join(re.escape(c) for c in _CLOSERS))
+_BARE = {"no", "nope", "nah", "nothing", "ok", "okay", "great", "lovely", "perfect"}
 _SWAP = {"i": "you", "i'm": "you're", "im": "you're", "me": "you", "my": "your", "mine": "yours",
          "myself": "yourself", "i've": "you've", "i'd": "you'd", "i'll": "you'll", "am": "are"}
 
 
 def _is_done(text: str) -> bool:
     """The caller has nothing else: "no", "no thanks", "that's all", "thanks, bye"."""
+    t, seen = text.strip(), False
+    while t:
+        m = _CLOSER.match(t)
+        if not m:
+            return False
+        seen, t = True, t[m.end():]
+    return seen
+
+
+def _is_bare_closing(text: str) -> bool:
+    """A closing of one small word ("No.", "Okay."): the likeliest to be the start of more."""
     t = text.split()
-    if not t:
-        return False
-    if t[0] in {"no", "nope", "nah", "nothing", "bye", "goodbye"} and "but" not in t:
-        return True
-    if any(p in text for p in _DONE_PHRASES):
-        return True
-    return all(w in {"thanks", "thank", "you", "cheers", "bye", "ok", "okay", "great", "lovely"} for w in t)
+    return bool(t) and all(w in _BARE for w in t) and len(t) == 1
+
+
+_LEADS = {"yes", "yeah", "yep", "yup", "sure", "actually", "oh", "and", "also", "please", "no", "wait", "sorry", "well"}
+# The caller announces a request without making it yet: the receptionist says "go ahead".
+_OPENER_ONLY = re.compile(
+    r"^(?:(?:there is|there's|there was|i have|i've got|i had|just)\s+)?"
+    r"(?:one more thing|one other thing|one more|one thing|something else|another thing|"
+    r"a question|another question|one more question|a quick question)$"
+    r"|^(?:can|could|may) i ask(?: you)?(?: something| a question| one more thing)?$")
+
+
+_OPENER_THEN = re.compile(
+    r"^(?:(?:there is|there's|there was|i have|i've got|i had|just)\s+)?"
+    r"(?:one more thing|one other thing|one more question|one thing|something else|another thing|"
+    r"another question|a quick question|a question)\s+")
 
 
 def _as_request(text: str) -> str:
     """The caller's request in the receptionist's mouth: "can I have it delivered to my
-    flat" -> "can you have it delivered to your flat". "" for a bare "yes"."""
+    flat" -> "can you have it delivered to your flat". "" when no request has been made
+    yet: a bare "yes", "actually, one more thing", "can I ask something"."""
     t = text.split()
-    while t and t[0] in {"yes", "yeah", "yep", "yup", "sure", "actually", "oh", "and", "also", "please"}:
+    while t and t[0] in _LEADS:
+        t = t[1:]
+    if not t or _OPENER_ONLY.match(" ".join(t)):
+        return ""
+    # "one more thing, can it be in the morning": the announcement is not part of what was asked
+    t = _OPENER_THEN.sub("", " ".join(t)).split()
+    while t and t[0] in _LEADS:
         t = t[1:]
     if not t:
         return ""
@@ -168,9 +329,39 @@ def _as_request(text: str) -> str:
     return req if not check_wording(req) else "something you need"
 
 
+_NO = {"no", "nope", "nah", "wrong", "not"}
+_YES = {"yes", "yeah", "yep", "yup", "correct", "right", "exactly", "mhm"}
+
+
 def _is_no(text: str) -> bool:
     t = text.split()
-    return bool(t) and t[0] in {"no", "nope", "nah", "wrong", "not"}
+    return bool(t) and t[0] in _NO
+
+
+def _is_yes(text: str) -> bool:
+    t = text.split()
+    return bool(t) and (t[0] in _YES or text.startswith(("that's right", "that is right", "that's it", "it is")))
+
+
+def _after_no(text: str) -> str:
+    """What follows the "no": "no, it's eighty five" -> "eighty five"."""
+    t = text.split()
+    while t and (t[0] in _NO or t[0] in DATE_LEAD_INS - {"yes", "yeah", "okay", "ok", "sure"}):
+        t = t[1:]
+    return " ".join(t)
+
+
+_BIRTH = re.compile(r"\b(?:birth|born|birthday|dob)\b")
+_TOLD = re.compile(r"\b(?:my|the) (?:full )?(?:name is|name's|names)\s+"
+                   r"(?!(?:wrong|not|on|spelled|spelt|missing|misspelled|different|still|a|in|under)\b)(.+)")
+_NAME_ENDS = re.compile(r"\s*\b(?:and|date|born|birth|birthday|dob|the|i|i'd|i'm|i've|my|sorry|calling|from|please|\d\S*)\b.*")
+
+
+def given_name(text: str) -> Optional[str]:
+    """The name in "… my name is Daniel Harper, I'd like …"; None when none was said that plainly.
+    `text` is collapsed. "This is …" is left out: it opens a reason as often as a name."""
+    m = _TOLD.search(text)
+    return (_NAME_ENDS.sub("", m.group(1)).strip().title() or None) if m else None
 
 
 def _name_from(text: str) -> str:

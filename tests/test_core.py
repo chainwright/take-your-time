@@ -117,3 +117,11 @@ def test_short_answers_and_ellipsis_are_finished():
     # still a block: the slot itself has not been said yet
     for cut in ["my name is", "My date of birth is", "I need", "I would", "It's", "my number is"]:
         assert looks_unfinished(cut), cut
+
+
+def test_a_question_that_ends_on_that_is_a_whole_turn():
+    from tyt.normalize import looks_unfinished
+    for whole in ["Sorry, what was that?", "can you repeat that", "I didn't catch that", "what is that"]:
+        assert not looks_unfinished(whole), whole
+    for cut in ["I was told that", "it's just that", "I think that"]:
+        assert looks_unfinished(cut), cut

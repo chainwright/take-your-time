@@ -8,12 +8,19 @@ falls back to the scripted line:
   * a read-back date that isn't repeated word for word -> scripted line
   * longer than 35 words, empty, refusal, timeout, API error -> scripted line
 Silence nudges never go through the model: their wording is fixed.
+
+The caller must not sit in silence for this step. `Ahead` asks for the wording while Relay
+is still deciding that the turn has ended, and gives one request BUDGET_S from its start:
+past that the scripted line is spoken at once. The connection is opened when the call
+starts (`warm`) and kept between turns.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
+import re
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -49,13 +56,28 @@ class Ctx:
     manner: str = "warm"
 
 
+# The SDK's HTTP client drops a connection that has been idle for 5 s. The receptionist speaks
+# every 5-40 s, so every request opened a new TCP and TLS connection first (on the Mac's
+# network of 20.12 the TCP connect alone took 0.02-0.64 s). Kept for this long instead.
+KEEPALIVE_S = 90.0
+
+
 class ClaudeVoice:
     def __init__(self, timeout_s: float = 2.5):
         import anthropic
         self.anthropic = anthropic
-        self.client = anthropic.AsyncAnthropic(timeout=timeout_s, max_retries=0)
+        self.client = anthropic.AsyncAnthropic(timeout=timeout_s, max_retries=0, **_kept_open(anthropic))
         self.model = os.environ.get("TYT_MODEL", "claude-opus-5-5")
         self.timeout_s = timeout_s
+
+    async def warm(self) -> bool:
+        """Open the connection before the first line needs it. A model-list GET: no tokens, no caller data."""
+        try:
+            await asyncio.wait_for(self.client.models.list(limit=1), self.timeout_s)
+            return True
+        except Exception as e:      # a warm-up must never matter to the call
+            log.info("voice warm-up failed: %s", type(e).__name__)
+            return False
 
     async def say(self, ctx: Ctx) -> str:
         try:
@@ -85,10 +107,120 @@ class ClaudeVoice:
         return " ".join(b.text for b in r.content if b.type == "text").strip()
 
 
+def _kept_open(anthropic) -> dict:
+    """Client arguments for a connection that outlives the pause between two turns."""
+    try:
+        limits = type(anthropic.DEFAULT_CONNECTION_LIMITS)(
+            max_connections=20, max_keepalive_connections=4, keepalive_expiry=KEEPALIVE_S)
+        return {"http_client": anthropic.DefaultAsyncHttpxClient(limits=limits)}
+    except Exception as e:          # another SDK version: the default client still works
+        log.warning("voice: default HTTP client used (%s)", type(e).__name__)
+        return {}
+
+
+# How long one wording request may take, from its start, before the scripted line is spoken
+# instead. Measured 20.12 on the hosted line (selfcall5): twelve requests, 478-773 ms. 1.2 s
+# is half as much again as the slowest; the old 2.5 s was reached by ten of eleven requests
+# on the Mac's network (selfcall4), each time as 2.5 s of dead air before the same scripted line.
+BUDGET_S = 1.2
+EARLY_CAP = 60      # early requests per call: a call has about a dozen receptionist turns
+
+
+def _same_turn(ctx: Ctx) -> tuple:
+    """Two contexts with this key get the same wording: Relay's final transcript may differ
+    from its last partial in case and punctuation only."""
+    return (ctx.line, ctx.must_keep, ctx.place, ctx.manner,
+            " ".join(re.findall(r"[a-z0-9']+", ctx.caller.lower())))
+
+
+class Ahead:
+    """One call's wording requests: asked early, never waited for past the budget.
+
+    start(ctx)  the caller's words have stopped moving and this is what the receptionist
+                would answer: ask now. Other words than last time replace that request.
+    say(ctx)    the turn has ended. The early request for the same line and words is used:
+                ready -> at once; still running -> waited for until BUDGET_S after its start;
+                over that, failed, or none and the new one is slow -> the scripted line.
+    `voice` is anything with `async say(ctx) -> str` that returns vetted words.
+
+    A request that is no longer wanted is left to finish (the voice has its own timeout) and
+    its answer is thrown away: cancelling it mid-response would close the HTTP/1.1 connection,
+    and the next request would have to open a new one.
+    """
+
+    def __init__(self, voice, budget_s: float = BUDGET_S, cap: int = EARLY_CAP, clock=time.monotonic):
+        self.voice, self.budget_s, self.cap, self.clock = voice, budget_s, cap, clock
+        self._key: Optional[tuple] = None
+        self._task: Optional[asyncio.Task] = None
+        self._unwanted: set = set()
+        self._at = 0.0
+        self.asked_early = self.used = self.late = self.failed = 0
+        self.last = {"ahead": False, "late": False}
+
+    def _begin(self, ctx: Ctx, key: tuple) -> None:
+        self._drop()
+        self._key, self._at = key, self.clock()
+        self._task = asyncio.ensure_future(self.voice.say(ctx))
+        self._task.add_done_callback(lambda t: t.cancelled() or t.exception())   # never "exception was never retrieved"
+
+    def _drop(self) -> None:
+        self._leave(self._task)
+        self._key = self._task = None
+
+    def _leave(self, task: Optional[asyncio.Task]) -> None:
+        if task is not None and not task.done():
+            self._unwanted.add(task)
+            task.add_done_callback(self._unwanted.discard)
+
+    def start(self, ctx: Ctx) -> bool:
+        key = _same_turn(ctx)
+        if (key == self._key and self._task is not None) or self.asked_early >= self.cap:
+            return False
+        self._begin(ctx, key)
+        self.asked_early += 1
+        return True
+
+    async def say(self, ctx: Ctx) -> str:
+        key = _same_turn(ctx)
+        early = key == self._key and self._task is not None
+        if not early:
+            self._begin(ctx, key)
+        task, left = self._task, self._at + self.budget_s - self.clock()
+        self._key = self._task = None
+        self.last = {"ahead": early, "late": False}
+        if not task.done() and left > 0:
+            await asyncio.wait({task}, timeout=left)
+        if not task.done():
+            self._leave(task)
+            self.late += 1
+            self.last["late"] = True
+            log.warning("voice over its %.1f s budget; scripted line used", self.budget_s)
+            return ctx.line
+        if task.cancelled() or task.exception() is not None:
+            self.failed += 1
+            log.warning("voice failed (%s); scripted line used",
+                        "cancelled" if task.cancelled() else type(task.exception()).__name__)
+            return ctx.line
+        self.used += early
+        return task.result()
+
+    def counts(self) -> dict:
+        """For the call log. No words."""
+        return {"asked_early": self.asked_early, "used": self.used, "late": self.late, "failed": self.failed}
+
+    def close(self) -> None:
+        """The call is over: nothing is waited for any more."""
+        self._drop()
+        for t in list(self._unwanted):
+            t.cancel()
+
+
 def vet(text: str, ctx: Ctx) -> str:
     """Return `text` only if it passes every rail; otherwise the scripted line."""
     t = (text or "").strip().strip('"')
     if not t or len(t.split()) > 35 or check_wording(t):
+        return ctx.line
+    if re.search(r"\d\s?/\s?\d", t):      # the recogniser's "03/03/1985", read out beside the date itself
         return ctx.line
     if ctx.must_keep and ctx.must_keep not in t:
         return ctx.line

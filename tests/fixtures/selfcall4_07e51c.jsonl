@@ -1,0 +1,57 @@
+{"t": 0.0, "in": "setup"}
+{"t": 11.33, "in": "prompt", "text": "I need", "last": false}
+{"t": 11.35, "in": "prompt", "text": "I need the", "last": false}
+{"t": 11.74, "in": "prompt", "text": "I need the phone.", "last": false}
+{"t": 11.85, "in": "prompt", "text": "I need the pharmacist.", "last": false}
+{"t": 12.58, "in": "prompt", "text": "I need the pharmacy.", "last": false}
+{"t": 14.33, "in": "prompt", "text": "I need the pharmacy.", "last": true}
+{"t": 14.33, "out": "text", "token": "Zero to ten: how badly might it go?"}
+{"t": 21.79, "in": "prompt", "text": "7", "last": true}
+{"t": 21.79, "out": "config"}
+{"t": 21.79, "out": "play"}
+{"t": 21.79, "out": "text", "token": "Riverside Pharmacy, how can I help?"}
+{"t": 29.55, "in": "prompt", "text": "Hi. I", "last": false}
+{"t": 30.25, "in": "prompt", "text": "Hi. I'd like", "last": false}
+{"t": 30.25, "in": "prompt", "text": "Hi. I'd like to", "last": false}
+{"t": 30.48, "in": "prompt", "text": "Hi. I'd like to order", "last": false}
+{"t": 30.54, "in": "prompt", "text": "Hi. I'd like to order my", "last": false}
+{"t": 30.82, "in": "prompt", "text": "Hi. I'd like to order my repeat", "last": false}
+{"t": 31.19, "in": "prompt", "text": "Hi. I'd like to order my repeat Chris", "last": false}
+{"t": 31.28, "in": "prompt", "text": "Hi. I'd like to order my repeat", "last": false}
+{"t": 32.35, "in": "prompt", "text": "Hi. I'd like to order my repeat plea", "last": false}
+{"t": 32.64, "in": "prompt", "text": "Hi. I'd like to order my repeat please.", "last": false}
+{"t": 38.16, "in": "prompt", "text": "Hi. I'd like to order my repeat please.", "last": true}
+{"t": 38.16, "out": "text", "token": "Sure. Can I take your name, please?"}
+{"t": 40.66, "voiced": "Sure. Can I take your name, please?", "scripted": true, "ms": 2504}
+{"t": 40.94, "in": "interrupt"}
+{"t": 40.94, "in": "prompt", "text": "My name", "last": false}
+{"t": 41.23, "in": "prompt", "text": "My name is", "last": false}
+{"t": 41.75, "in": "prompt", "text": "My name is Daniel", "last": false}
+{"t": 42.19, "in": "prompt", "text": "My name is Daniel Harper.", "last": false}
+{"t": 44.37, "in": "prompt", "text": "My name is Daniel Harper.", "last": true}
+{"t": 44.37, "out": "text", "token": "Thanks. And your date of birth? Say it, or type it on the keypad: day, month, year, then hash."}
+{"t": 46.88, "voiced": "Thanks. And your date of birth? Say it, or type it on the keypad: day, month, year, then hash.", "scripted": true, "ms": 2502}
+{"t": 56.76, "in": "prompt", "text": "of March", "last": false}
+{"t": 57.22, "in": "prompt", "text": "3.", "last": false}
+{"t": 58.26, "in": "prompt", "text": "of March", "last": false}
+{"t": 58.49, "in": "prompt", "text": "of March 19", "last": false}
+{"t": 58.86, "in": "prompt", "text": "of March 19 80", "last": false}
+{"t": 58.91, "in": "prompt", "text": "03/03/1985.", "last": false}
+{"t": 60.96, "in": "prompt", "text": "03/03/1985.", "last": true}
+{"t": 60.96, "out": "config"}
+{"t": 60.96, "out": "text", "token": "Thank you. That's the 3rd of March, 1985?"}
+{"t": 63.46, "voiced": "Thank you. That's the 3rd of March, 1985?", "scripted": true, "ms": 2503}
+{"t": 65.81, "in": "interrupt"}
+{"t": 65.81, "in": "prompt", "text": "Yes. It", "last": false}
+{"t": 65.96, "in": "prompt", "text": "Yes. It is.", "last": false}
+{"t": 67.98, "in": "prompt", "text": "Yes. It is.", "last": true}
+{"t": 67.98, "out": "config"}
+{"t": 67.98, "out": "text", "token": "That's all ordered. It'll be ready to collect on Thursday after two. Anything else?"}
+{"t": 70.48, "voiced": "That's all ordered. It'll be ready to collect on Thursday after two. Anything else?", "scripted": true, "ms": 2503}
+{"t": 82.12, "in": "prompt", "text": "house?", "last": true}
+{"t": 82.12, "out": "text", "token": "You asked: house. I've noted that, and it'll be checked for you. Anything else?"}
+{"t": 84.62, "voiced": "You asked: house. I've noted that, and it'll be checked for you. Anything else?", "scripted": true, "ms": 2502}
+{"t": 99.78, "in": "prompt", "text": "No. That's", "last": false}
+{"t": 100.0, "in": "prompt", "text": "No. That's all.", "last": false}
+{"t": 115.68, "out": "text", "token": "I'm still here. Take all the time you need.", "tick": true}
+{"t": 145.73, "out": "text", "token": "No rush at all. If you'd like me to keep waiting, press two twice. Or just carry on whenever you're ready.", "tick": true}

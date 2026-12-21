@@ -1,0 +1,84 @@
+{"t": 0.0, "in": "setup"}
+{"t": 11.3, "in": "prompt", "text": "I need", "last": false}
+{"t": 11.54, "in": "prompt", "text": "I need the", "last": false}
+{"t": 11.73, "in": "prompt", "text": "I need the phone", "last": false}
+{"t": 11.98, "in": "prompt", "text": "I need the pharmacy.", "last": false}
+{"t": 14.12, "in": "prompt", "text": "I need the pharmacy.", "last": true}
+{"t": 14.13, "out": "text", "token": "Zero to ten: how badly might it go?"}
+{"t": 24.1, "in": "prompt", "text": "7.", "last": true}
+{"t": 24.1, "out": "config"}
+{"t": 24.1, "out": "play"}
+{"t": 24.1, "out": "text", "token": "Riverside Pharmacy, how can I help?"}
+{"t": 29.98, "in": "prompt", "text": "Hi. I", "last": false}
+{"t": 30.14, "in": "prompt", "text": "Hi. I'd like", "last": false}
+{"t": 30.41, "in": "prompt", "text": "Hi. I'd like to", "last": false}
+{"t": 30.62, "in": "prompt", "text": "Hi. I'd like to order", "last": false}
+{"t": 30.78, "in": "prompt", "text": "Hi. I'd like to order my", "last": false}
+{"t": 31.31, "in": "prompt", "text": "Hi. I'd like to order my repeat", "last": false}
+{"t": 31.55, "in": "prompt", "text": "Hi. I'd like to order my repeat Chris", "last": false}
+{"t": 31.75, "in": "prompt", "text": "Hi. I'd like to order my repeat prescription", "last": false}
+{"t": 31.97, "in": "prompt", "text": "Hi. I'd like to order my repeat prescription.", "last": false}
+{"t": 32.61, "in": "prompt", "text": "Hi. I'd like to order my repeat prescription. Please", "last": false}
+{"t": 32.74, "in": "prompt", "text": "Hi. I'd like to order my repeat prescription, please.", "last": false}
+{"t": 37.74, "in": "prompt", "text": "Hi. I'd like to order my repeat prescription, please.", "last": true}
+{"t": 37.74, "out": "text", "token": "Sure. Can I take your name, please?"}
+{"t": 38.22, "voiced": true, "scripted": false, "ms": 478}
+{"t": 43.72, "in": "prompt", "text": "My name is", "last": false}
+{"t": 44.09, "in": "prompt", "text": "My name is Daniel", "last": false}
+{"t": 44.65, "in": "prompt", "text": "My name is Daniel Hart.", "last": false}
+{"t": 44.69, "in": "prompt", "text": "My name is Daniel Harper.", "last": false}
+{"t": 49.68, "in": "prompt", "text": "My name is Daniel Harper.", "last": true}
+{"t": 49.69, "out": "text", "token": "Thanks. And your date of birth? Say it, or type it on the keypad: day, month, year, then hash."}
+{"t": 50.31, "voiced": true, "scripted": false, "ms": 628}
+{"t": 58.6, "in": "prompt", "text": "The 3rd", "last": false}
+{"t": 58.86, "in": "prompt", "text": "The 3rd of", "last": false}
+{"t": 59.02, "in": "prompt", "text": "The 3rd of March", "last": false}
+{"t": 59.52, "in": "prompt", "text": "The March 3.", "last": false}
+{"t": 59.86, "in": "prompt", "text": "The 3rd of March 9", "last": false}
+{"t": 60.02, "in": "prompt", "text": "The 3rd of March 19", "last": false}
+{"t": 60.43, "in": "prompt", "text": "The 3rd of March 19 80", "last": false}
+{"t": 60.65, "in": "prompt", "text": "The 3rd of March 19 85", "last": false}
+{"t": 60.87, "in": "prompt", "text": "The 03/03/1985.", "last": false}
+{"t": 63.0, "in": "prompt", "text": "The 03/03/1985.", "last": true}
+{"t": 63.0, "out": "config"}
+{"t": 63.0, "out": "text", "token": "Thank you. That's the 3rd of March, 1985?"}
+{"t": 63.63, "voiced": true, "scripted": true, "ms": 633}
+{"t": 69.46, "in": "prompt", "text": "Yes. It is.", "last": false}
+{"t": 71.07, "in": "prompt", "text": "Yes. It is.", "last": true}
+{"t": 71.07, "out": "config"}
+{"t": 71.07, "out": "text", "token": "That's all ordered. It'll be ready to collect on Thursday after two. Anything else?"}
+{"t": 71.71, "voiced": true, "scripted": true, "ms": 632}
+{"t": 78.38, "in": "prompt", "text": "Can it", "last": false}
+{"t": 78.65, "in": "prompt", "text": "Can it be the", "last": false}
+{"t": 78.82, "in": "prompt", "text": "Can it be delivered", "last": false}
+{"t": 79.19, "in": "prompt", "text": "Can it be delivered to", "last": false}
+{"t": 79.27, "in": "prompt", "text": "Can it be delivered to my", "last": false}
+{"t": 79.52, "in": "prompt", "text": "Can it be delivered to my house?", "last": false}
+{"t": 81.75, "in": "prompt", "text": "Can it be delivered to my house?", "last": true}
+{"t": 81.75, "out": "text", "token": "You asked: can it be delivered to your house. I've noted that, and it'll be checked for you. Anything else?"}
+{"t": 82.52, "voiced": true, "scripted": false, "ms": 773}
+{"t": 90.74, "in": "prompt", "text": "No. That", "last": false}
+{"t": 90.96, "in": "prompt", "text": "No. That's all", "last": false}
+{"t": 91.21, "in": "prompt", "text": "No. That's all.", "last": false}
+{"t": 91.87, "in": "prompt", "text": "No. That's all. Thank you.", "last": false}
+{"t": 97.1, "in": "prompt", "text": "No. That's all. Thank you.", "last": true}
+{"t": 97.1, "out": "text", "token": "No problem. Have a good day."}
+{"t": 97.1, "out": "config"}
+{"t": 97.1, "out": "text", "token": "That's the end of the practice call. You did it: you ordered your repeat prescription. Before the call you said 7 out of ten that it would go badly. How did it actually go?"}
+{"t": 97.83, "voiced": true, "scripted": false, "ms": 726}
+{"t": 110.11, "in": "prompt", "text": "It went", "last": false}
+{"t": 110.36, "in": "prompt", "text": "It went better", "last": false}
+{"t": 110.57, "in": "prompt", "text": "It went better than", "last": false}
+{"t": 110.8, "in": "prompt", "text": "It went better than I", "last": false}
+{"t": 110.97, "in": "prompt", "text": "It went better than I thought.", "last": false}
+{"t": 111.77, "in": "prompt", "text": "It went better than I thought. Maybe", "last": false}
+{"t": 111.99, "in": "prompt", "text": "It went better than I thought. Maybe a 3", "last": false}
+{"t": 112.26, "in": "prompt", "text": "It went better than I thought. Maybe a 3.", "last": false}
+{"t": 117.32, "in": "prompt", "text": "It went better than I thought. Maybe a 3.", "last": true}
+{"t": 117.32, "out": "config"}
+{"t": 117.32, "out": "text", "token": "Thanks for telling me. If you like, we can do the same call again with a busier receptionist: a bit brisker, never rude, and I'll still wait as long as you need. Press one to try it, or star to stop."}
+{"t": 130.19, "in": "prompt", "text": "No. Thanks.", "last": false}
+{"t": 131.34, "in": "prompt", "text": "No. Thanks.", "last": true}
+{"t": 131.34, "out": "config"}
+{"t": 131.34, "out": "text", "token": "Thanks for telling me. When you're ready, try the real call. Bye for now."}
+{"t": 131.34, "out": "end"}

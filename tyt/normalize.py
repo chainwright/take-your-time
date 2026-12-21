@@ -29,6 +29,13 @@ ANSWER_OPENERS = {"yes", "yeah", "yep", "yup", "no", "nope", "sure", "correct", 
 ELLIPTIC_ENDINGS = {"is", "can", "would", "could", "was", "need", "want", "do", "am", "are", "did", "will", "have", "does"}
 PRONOUN_SUBJECTS = {"i", "it", "you", "we", "they", "he", "she", "that", "this"}
 
+# "Yes, it is." / "No, I can." end a short answer; "No, I need" does not.
+SHORT_ANSWER_ENDINGS = {"is", "was", "can", "could", "would", "do", "did", "does", "am", "are", "will", "have"}
+# "can you", "could I": a question that stopped after its first two words.
+QUESTION_STARTS = {"can", "could", "would", "will", "do", "did", "does", "should", "may"}
+
+WHOLE_BEFORE_THAT = {"was", "is", "repeat", "about", "do", "for", "mean", "what's", "whats", "spell", "catch"}
+
 UNITS = {
     "zero": 0, "oh": 0, "o": 0, "nought": 0, "one": 1, "two": 2, "three": 3,
     "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
@@ -81,6 +88,10 @@ def collapse(text: str) -> str:
     return " ".join(out)
 
 
+def _asks_and_stops(toks: List[str]) -> bool:
+    return len(toks) >= 2 and toks[-1] in ("you", "i", "we") and toks[-2] in QUESTION_STARTS
+
+
 def looks_unfinished(text: str) -> bool:
     """True when a turn probably stopped inside a block, not at its end."""
     toks = [t for t in tokens(text) if t not in FILLERS]
@@ -90,11 +101,21 @@ def looks_unfinished(text: str) -> bool:
     # A short answer that opens with yes/no is a whole answer even when it ends on
     # "is" or "can": "Yes, it is." / "No, I can't." (judges r1, 20.12: the line held
     # "Yes, it is." forever and the call stalled at the confirm step).
-    if toks[0] in ANSWER_OPENERS and len(toks) <= 5:
-        return False
+    # But "No, can I" / "No, I need" is a "no" followed by a sentence that has only begun.
+    body = toks[1:] if toks[0] in ANSWER_OPENERS else toks
+    if len(body) < len(toks) and len(toks) <= 5:
+        if not body or body[-1] not in TRAILING_INCOMPLETE:
+            return _asks_and_stops(toks)
+        if len(body) >= 2 and body[-2] in PRONOUN_SUBJECTS and body[-1] in SHORT_ANSWER_ENDINGS:
+            return False
+    if _asks_and_stops(toks):
+        return True
     # Ellipsis after a pronoun subject ends a sentence: "that is all I need", "I think it is".
     # "my name is" (no pronoun before "is") still waits for the name.
-    if last in ELLIPTIC_ENDINGS and len(toks) >= 3 and toks[-2] in PRONOUN_SUBJECTS:
+    if last in ELLIPTIC_ENDINGS and len(body) >= 3 and toks[-2] in PRONOUN_SUBJECTS:
+        return False
+    # "Sorry, what was that?" / "can you repeat that" end on "that" and are whole questions.
+    if last in ("that", "this") and len(toks) >= 2 and toks[-2] in WHOLE_BEFORE_THAT:
         return False
     if last in TRAILING_INCOMPLETE:
         return True
@@ -251,13 +272,19 @@ def _chunks(toks: Sequence[str]) -> List[_Chunk]:
     return out
 
 
-def _droppable(prev: _Chunk, cur: _Chunk, nxt: Optional[_Chunk]) -> bool:
+CENTURY_STARTS = (19, 20)   # "nineteen…", "twenty…": how a spoken year begins
+
+
+def _droppable(prev: _Chunk, cur: _Chunk, nxt: Optional[_Chunk], nxt2: Optional[_Chunk] = None) -> bool:
     """Is `cur` likely a stammer repeat rather than part of the date?"""
     if nxt is not None and cur == nxt:
         return True                                   # "nineteen nineteen"
     a = cur.value
     if not isinstance(a, int):
         return False
+    if a in CENTURY_STARTS and not cur.ordinal and nxt is not None and nxt.value in CENTURY_STARTS \
+            and not nxt.ordinal and nxt2 is not None and isinstance(nxt2.value, int) and nxt2.value < 100:
+        return True                                   # "nineteen… twenty nineteen", "twenty… nineteen eighty five"
     if nxt is not None and isinstance(nxt.value, int):
         b = nxt.value
         if a % 10 == 0 and 10 <= a < 100 and 0 < b - a < 10:
@@ -283,7 +310,8 @@ def _variants(ch: List[_Chunk], max_drops: int = 7) -> List[List[_Chunk]]:
             for k in range(len(v)):
                 prev = v[k - 1] if k else None
                 nxt = v[k + 1] if k + 1 < len(v) else None
-                if _droppable(prev, v[k], nxt):
+                nxt2 = v[k + 2] if k + 2 < len(v) else None
+                if _droppable(prev, v[k], nxt, nxt2):
                     nxt_level.append(v[:k] + v[k + 1:])
         level = nxt_level
         if len(out) > 400 or not level:
@@ -299,6 +327,11 @@ def _year(ch: List[_Chunk], today: date) -> Optional[int]:
         v = vals[0]
         if ch[0].year or 1000 <= v <= 9999:
             return v
+        if v in CENTURY_STARTS:
+            # "the third of March nineteen": a year that has begun, not 2019. Nobody says
+            # their year of birth as a bare "nineteen" or "twenty"; a block after the
+            # century word is common (judges r1: this was read back as 2019).
+            return None
         if 0 <= v < 100 and not ch[0].ordinal:
             return 1900 + v if v > today.year % 100 else 2000 + v
         return None
@@ -354,15 +387,40 @@ def _readback(d: date) -> str:
     return f"the {d.day}{_ordinal_suffix(d.day)} of {d.strftime('%B')}, {d.year}"
 
 
+def _dates(ch: List[_Chunk], today: date) -> List[date]:
+    found: List[date] = []
+    for v in _variants(ch):
+        for d in _readings(v, today):
+            if d not in found:
+                found.append(d)
+    return found
+
+
+def _subsequence(part: Sequence, whole: Sequence) -> bool:
+    it = iter(whole)
+    return all(any(x == y for y in it) for x in part)
+
+
+def _restart(ch: List[_Chunk], today: date) -> List[date]:
+    """The date said again from the start after a block: "the third of Mar… the third
+    of March nineteen eighty five". Only when the abandoned start repeats, in order,
+    what the second go says; otherwise nothing is guessed."""
+    for same in (lambda a, b: a == b[:len(a)], _subsequence):     # an exact restart first
+        for cut in range(1, len(ch) - 2):
+            start, again = [c.value for c in ch[:cut]], [c.value for c in ch[cut:]]
+            if same(start, again):
+                found = _dates(ch[cut:], today)
+                if found:
+                    return found
+    return []
+
+
 def parse_date(text: str, today: Optional[date] = None) -> List[DateReading]:
     """Readings of a spoken date of birth, most plausible first. [] if incomplete."""
     today = today or date.today()
     toks = tokens(collapse(text))
-    found: List[date] = []
-    for v in _variants(_chunks(toks)):
-        for d in _readings(v, today):
-            if d not in found:
-                found.append(d)
+    ch = _chunks(toks)
+    found = _dates(ch, today) or _restart(ch, today)
     if not found:
         # digit by digit: "zero three zero three one nine eight five"
         for cand in digit_candidates(text):
@@ -370,6 +428,36 @@ def parse_date(text: str, today: Optional[date] = None) -> List[DateReading]:
                 found += [d for d in _mk(int(cand[4:]), int(cand[2:4]), int(cand[:2]), today)
                           if d not in found]
     return [DateReading(d, _readback(d)) for d in found]
+
+
+# Words that can sit around a spoken date without being part of it.
+DATE_LEAD_INS = {"it's", "its", "it", "is", "the", "of", "my", "date", "birth", "birthday", "i", "was",
+                 "born", "on", "in", "and", "so", "that's", "thats", "yes", "yeah", "okay", "ok", "sure", "dob"}
+_COMPLETIONS = ("ten", "nineteen ten", "may nineteen ten", "one nineteen ten")
+
+
+def _date_words_only(toks: Sequence[str]) -> bool:
+    return all(t in DATE_LEAD_INS or t in MONTHS or t in UNITS or t in TENS or t in ORDINALS
+               or t == "thousand" or re.fullmatch(r"\d+(st|nd|rd|th)?", t) for t in toks)
+
+
+def date_started(text: str, today: Optional[date] = None) -> bool:
+    """A date of birth that has begun and not ended: "the third of March nineteen".
+
+    Relay ends a turn after at most 5 s of silence, and blocks before the year or
+    inside it are longer than that. Such a turn is neither a date nor "no date":
+    answering it with a read-back gives the wrong year, answering it with "I didn't
+    catch that" talks into the block. True only when every word belongs to a date,
+    nothing reads as a whole date yet, and some ending would make it one.
+    """
+    today = today or date.today()
+    toks = [t for t in tokens(collapse(text)) if t not in FILLERS]
+    if not toks or not _date_words_only(toks) or not _chunks(toks):
+        return False
+    if parse_date(text, today):
+        return False
+    said = " ".join(toks)
+    return any(parse_date(f"{said} {more}", today) for more in _COMPLETIONS)
 
 
 def first(items: Iterable):

@@ -1,4 +1,6 @@
-# Bench R: real stammered speech through a real phone call (14.12.2026)
+# Bench R: real stammered speech through a real phone call (14.12.2026) — WITHDRAWN
+
+**Withdrawn 21.12.2026.** The clips started about 12 s into each call, while the call was still at the menu, so neither column measures our floor holder: the "ours" 0/30 is Relay's own turn detection with our settings, and the baseline had it switched off. The numbers below are kept only as the record of that run. A fair run is being rebuilt.
 
 30 SEP-28k windows (8 s each, a 3-s span labelled "Block" by 2–3 of 3 annotators; every 7th window → all 4 episodes), played by a calling leg from our Twilio number into our live Take Your Time line (ConversationRelay, Deepgram STT). Same clips, same order, two runs:
 - **baseline** — Relay's own turn-taking (TYT_RELAY_DEFAULTS=1) and the plain rule "answer every finished turn";
