@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import List, Optional
 
-from .floor import HOLD_ACK, WORDS_PER_SECOND, Action, Floor
+from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
@@ -132,6 +132,11 @@ BARE_NO_S = 3.0
 # how a block sounds as often as it is 1919 (Roma's call 21.12). Wait this long after the
 # caller's last word for the rest of the year before reading 1919 back; under the 15 s nudge.
 YEAR_REPEAT_S = 10.0
+# A date of birth held mid-year ("the third of March, nineteen…"): Relay has already waited up to
+# 5 s of silence before it closed the turn, so "I'm still here" comes about 6 s after the last word,
+# not after STAMMA's 15 s on top of that. Roma 20542/20547 (21.12): 17 s on the year felt far too
+# long, as a caller and in the film. Only the date: everywhere else the 15 s stand.
+DATE_HOLD_NUDGE_S = 1.0
 HUSH_TAIL_S = 2.0   # our clock of when the line stops talking is an estimate: speech may run a little longer
 REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
 # The bridge (tyt/bridge.py, off unless TYT_BRIDGE=1): after a practice call that did not go
@@ -305,6 +310,7 @@ class Session:
     def __post_init__(self) -> None:
         self.voice = self.voice or self.coach_voice
         self.floor.settle = self._settle
+        self.floor.held_nudge = self._held_nudge
         self.floor.linger = self._linger
         self.floor.aside = self._is_aside       # a bound method, so a copy of the session asks itself
         self.floor.hollow = self._is_hollow
@@ -480,7 +486,11 @@ class Session:
                 return out
         # "press two" only where two reaches the floor (see _handle): elsewhere it is a menu choice or a number
         self.floor.keys_taken = self.stage not in ("describe", "disclose", "call")
-        return self._run(self.floor.tick(now), now)
+        acts = self.floor.tick(now)
+        if self.call is not None and any(a.kind == "say" and a.text == NUDGE_1 for a in acts) \
+                and self._held_nudge(" ".join(self.floor.buffer)) is not None:
+            self.call.quick_nudged = True       # once per date: a second block waits the full 15 s
+        return self._run(acts, now)
 
     # internals ---------------------------------------------------------
     def _predict_key(self, digit: str, now: float) -> List[dict]:
@@ -1286,6 +1296,12 @@ class Session:
         if h == "no":
             return f"So it didn't happen, and {task}. That's worth remembering before the real call."
         return f"{_SO[h][:-1]}, and {task} all the same. That's the part to take into the real call."
+
+    def _held_nudge(self, whole: str):
+        if self.stage == "call" and self.call is not None and self.call.stage == "dob" \
+                and not self.call.quick_nudged and date_started(whole, self.today, self.us):
+            return DATE_HOLD_NUDGE_S
+        return None
 
     def _date_unfinished(self, t: str) -> bool:
         return looks_unfinished(t) or date_started(t, self.today, self.us)

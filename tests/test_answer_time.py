@@ -135,7 +135,9 @@ def test_the_cost_a_block_longer_than_finished_s_after_a_closed_sentence_is_answ
 def test_nothing_unfinished_is_answered_early(lines, partial):
     s, t = in_call(lines)
     s, out = run(partials(t, partial), until=t + PARTIAL_FINAL_S + 3, session=s)
-    assert spoken(out, since=t) == []
+    # A date held mid-way hears "I'm still here" soon (Roma 20547); nothing is answered.
+    assert [x for _, x in spoken(out, since=t) if x != NUDGE_1] == []
+    assert len(spoken(out, since=t)) <= (1 if len(lines) == 2 else 0)
 
 
 def test_yes_no_questions_are_left_to_relay_which_ends_them_in_about_a_second():
