@@ -151,7 +151,7 @@ SAME_AGAIN = "Want the same call again, same receptionist? Press one for that, o
 
 
 @pytest.mark.parametrize("worry,reflection", [
-    ("#", "Thanks for telling me."),                                    # to "how badly did it go?"
+    ("#", "Thanks for telling me. One hard practice is not a forecast for the real call."),   # to "how badly did it go?"
     ("1", "Thanks for telling me. One hard practice is not a forecast for the real call."),   # to "did that happen?"
 ])
 def test_after_the_call_too_hard_is_an_answer_not_a_stop(worry, reflection):

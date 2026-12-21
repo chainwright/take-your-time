@@ -1230,7 +1230,10 @@ class Session:
         if self.worry:
             return self._reflect_worry()
         after = self.afters[-1]        # the worry was skipped: no guess to set the rating against
-        if after is None:
+        if after is None:              # words, not a number; after a hard one, as the worry path says it (21.12)
+            felt = self.felts[-1]
+            if felt in ("hard", "worse") or self.said_hard:
+                return "Thanks for telling me. One hard practice is not a forecast for the real call."
             return "Thanks for telling me."
         return f"You say {after} out of ten. Before the real call, try naming what worries you most, then see if it happens."
 

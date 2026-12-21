@@ -59,7 +59,8 @@ def test_how_it_went_is_not_an_answer_to_did_that_happen(answer):
 def test_hard_after_a_skipped_worry_is_hard_and_never_steps_up(answer):
     s, _, t = to_debrief(worry="#")
     out = said(s.handle(p(answer), t))
-    assert out == ["Thanks for telling me. " + OFFER_SAME]      # never a harder call after a hard one
+    # never a harder call after a hard one; and the same words as on the worry path (21.12)
+    assert out == ["Thanks for telling me. One hard practice is not a forecast for the real call. " + OFFER_SAME]
     assert s.summary()["felt"] == "hard"
 
 
@@ -78,7 +79,8 @@ def test_hard_said_to_did_that_happen_is_hard(answer):
                                                  ("About what I expected.", "same", OFFER_SAME)])
 def test_a_comparison_still_sets_the_felt_and_the_offer(answer, felt, offer):
     s, _, t = to_debrief(worry="#")
-    assert said(s.handle(p(answer), t)) == ["Thanks for telling me. " + offer]
+    hard = " One hard practice is not a forecast for the real call." if felt == "worse" else ""
+    assert said(s.handle(p(answer), t)) == ["Thanks for telling me." + hard + " " + offer]
     assert s.summary()["felt"] == felt
 
 
