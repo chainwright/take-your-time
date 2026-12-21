@@ -160,6 +160,7 @@ class Call:
     dob_raw: str = ""                # what was said for the date, kept in memory only until it is confirmed
     readbacks: int = 0
     keypad_id: bool = False          # the caller typed the date of birth
+    keypad_ask: bool = True          # the keypad offered in the question; False: the coach said it before the ring
     us: bool = False                 # a +1 caller: month before day, said and typed
     requests: List[str] = field(default_factory=list)   # asked after "Anything else?"
 
@@ -200,7 +201,9 @@ class Call:
             self.stage = "dob"
             # The keypad is offered with the question, before any block, never in the
             # silence after it (judges r1: choosing it up front cost 8 s of every call).
-            return self._slot("ask_dob") + " " + self._line("keypad")
+            # With the coach's word before the ring (session.KEYPAD_PLAN, judge review r2 W7),
+            # only the question: typed digits still answer it.
+            return self._slot("ask_dob") + (" " + self._line("keypad") if self.keypad_ask else "")
         if self.stage == "dob":
             if turn.startswith("[keypad]"):
                 self.keypad_id = True

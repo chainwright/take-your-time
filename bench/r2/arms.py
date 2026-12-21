@@ -94,9 +94,9 @@ def make_session(arm: Arm, hush_url: str = "") -> Session:
     Arm D is the session as tyt/server.py builds it for a call (no ring: the bench call
     opens at the receptionist)."""
     if arm.layer:
-        return Session(ring_url="", hush_url=hush_url, adaptive_patience=True, early_close=True, disclose_offer=False)
+        return Session(ring_url="", hush_url=hush_url, adaptive_patience=True, early_close=True, disclose_offer=False, keypad_plan=False)
     return Session(ring_url="", hush_url=hush_url, adaptive_patience=False, early_close=False, floor=PlainFloor(),
-                   disclose_offer=False)
+                   disclose_offer=False, keypad_plan=False)
 
 
 # ----------------------------------------------------------------------- TwiML

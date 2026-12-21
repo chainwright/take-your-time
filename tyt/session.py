@@ -96,6 +96,14 @@ MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "ph
 OWN_ASK = "Tell me who you need to ring, and what for. A few words is plenty. Take the time you need."
 OWN_AGAIN = "Just a few words is fine: who you're ringing, and what it's about."
 RINGING = "Okay, ringing them now."
+# The keypad for the date of birth, said by the coach before the first ring a caller hears,
+# not by the receptionist in her question (judge review r2, W7 / ADV-13-5, the SLP seat: in
+# her mouth on every call it is a cued escape; known before the call it is a planned
+# accommodation). Once a session, and never to a caller the line remembers: they have heard
+# it. The keys still answer the question. Thirteen words, about 5.4 s, on the first call only
+# (judges r1: a keypad choice up front cost 8 s of every call). TYT_KEYPAD_PLAN=0: the
+# receptionist offers it with the question, as before.
+KEYPAD_PLAN = "If they ask your date of birth, you can type it, then hash."
 URGENT = own.URGENT_LINE
 URGENT_WAIT_S = 20.0      # after the emergency line, quiet this long, then the two keys once more
 # After the ring, the longest the line waits for the model's scenario before the built-in one.
@@ -271,6 +279,8 @@ class Session:
     recalled: Optional[dict] = None   # what the line remembered of this number when the call began
     _remember_until: float = 0.0
     disclose_offer: bool = field(default_factory=lambda: os.environ.get("TYT_DISCLOSE", "1") != "0")
+    keypad_plan: bool = field(default_factory=lambda: os.environ.get("TYT_KEYPAD_PLAN", "1") != "0")
+    _keypad_told: bool = False   # KEYPAD_PLAN said, or not needed: the line remembers this caller
     _disclose: str = ""          # "", "offered", "taken", "skipped": the say-it-first offer, once per call
     _disclose_hold: float = 0.0       # the floor's hold when the offer was made: a new one is "hold on"
     _disclose_until: float = 0.0
@@ -519,7 +529,8 @@ class Session:
             shown = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", self.floor.asked)
             what = {"reason": "how I can help, whenever you're ready.",
                     "name": "for your name, whenever you're ready.",
-                    "dob": "for your date of birth. Say it, or type it on the keypad, whenever you're ready.",
+                    "dob": ("for your date of birth, whenever you're ready." if self.keypad_plan else
+                            "for your date of birth. Say it, or type it on the keypad, whenever you're ready."),
                     "confirm_dob": f"if your date of birth is {shown.group(0)}." if shown else "",
                     "done": "if there's anything else you need."}.get(self.call.stage, "")
             if self.call.stage == "detail":
@@ -1078,12 +1089,24 @@ class Session:
             return self._ring_own(now)
         self.stage = "disclose" if taken else "call"
         self.floor.unfinished = looks_unfinished   # blocks matter from here on
-        self.call = Call(scenario_for(self.scenario_key, self.us), today=self.today, us=self.us)
-        out: List[dict] = []
+        self.call = Call(scenario_for(self.scenario_key, self.us), today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
+        out = self._keypad_first(now)
+        if out:
+            now += len(KEYPAD_PLAN.split()) / WORDS_PER_SECOND
         if taken:
-            out = self._say(DISCLOSE_TAKE, now)
+            out += self._say(DISCLOSE_TAKE, now)
             now += len(DISCLOSE_TAKE.split()) / WORDS_PER_SECOND
         return out + self._say(self.call.opening(), now, "receptionist")
+
+    def _keypad_due(self) -> bool:
+        return self.keypad_plan and not self._keypad_told and not self.recalled
+
+    def _keypad_first(self, now: float) -> List[dict]:
+        """KEYPAD_PLAN before the first built-in call rings, when it is due (W7)."""
+        if not self._keypad_due():
+            return []
+        self._keypad_told = True
+        return self._say(KEYPAD_PLAN, now)
 
     def _offer_disclose(self, now: float) -> List[dict]:
         self.stage, self._disclose = "disclose_offer", "offered"
@@ -1173,6 +1196,9 @@ class Session:
         comes before this, so the model has those seconds too."""
         self.stage = "ringing"
         line = DISCLOSE_RINGING if self._disclose == "taken" else RINGING
+        if self._keypad_due():
+            self._keypad_told = True
+            line = KEYPAD_PLAN + " " + line
         out = self._say(line, now)
         at = now + len(line.split()) / WORDS_PER_SECOND
         more, rang = self._hand_to("receptionist", True)
@@ -1190,7 +1216,7 @@ class Session:
         self.own = scenario or self._own_nearest or own.GENERAL
         self.stage = "disclose" if self._disclose == "taken" else "call"
         self.floor.unfinished = looks_unfinished
-        self.call = Call(self.own, today=self.today, us=self.us)
+        self.call = Call(self.own, today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
         return self._guarded(self._say(self.call.opening(), max(now, self._ring_end), "receptionist"))
 
     def _scenario(self) -> Scenario:
@@ -1267,7 +1293,7 @@ class Session:
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(self._scenario(), today=self.today, level=2, us=self.us)
+        self.call = Call(self._scenario(), today=self.today, level=2, us=self.us, keypad_ask=not self.keypad_plan)
         out = self._say(LEVEL_UP, now)
         out += self._say(self.call.opening(), now + len(LEVEL_UP.split()) / 2.4, "receptionist")
         return out
@@ -1277,7 +1303,7 @@ class Session:
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(self._scenario(), today=self.today, us=self.us)
+        self.call = Call(self._scenario(), today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
         out = self._say(SAME_AGAIN, now)
         out += self._say(self.call.opening(), now + len(SAME_AGAIN.split()) / 2.4, "receptionist")
         return out

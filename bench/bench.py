@@ -7,7 +7,7 @@ Classes
   D  wrong first readback (caller says no; next reading offered, no "repeat that")
   E  digit-only dates with real repeated digits (11/11/1999 must survive)
   F  caller interrupts our nudges (no double talk, silence restarts)
-  G  keypad: offered at the date-of-birth question; typed -> works; said -> silence never suggests keys
+  G  keypad: said by the coach before the ring (or, TYT_KEYPAD_PLAN=0, in the question); typed -> works; said -> silence never suggests keys
   H  every line the agent says passes the banned-wording check
 
 Run: .venv/bin/python bench/bench.py  -> table + bench/RESULTS.md
@@ -254,7 +254,9 @@ def keypad_cases():
                 out = texts(s.handle({"type": "dtmf", "digit": "#"}, 126))
             else:
                 out = texts(s.handle(p(f"{ordinal(d.day)} of {d.strftime('%B')} {d.year}"), 125))
-            ok = "keypad" in ask[0] and bool(out) and str(d.year) in out[0] and not suggests \
+            # with the coach's line before the ring (W7) the question never names the keys
+            told = ("keypad" not in ask[0] and s._keypad_told) if s.keypad_plan else "keypad" in ask[0]
+            ok = told and bool(out) and str(d.year) in out[0] and not suggests \
                 and s.call.keypad_id == chosen
             return ok, f"chosen={chosen} ask={ask} out={out} nudges={nudges}"
         CASES.append(Case("G", f"keypad chosen={chosen} {typed}", fn))
