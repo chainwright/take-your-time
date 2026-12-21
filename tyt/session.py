@@ -32,6 +32,7 @@ from .normalize import collapse, date_started, looks_unfinished, tokens, FILLERS
 from .receptionist import SCENARIOS, Call, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
 from . import care
+from . import memory as mem
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
 INTRO = ("Take Your Time: an AI practice line for people who stammer. "
@@ -89,6 +90,7 @@ CLOSE_S = 1.5
 BARE_NO_S = 3.0
 HUSH_TAIL_S = 2.0   # our clock of when the line stops talking is an estimate: speech may run a little longer
 REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
+REMEMBER_WAIT_S = 10.0   # after "Want me to remember…? Press 1. Or just hang up.": silence is a no
 
 # The receptionist's wording comes from a model and takes 0.5-0.8 s (longer on a poor network).
 # Asked for when the turn ends, that time is silence on the line. So once the caller's words
@@ -172,6 +174,9 @@ class Session:
     _support_until: float = 0.0
     _support_again: bool = False
     _closed_at: float = -1e9     # when the receptionist last said goodbye
+    memory: Optional[mem.Memory] = field(default_factory=mem.line_memory)   # None: remembers nobody (tyt/memory.py)
+    recalled: Optional[dict] = None   # what the line remembered of this number when the call began
+    _remember_until: float = 0.0
 
     def __post_init__(self) -> None:
         self.voice = self.voice or self.coach_voice
@@ -222,8 +227,9 @@ class Session:
         if kind == "setup":
             self.call_sid = msg.get("callSid", "")
             self.caller = msg.get("from", "")
-            self.floor.agent_said(INTRO, now)
-            return []          # INTRO goes out as welcomeGreeting in TwiML
+            self.recalled = self.memory.recall(self.caller, self.today) if self.memory else None
+            self.floor.agent_said(self.intro(), now)
+            return []          # the intro goes out as welcomeGreeting in TwiML
         if kind == "prompt":
             acts = self.floor.on_prompt(msg.get("voicePrompt", ""), msg.get("last", True), now)
             return self._run(acts, now)
@@ -237,7 +243,7 @@ class Session:
                 return self._key_reply(digit, now)
             if self.stage in ("predict", "debrief") and digit.isdigit():
                 return self._predict_key(digit, now)
-            if self.stage in ("menu", "predict", "debrief", "offer_level") and digit not in ("*",):
+            if self.stage in ("menu", "predict", "debrief", "offer_level", "remember") and digit not in ("*",):
                 return self._key_reply(digit, now)
             return self._run(self.floor.on_dtmf(digit, now), now)
         if kind == "info":     # config-updated echo: proof a voice or patience change took effect
@@ -245,6 +251,10 @@ class Session:
         if kind == "error":
             self.transcript.append({"t": now, "error": msg.get("description")})
         return []
+
+    def intro(self) -> str:
+        """The welcome line: INTRO, with one line about last time for a caller the line remembers."""
+        return mem.greeting(INTRO, self.recalled)
 
     def foresee(self, now: float) -> Optional[dict]:
         """What the receptionist will be asked to say if the caller adds nothing more.
@@ -266,7 +276,7 @@ class Session:
         if mark == self._foreseen:
             return None
         self._foreseen = mark
-        twin = copy.deepcopy(self)
+        twin = copy.deepcopy(self, {id(self.memory): None})   # a guess never saves or forgets anyone
         out: List[dict] = []
         if f.partial:
             out = twin.handle({"type": "prompt", "voicePrompt": f.partial, "last": True}, now)
@@ -295,6 +305,8 @@ class Session:
         if self.stage in ("predict", "debrief") and self._one_at is not None and now - self._one_at >= ONE_WAIT_S:
             self._one_at = None
             return self._key_reply("1", now)
+        if self.stage == "remember" and now >= self._remember_until:
+            return self._remembered(False, now)
         if self.stage == "support" and now >= self._support_until:
             self.stage = "over"
             out = self._say(care.SUPPORT_BYE, now)
@@ -324,7 +336,7 @@ class Session:
         return self._run([Action("reply", f"[key] {digit}")], now)
 
     def _wanted_patience(self) -> str:
-        if self.stage == "offer_level":
+        if self.stage in ("offer_level", "remember"):
             return "quick"
         if self.stage == "call" and self.call and self.call.stage == "confirm_dob":
             return "quick"
@@ -542,6 +554,10 @@ class Session:
             if again is not None:
                 return again
         if self.stage == "menu":
+            if self.recalled and self.memory and (said == "[key] 9" or "forget" in tokens(collapse(said))):
+                self.memory.forget(self.caller)
+                self.recalled = None
+                return self._say(f"{mem.FORGOTTEN} {MENU_PROMPT}", now)
             key = _menu_choice(said)
             if not key:
                 if not keyed and now < self.floor.agent_speaking_until:
@@ -602,6 +618,18 @@ class Session:
             if _yes(said):
                 return self._level_up(now) if self.offer == "busier" else self._again(now)
             return self._say(OFFER_KEYS, now, keep=False)
+        if self.stage == "remember":
+            if keyed:
+                return self._remembered(True, now) if said == "[key] 1" else \
+                    self._remembered(False, now) if said == "[key] 9" else self._say(mem.OFFER_KEYS, now, keep=False)
+            words = set(tokens(collapse(said)))
+            if _no(said) or (words and words <= _THANKS):
+                return self._remembered(False, now)
+            if not self.floor.question_out(at, strict=True):
+                return self._pick_up(now)
+            if _yes(said):
+                return self._remembered(True, now)
+            return self._say(mem.OFFER_KEYS, now, keep=False)
         return []
 
     def _went_on(self, said: str, at: float) -> bool:
@@ -733,6 +761,8 @@ class Session:
     def _finish(self, now: float, early: bool = False, lead: str = "") -> List[dict]:
         """Say goodbye. Once a practice call has been carried to its end, every way out,
         star included, keeps the pointer to the real call (it used to be lost on star)."""
+        if self.stage == "remember":
+            return self._remembered(False, now)
         hard = (bool(self.felts) and self.felts[-1] in ("worse", "hard")) or self.stage == "stepped_out"
         self.ended = self.ended or ("stopped" if self.stage == "stepped_out" else "star" if early else "done")
         if self.stage == "support":
@@ -744,8 +774,38 @@ class Session:
         else:
             named = "real call" in lead
             bye = f"{lead} {(BYE_HARD_AFTER if named else BYE_HARD) if hard else (BYE_AFTER if named else BYE)}".strip()
+        if self._may_remember():
+            return self._ask_remember(bye, now)
         self.stage = "over"
         out = self._say(bye, now)
+        out.append({"type": "end", "handoffData": json.dumps(self.summary())})
+        return out
+
+    # remembering the caller, only if they ask (tyt/memory.py) ---------------
+    def _may_remember(self) -> bool:
+        """Offer once, after a call the caller has rated, when the line can remember anyone at all."""
+        return (self.memory is not None and self.memory.key(self.caller) is not None and bool(self.felts)
+                and (self.afters[-1] is not None or self.felts[-1] is not None)
+                and self.stage not in ("support", "stepped_out", "remember", "over"))
+
+    def _ask_remember(self, bye: str, now: float) -> List[dict]:
+        lead = bye[:-len(" Bye for now.")] if bye.endswith(" Bye for now.") else bye
+        line = f"{lead} {mem.OFFER}"
+        self.stage = "remember"
+        self.floor.unfinished = _offer_unfinished
+        wait = len(line.split()) / 2.4 + REMEMBER_WAIT_S
+        self._remember_until = now + wait
+        self.floor.hold(now, wait + 60.0)          # no "I'm still here" on top of a goodbye
+        return self._say(line, now)
+
+    def _remembered(self, keep: bool, now: float) -> List[dict]:
+        kept = None
+        if keep and self.memory:
+            before = self.recalled["practices"] if self.recalled else 0
+            kept = self.memory.keep(self.caller, self.today, self.scenario_key, self.prediction,
+                                    self.afters[-1], self.felts[-1], before + max(1, self.calls_done))
+        self.stage = "over"
+        out = self._say(mem.KEPT if kept else mem.NOT_KEPT, now)
         out.append({"type": "end", "handoffData": json.dumps(self.summary())})
         return out
 

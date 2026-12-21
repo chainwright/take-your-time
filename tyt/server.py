@@ -24,6 +24,7 @@ from xml.sax.saxutils import quoteattr
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
 from .ear import Ear
+from .memory import line_greeting
 from .other_end import GREETING, OtherEnd, load_voices
 from .ring import hush_wav, ring_wav
 from .session import COACH_VOICE, INTRO, PATIENCE, Session, _env_voice
@@ -64,11 +65,11 @@ def _report_input() -> str:
     return v if v in ("none", "dtmf", "speech", "any") else "speech"
 
 
-def twiml(host: str) -> str:
+def twiml(host: str, caller: str = "") -> str:
     long = PATIENCE["long"]
     attrs = {
         "url": f"wss://{host}/relay",
-        "welcomeGreeting": GREETING if line_voices() else INTRO,
+        "welcomeGreeting": GREETING if line_voices() else line_greeting(INTRO, caller),   # + welcome-back (tyt/memory.py)
         "welcomeGreetingInterruptible": "dtmf",
         "interruptible": "any",
         "dtmfDetection": "true",
@@ -116,16 +117,16 @@ async def health() -> dict:
 @app.post("/voice")
 async def voice(request: Request) -> Response:
     host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
+    form = dict(await request.form())
     if os.environ.get("TYT_DEV") != "1":
         from twilio.request_validator import RequestValidator  # type: ignore
-        form = dict(await request.form())
         ok = RequestValidator(os.environ["TWILIO_AUTH_TOKEN"]).validate(
             signed_url(request, host), form, request.headers.get("X-Twilio-Signature", ""))
         if not ok:
             return Response(status_code=403)
         if over_daily_cap(str(form.get("From", ""))):
             return Response(DAILY_CAP_TWIML, media_type="application/xml")
-    return Response(twiml(host), media_type="application/xml")
+    return Response(twiml(host, str(form.get("From", ""))), media_type="application/xml")
 
 
 def signed_url(request: Request, host: str) -> str:

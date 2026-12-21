@@ -391,7 +391,7 @@ class OtherEnd:
     def _practice(self, now: float) -> List[dict]:
         self.inner.handle(self._setup or {"type": "setup"}, now)
         self.stage = "practice"
-        return self._patience("long") + [text(INTRO)]
+        return self._patience("long") + [text(self.inner.intro())]   # INTRO, or with a welcome-back
 
     def _inner(self, out: List[dict]) -> List[dict]:
         if self.inner.stage == "over":

@@ -19,7 +19,7 @@ What the first live calls changed: with `partialPrompts` off, a 9-second block i
 | ConversationRelay turn detection (`turnDetection`, `turnMinSilence=2000`, `speechTimeout=5000`, `eotThreshold=0.9`) | The most patience Relay allows. It still isn't enough for a 10-second block, so our own floor holder sits on top (below). |
 | `interruptible="any"` | Any sound from the caller stops the receptionist mid-sentence. If that sound stopped a question before it was asked and no words follow for 5 seconds, the question is said again, once. |
 | `reportInputDuringAgentSpeech="speech"` | Relay's default drops what the caller says while the line is talking: on a recorded test call "Yes, it is." said under the read-back never arrived. Now it does. The line's own echo and double reports are filtered out. |
-| DTMF over the WebSocket | Menu, a one-key prediction, star to stop, "press two twice" to ask for more time, and a keypad route for the date of birth, offered with the question itself. It is never offered in the middle of a block. |
+| DTMF over the WebSocket | Menu, a one-key prediction, star to stop, 1 to be remembered after a call and 9 to be forgotten, "press two twice" to ask for more time, and a keypad route for the date of birth, offered with the question itself. It is never offered in the middle of a block. |
 | `config` message mid-call | Patience follows the question: `turnMinSilence=700`, `speechTimeout=1500`, `eotThreshold=0.8` while the line waits for a yes or no, back to the maximum for names, dates and requests. The receptionist has her own voice, the coach's returns for the debrief. After a finished call, and only if the caller agrees, the same call again with a busier receptionist. |
 | `play` message | A short ring between the coach and the receptionist. |
 
@@ -47,11 +47,13 @@ Before the call the line asks one thing: zero to ten, how badly might it go? Aft
 
 If it went no worse than feared, the caller is offered the same call with a busier receptionist: shorter lines, never rude, and the line waits exactly as long as before. If it went worse, the offer is the same call again at the same level. Every way out of a finished call, star included, ends on the real call: "If you'd like to try the real call, now is a good time."
 
+Before hanging up the line asks once: "Want me to remember how this went, for next time? Press 1. Or just hang up." Only a 1 keeps anything (`tyt/memory.py`). The next call from that number then opens with one line about last time, "Welcome back. Last time, on the pharmacy call, you said 7 before and 3 after. Press 9 and I'll forget it.", so the guess and the outcome can be set against the new guess. If last time went worse than the guess, or the caller called it hard, the numbers are not read out again: "Last time you practised the pharmacy call. One hard practice is not a forecast."
+
 ## When it gets too much (`tyt/care.py`)
 "Can I have a minute?" is a pause, the same as pressing two twice. "I can't do this", "stop" or "I need help" stop the role-play at once, through repeated sounds and a trailing "sorry" too. The coach says the call is stopped and gives three ways on: carry on, pause, or finish. No "relax", no "take a breath", no guess at how the caller feels. Words that sound like a crisis get the numbers of people who can help (988, Samaritans 116 123) and the line stays open while the caller notes them. All of this is fixed text; the model is not asked.
 
 ## Tests
-- `pytest`: 525 tests. Besides the units (floor holder, normalizer, session, server, voice rails) they cover the prediction loop, the care path, words over the line, replays of three recorded test calls (`tests/fixtures/`), and the findings from reading six whole conversations as a caller (`tests/test_read_through.py`).
+- `pytest`: 556 tests. Besides the units (floor holder, normalizer, session, server, voice rails) they cover the prediction loop, the care path, words over the line, replays of three recorded test calls (`tests/fixtures/`), and the findings from reading six whole conversations as a caller (`tests/test_read_through.py`).
 - `bench/bench.py`: 101 generated hostile calls in 8 classes (dates with stammer repeats, split names, blocks of 5–600 s, wrong read-backs, real repeated digits like 11/11/1999, interruptions, keypad, wording). 101/101 pass on transcripts from our stammer model; real recordings are in Bench R below.
 - `bench/bench_r.py`: 207 windows of real stammered speech from the SEP-28k dataset (Apple, block-labelled podcast clips) played through a real phone call, Relay's own turn-taking vs ours inside each labelled block. The first run (14.12, `bench/RESULTS_R.md`) is withdrawn: its clips played while the call was still at the menu, so it never reached our floor holder. It is being redone.
 
@@ -67,6 +69,8 @@ The public line runs on [Modal](https://modal.com) in the US, one always-warm co
 modal secret create tyt-line PUBLIC_HOST=<workspace>--tyt.modal.run TWILIO_AUTH_TOKEN=... ANTHROPIC_API_KEY=... TYT_MODEL=claude-haiku-5-5
 modal deploy deploy/modal_app.py
 ```
+Add `TYT_MEMORY_KEY=<a long random string>` to the secret to let the line remember callers who ask; the records live on a Modal Volume named `tyt-memory`. Without the key the feature is off.
+
 Measured on recordings of three test calls through the real phone network (`bench/ANSWER_WAIT_2026-12-20.md`): 29 of 30 answers began 1.4 to 3.2 s after the caller's last sound, one after 6.3 s. The wait is on purpose, so that a pause is not taken for the end.
 
 ## What it is not
@@ -79,6 +83,8 @@ It has not yet been tried by people who stammer. Everything above was tested on 
 - During the call your speech passes through Twilio, which turns it into text with Deepgram and speaks the line's words with ElevenLabs. To word the receptionist's next line, that text and the scripted line go to Anthropic's API.
 - The server logs one line per finished call: the scenario, the two 0 to 10 numbers, and counts (turns held, read-backs corrected). Not your words, not your number.
 - To cap calls at 10 a day per number, the server keeps a one-way hash of the number in memory for that day only.
+- Nothing is kept between calls unless you press 1 when the line offers to remember. Then it keeps one small record: which practice call, your two 0 to 10 numbers (or, if you answered in words, only whether it went better, the same, worse, okay or hard), the day, and how many practices you have saved. Not your words, not your number. The record is filed under a keyed hash (HMAC-SHA256) of your number; the key is a server secret, `TYT_MEMORY_KEY`, and without it the line remembers nobody and offers nothing.
+- Anyone who rings from the same phone hears that line about last time. Press 9 while it plays, or say "forget", and the record is deleted at once. A record not saved again for 90 days is deleted too.
 
 ## Limits
 A call ends after 30 minutes, with the same last line as every other way out. One number can make 10 calls a day; the eleventh hears that and is asked to ring tomorrow. Silence never ends a call. Both limits can be changed (`TYT_CALL_CAP_MIN`, `TYT_CALLS_PER_DAY`).
