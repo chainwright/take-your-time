@@ -406,6 +406,10 @@ class OtherEnd:
         if self.stage == "practice":
             self.inner.spoke(scripted, spoken, now)
 
+    def own_ready(self, scenario, now: float) -> List[dict]:
+        """Your own call (menu 4) works behind the other end too: the scenario goes to the practice call."""
+        return self._inner(self.inner.own_ready(scenario, now)) if self.stage == "practice" else []
+
     def diagnostics(self) -> dict:
         return self.inner.diagnostics()
 

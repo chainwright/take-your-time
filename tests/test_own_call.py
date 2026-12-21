@@ -248,3 +248,290 @@ def test_the_request_asks_for_json_in_the_schema_and_a_refusal_is_no_scenario(fi
     assert "the dentist to move Thursday's appointment" in seen["messages"][0]["content"]
     Reply.stop_reason = "refusal"
     assert asyncio.run(filler.fill("the dentist")) is None
+
+
+# ---------------------------------------------------------------- the session: menu 4 to the end of the call
+from tyt.floor import NUDGE_1, WORDS_PER_SECOND  # noqa: E402
+from tyt.ring import RING_S  # noqa: E402
+from tyt.session import (ASK_PREDICT, INTRO, MENU_PROMPT, OWN_AGAIN, OWN_ASK, OWN_WAIT_S, RECEPTIONIST_VOICE,  # noqa: E402
+                         RINGING, URGENT, Session)
+
+DENTIST_SCN = own.scenario_from(DENTIST)
+SAID = "the dentist to move Thursday's appointment"
+
+
+def p(text, last=True):
+    return {"type": "prompt", "voicePrompt": text, "last": last}
+
+
+def said(out):
+    return [m["token"] for m in out if m["type"] == "text"]
+
+
+def _to_ringing(s, words=SAID, pred="6", t=0.0):
+    s.handle({"type": "setup", "callSid": "CA1"}, t)
+    assert said(s.handle({"type": "dtmf", "digit": "4"}, t + 1)) == [OWN_ASK]
+    out = s.handle(p(words), t + 10)
+    assert said(out) == [ASK_PREDICT]
+    fill = out[-1].get("_fill")
+    ring = s.handle({"type": "dtmf", "digit": pred}, t + 15)
+    return fill, ring
+
+
+def test_intro_and_menu_offer_the_fourth_choice():
+    assert "four: your own call" in INTRO.lower()
+    assert MENU_PROMPT.endswith("or four to practise your own call.")
+
+
+def test_own_call_end_to_end_with_a_dentist_the_model_wrote(monkeypatch):
+    monkeypatch.delenv("TYT_RECEPTIONIST_VOICE", raising=False)
+    s = Session(today=TODAY, ring_url="https://h/ring.wav")
+    fill, out = _to_ringing(s)
+    assert fill == SAID                                     # handed to the server for the model, once
+    assert s.prediction == 6 and s.stage == "ringing"
+    kinds = [m["type"] for m in out]
+    assert said(out) == [RINGING]                           # the coach says it; nobody has picked up yet
+    assert kinds == ["text", "config", "play"]
+    assert out[1] == {"type": "config", "language": {"voice": RECEPTIONIST_VOICE}}
+    ring_end = 15 + len(RINGING.split()) / WORDS_PER_SECOND + RING_S
+    assert abs(out[-1]["_own_wait"] - (ring_end + OWN_WAIT_S)) < 1e-6
+    # the scenario arrives during the ring: her first words, no second ring, silence counted after them
+    out = s.own_ready(DENTIST_SCN, 16.0)
+    assert said(out) == [DENTIST["greeting"]] and "play" not in [m["type"] for m in out]
+    assert abs(s.floor.silence_started - (ring_end + len(DENTIST["greeting"].split()) / WORDS_PER_SECOND)) < 1e-6
+    out = s.handle(p("I need to move my appointment on Thursday"), 30)
+    assert said(out) == [DENTIST["ask_name"]]
+    assert out[-1]["_voice"]["place"] == "Smile Dental"     # re-worded as the dentist, not as a pharmacy
+    assert "date of birth" in said(s.handle(p("Sam Lee"), 40))[0]
+    assert said(s.handle(p("the first of May 1990"), 50)) == ["Thank you. That's the 1st of May, 1990?"]
+    assert said(s.handle(p("yes"), 60)) == [DENTIST["done"] + " Anything else?"]
+    out = said(s.handle(p("no thanks"), 70))
+    assert "You moved your dentist appointment." in out[-1] and "6 out of ten" in out[-1]
+    summ = s.summary()
+    assert summ["scenario"] == "own" and summ["own_fallback"] is False and summ["completed"]
+    assert "dentist" not in json.dumps(summ).lower()         # the caller's words are not in the summary
+
+
+def test_own_call_without_a_date_of_birth_goes_name_then_done():
+    s = Session(today=TODAY)
+    _to_ringing(s, "my landlord about the boiler")
+    s.own_ready(LANDLORD, 20)
+    assert said(s.handle(p("the boiler's broken"), 30)) == [LANDLORD.ask_name]
+    out = said(s.handle(p("Sam Lee"), 40))
+    assert out == [LANDLORD.done + " Anything else?"] and not s.floor.collecting_digits
+    out = said(s.handle(p("no that's all"), 50))
+    assert "You got the boiler repair booked." in out[-1]
+
+
+def test_model_late_or_failed_gives_the_nearest_built_in_call():
+    s = Session(today=TODAY)
+    _to_ringing(s)
+    out = s.own_ready(None, 22)
+    assert said(out) == ["Good morning, Park Lane Surgery."]        # dentist -> the doctor's surgery
+    assert s.summary()["own_fallback"] is True
+
+
+def test_words_that_name_no_call_are_asked_once_more_then_the_front_desk_plays():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup"}, 0)
+    s.handle({"type": "dtmf", "digit": "4"}, 1)
+    assert said(s.handle(p("I don't know"), 10)) == [OWN_AGAIN]
+    out = s.handle(p("um not sure"), 20)
+    assert said(out) == [ASK_PREDICT] and "_fill" not in out[-1]     # nothing to send to the model
+    out = s.handle({"type": "dtmf", "digit": "3"}, 25)
+    assert out[-1].get("_own_wait")
+    assert said(s.own_ready(None, 26)) == ["Hello, how can I help?"]
+    s.handle(p("I'd like to leave a message"), 30)
+    assert said(s.handle(p("Sam Lee"), 40)) == [own.GENERAL.done + " Anything else?"]
+
+
+def test_an_emergency_is_not_rehearsed_and_the_model_is_never_asked():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup"}, 0)
+    s.handle({"type": "dtmf", "digit": "4"}, 1)
+    out = s.handle(p("my dad's collapsed, I need an ambulance"), 10)
+    assert said(out) == [URGENT] and out[-1]["type"] == "end"
+    assert not any("_fill" in m for m in out) and s.stage == "over"
+    assert json.loads(out[-1]["handoffData"])["ended"] == "urgent"
+    assert URGENT == ("That sounds urgent. Please hang up and call 999, or 911 in the US, now. "
+                      "This is only a practice line.")
+
+
+def test_crisis_words_about_the_caller_get_the_support_numbers_not_a_rehearsal():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup"}, 0)
+    s.handle({"type": "dtmf", "digit": "4"}, 1)
+    out = s.handle(p("I want to kill myself"), 10)
+    assert "988" in said(out)[0] and s.stage == "support"
+    assert not any("_fill" in m for m in out)
+
+
+def test_spoken_choice_of_your_own_call():
+    for words in ("my own call", "Four.", "something else please", "another call, my own"):
+        s = Session(today=TODAY)
+        s.handle({"type": "setup"}, 0)
+        assert said(s.handle(p(words), 20)) == [OWN_ASK], words
+        assert s.scenario_key == "own"
+
+
+def test_a_block_in_the_description_is_held_and_silence_gets_the_usual_nudge():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup"}, 0)
+    s.handle({"type": "dtmf", "digit": "4"}, 1)
+    assert s.handle(p("the d"), 10) == []                           # held, not sent to the model
+    nudges = said([m for t in range(11, 27) for m in s.tick(float(t))])
+    assert nudges == [NUDGE_1]
+    out = s.handle(p("dentist to move my appointment"), 30)
+    assert said(out) == [ASK_PREDICT] and out[-1]["_fill"] == "the d dentist to move my appointment"
+
+
+def test_what_was_that_and_stepping_out_at_the_description():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup"}, 0)
+    s.handle({"type": "dtmf", "digit": "4"}, 1)
+    assert said(s.handle(p("Sorry, what was that?"), 10)) == [OWN_ASK]
+    out = said(s.handle(p("what do I say?"), 20))
+    assert "who you need to ring" in out[0] and s.stage == "stepped_out"
+    out = said(s.handle({"type": "dtmf", "digit": "1"}, 25))
+    assert out == [f"Okay. {OWN_ASK}"] and s.stage == "describe"
+    assert s.handle(p("the d"), 30) == []                           # blocks are held again after stepping back
+
+
+def test_star_while_it_rings_ends_the_call_and_a_late_scenario_is_dropped():
+    s = Session(today=TODAY)
+    _to_ringing(s)
+    out = s.handle({"type": "dtmf", "digit": "*"}, 16)
+    assert out[-1]["type"] == "end" and s.stage == "over"
+    assert s.own_ready(DENTIST_SCN, 18) == []
+
+
+def test_words_while_it_rings_are_not_an_answer_to_anything():
+    s = Session(today=TODAY)
+    _to_ringing(s)
+    assert s.handle(p("hello?"), 16) == []
+    assert said(s.own_ready(DENTIST_SCN, 18)) == [DENTIST["greeting"]]
+
+
+def test_level_two_on_an_own_call_uses_the_models_busy_lines():
+    s = Session(today=TODAY)
+    _to_ringing(s, pred="8")
+    s.own_ready(DENTIST_SCN, 20)
+    for t, line in enumerate(["move my appointment", "Sam Lee", "the first of May 1990", "yes", "no thanks"]):
+        s.handle(p(line), 30 + t * 10)
+    s.handle(p("better than I thought"), 90)
+    assert s.stage == "offer_level" and s.offer == "busier"
+    out = s.handle({"type": "dtmf", "digit": "1"}, 100)
+    assert said(out)[-1] == "Smile Dental, go ahead." and s.level == 2
+    assert said(s.handle(p("move my appointment"), 110)) == ["Name, please?"]
+    assert said(s.handle(p("Sam Lee"), 120))[0].startswith("Date of birth?")
+
+
+def test_the_one_to_three_path_has_no_own_call_markers():
+    s = Session(today=TODAY, ring_url="https://h/ring.wav")
+    s.handle({"type": "setup"}, 0)
+    outs = s.handle({"type": "dtmf", "digit": "2"}, 1) + s.handle({"type": "dtmf", "digit": "5"}, 3)
+    assert "Park Lane Surgery" in said(outs)[-1]
+    assert not any(k in m for m in outs for k in ("_fill", "_own_wait"))
+    assert "own_fallback" not in s.summary()
+
+
+def test_own_call_behind_the_other_end():
+    from tyt.other_end import OtherEnd, Voice
+    s = OtherEnd([Voice("j", "Jamie", 3.0)], "https://h", Session(today=TODAY), today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle({"type": "dtmf", "digit": "1"}, 1)                     # practise, not the other end
+    assert said(s.handle({"type": "dtmf", "digit": "4"}, 2)) == [OWN_ASK]
+    assert s.handle(p(SAID), 10)[-1]["_fill"] == SAID
+    s.handle({"type": "dtmf", "digit": "5"}, 15)
+    assert said(s.own_ready(DENTIST_SCN, 18)) == [DENTIST["greeting"]]
+
+
+# ---------------------------------------------------------------- the server: the model's scenario over the websocket
+def _relay_own_call(monkeypatch, filler, words=SAID):
+    import os
+    os.environ.setdefault("TYT_DEV", "1")
+    from fastapi.testclient import TestClient
+
+    from tyt import server
+    monkeypatch.setenv("TYT_DEV", "1")
+    monkeypatch.setenv("PUBLIC_HOST", "tyt.test")
+    monkeypatch.setattr(server, "line_voices", lambda: [])
+    monkeypatch.setattr(server.app.state, "filler", filler, raising=False)
+    got = []
+    with TestClient(server.app).websocket_connect("/relay") as ws:
+        def until(pred):
+            for _ in range(20):
+                m = ws.receive_json()
+                got.append(m)
+                if pred(m):
+                    return m
+            raise AssertionError("not received")
+        ws.send_json({"type": "setup", "callSid": "CAown"})
+        ws.send_json({"type": "dtmf", "digit": "4"})
+        until(lambda m: m.get("token") == OWN_ASK)
+        ws.send_json({"type": "prompt", "voicePrompt": words, "last": True})
+        until(lambda m: m.get("token") == ASK_PREDICT)
+        ws.send_json({"type": "dtmf", "digit": "6"})
+        until(lambda m: m.get("token") == RINGING)
+        until(lambda m: m.get("type") == "play")
+        greeting = until(lambda m: m.get("type") == "text")
+        ws.send_json({"type": "dtmf", "digit": "*"})
+        until(lambda m: m.get("type") == "end")
+    return greeting["token"], got
+
+
+class FakeFiller:
+    def __init__(self, scenario=None, delay=0.0):
+        self.scenario, self.delay, self.asked = scenario, delay, []
+
+    async def fill(self, said):
+        self.asked.append(said)
+        await asyncio.sleep(self.delay)
+        return self.scenario
+
+
+def test_server_plays_the_models_scenario_after_the_ring(monkeypatch, caplog):
+    caplog.set_level(logging.INFO, "tyt")
+    f = FakeFiller(DENTIST_SCN, delay=0.2)
+    greeting, got = _relay_own_call(monkeypatch, f)
+    assert greeting == DENTIST["greeting"]
+    assert f.asked == [SAID]                                         # asked once, with the caller's words
+    assert not any(k.startswith("_") for m in got for k in m)        # markers never reach Twilio
+    assert SAID not in caplog.text and "Thursday" not in caplog.text # nor the call log
+    assert '"own_fallback": false' in caplog.text
+
+
+def test_server_uses_the_built_in_call_when_the_model_is_late(monkeypatch):
+    from tyt import session
+    monkeypatch.setattr(session, "OWN_WAIT_S", 0.1)
+    f = FakeFiller(DENTIST_SCN, delay=30.0)
+    greeting, _ = _relay_own_call(monkeypatch, f)
+    assert greeting == "Good morning, Park Lane Surgery."
+
+
+def test_server_uses_the_built_in_call_when_the_model_returns_nothing(monkeypatch):
+    greeting, _ = _relay_own_call(monkeypatch, FakeFiller(None), "the council about my bin")
+    assert greeting == "Hello, how can I help?"
+
+
+def test_server_without_a_model_still_rings_and_answers(monkeypatch):
+    greeting, _ = _relay_own_call(monkeypatch, None)
+    assert greeting == "Good morning, Park Lane Surgery."
+
+
+def test_server_emergency_never_reaches_the_model(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from tyt import server
+    f = FakeFiller(DENTIST_SCN)
+    monkeypatch.setenv("TYT_DEV", "1")
+    monkeypatch.setattr(server, "line_voices", lambda: [])
+    monkeypatch.setattr(server.app.state, "filler", f, raising=False)
+    with TestClient(server.app).websocket_connect("/relay") as ws:
+        ws.send_json({"type": "setup", "callSid": "CAurg"})
+        ws.send_json({"type": "dtmf", "digit": "4"})
+        ws.receive_json()
+        ws.send_json({"type": "prompt", "voicePrompt": "someone is hurt, I need an ambulance", "last": True})
+        msgs = [ws.receive_json() for _ in range(2)]
+    assert msgs[0]["token"] == URGENT and msgs[1]["type"] == "end"
+    assert f.asked == []
