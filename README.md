@@ -96,7 +96,7 @@ Measured on recordings of three test calls through the real phone network (`benc
 ## What it is not
 It is not therapy and makes no clinical claim. It is a rehearsal room on the real phone network, a step towards the real call, not a substitute for it.
 
-It has not yet been tried by people who stammer. Everything above was tested on recordings, generated calls and our own test calls. Use any made-up name and date of birth when you ring it: the line only needs them to practise.
+It has not yet been tried by people who stammer. Everything above was tested on recordings, generated calls and our own test calls. Use your real name if you'd like to practise it; the line never saves it or writes it to a log (it passes through Twilio and Anthropic during the call, and shows in the turn trace while that is switched on). Any date of birth is fine.
 
 ## What happens to what you say
 - No audio is recorded or kept.

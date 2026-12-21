@@ -303,3 +303,13 @@ def test_your_own_call_is_remembered_as_that_and_nothing_more():
     assert rec is not None and rec["scenario"] == "own"
     assert mem.welcome_back(rec) == ("Welcome back. Last time, on your own call, you said 6 before and 3 after. "
                                      "Press 9 and I'll forget it.")
+
+
+def test_a_real_name_said_on_the_call_is_in_nothing_the_line_keeps_or_logs(memory):
+    """README: "Use your real name if you'd like to practise it; the line never saves it"."""
+    s = Session(today=TODAY, memory=memory)
+    practice(s)                                                    # the caller says "Ja Ja James Okafor"
+    out = s.handle(key("1"), 105)
+    assert said(out) == [mem.KEPT] and memory.store.data           # a record was kept
+    kept = json.dumps(memory.store.data) + json.dumps(s.summary())  # what is saved, and the call's log line
+    assert "James" not in kept and "Okafor" not in kept
