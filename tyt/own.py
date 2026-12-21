@@ -162,7 +162,8 @@ phone numbers or web addresses.
 - greeting: names the place and asks how you can help. It never asks for a name.
 - ask_name: asks only for their name. ask_dob: asks only for their date of birth.
 - Never ask for an address, postcode, phone number, email, account, card, reference or policy number.
-- done: as the person on the phone, say that what they rang about is sorted, booked or passed on. No question.
+- done: as the person on the phone, say that what they rang about is sorted, booked or passed on. No question. \
+Name no day, time or detail that the caller's words did not give: in the call they may ask for something else.
 - needs_dob: true only where a real place checks identity with a date of birth (doctor, dentist, hospital, \
 pharmacy, bank, insurer, government office). False for a landlord, plumber, shop, restaurant, council desk.
 - Promise nothing beyond this call: no refunds, guarantees, prices, medical or legal advice.
