@@ -477,8 +477,9 @@ class Watcher:
                 st.update(due=self._rel(f.partial_at + wait), rule=f"{rule[0].upper()}{rule[1:]}. If nothing more comes, the line answers at {_secs(wait)}.")
             elif f.unfinished(whole):
                 why = held_why(whole, s)
-                st.update(rule=f"{why[0].upper()}{why[1:]}. The line won't answer until more words come.",
-                          nudge=self._rel(f.partial_at + FIRST_NUDGE_S))
+                # No "I'm still here" mark yet: floor.py counts its 15 s from Relay's close, which has not
+                # come. A mark at last word + 15 s would jump to 17 s when it does (live trace, 21.12).
+                st.update(rule=f"{why[0].upper()}{why[1:]}. The line won't answer until more words come.")
             else:
                 st.update(due=self._rel(f.partial_at + PARTIAL_FINAL_S),
                           rule=f"Relay decides when this turn ends. At {_secs(PARTIAL_FINAL_S)} the line takes the words itself.")
