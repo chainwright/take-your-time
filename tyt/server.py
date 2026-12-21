@@ -115,7 +115,8 @@ def twiml(host: str, caller: str = "") -> str:
 @app.get("/health")
 async def health() -> dict:
     # Which deploy answered: after a deploy the old container keeps answering for about a minute.
-    return {"ok": True, "build": os.environ.get("TYT_BUILD", "")}
+    return {"ok": True, "build": os.environ.get("TYT_BUILD", ""),
+            "remembers": bool(os.environ.get("TYT_MEMORY_KEY"))}     # whether the key is set, never the key
 
 
 @app.post("/voice")
