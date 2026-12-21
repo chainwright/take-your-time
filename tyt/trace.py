@@ -459,7 +459,7 @@ class Watcher:
             # fires: the floor times it from its own silence_started (Relay's close), not from here.
             # A nudge already said into this quiet keeps its mark where it was said.
             n = f.nudges_given
-            at = FIRST_NUDGE_S if n == 0 else SECOND_NUDGE_S if n == 1 else SECOND_NUDGE_S + REPEAT_NUDGE_S * (n - 1)
+            at = f.first_nudge_s() if n == 0 else SECOND_NUDGE_S if n == 1 else SECOND_NUDGE_S + REPEAT_NUDGE_S * (n - 1)
             start = max(f.silence_started if f.silence_started is not None else now, f.hold_until)
             st = {"mode": "words", "held": True, "since": self._rel(self.word_at), "nudge": self._rel(start + at),
                   "rule": f"Holding {_q(_clip(' '.join(f.buffer), 80))} and waiting for the rest."}
@@ -494,7 +494,7 @@ class Watcher:
             start = max(f.silence_started or now, f.hold_until)
             st = {"mode": "quiet", "since": self._rel(start)}
             n = f.nudges_given
-            at = FIRST_NUDGE_S if n == 0 else SECOND_NUDGE_S if n == 1 else SECOND_NUDGE_S + REPEAT_NUDGE_S * (n - 1)
+            at = f.first_nudge_s() if n == 0 else SECOND_NUDGE_S if n == 1 else SECOND_NUDGE_S + REPEAT_NUDGE_S * (n - 1)
             if f.hold_until > now:
                 st.update(rule="The caller asked for more time. The line stays quiet.", nudge=self._rel(f.hold_until + at))
             elif f.buffer:

@@ -178,6 +178,7 @@ class Call:
     readbacks: int = 0
     misses: int = 0                  # date turns not understood in a row
     got_dm: Optional[tuple] = None   # (month, day) heard while the year was not
+    quick_nudged: bool = False       # "I'm still here" already came early once inside this date
     keypad_id: bool = False          # the caller typed the date of birth
     keypad_ask: bool = True          # the keypad offered in the question; False: the coach said it before the ring
     us: bool = False                 # a +1 caller: month before day, said and typed

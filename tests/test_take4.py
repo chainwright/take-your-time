@@ -100,3 +100,22 @@ def test_the_rest_of_the_reason_over_the_name_question_is_not_the_name(more):
     assert said(out) == asked and s.call.name is None
     assert said(s.handle(p("Roman."), 45.0))[0].startswith("Thanks")
     assert s.call.name == "Roman"
+
+
+def test_a_date_held_mid_year_hears_im_still_here_soon_not_after_15_s():
+    # Roma 20542/20547: 17 s of silence on the year was far too long.
+    from tyt.floor import NUDGE_1
+    s, t = at("dob")
+    assert s.handle(p("The the 3rd of March, 9 19."), t) == []          # held, not answered
+    assert s.tick(t + 0.5) == []
+    out = s.tick(t + 1.25)
+    assert said(out) == [NUDGE_1]
+    assert said(s.handle(p("'85."), t + 6.0)) == ["Thank you. That's the 3rd of March, 1985?"]
+
+
+def test_the_name_held_after_my_name_is_still_waits_the_full_15_s():
+    from tyt.floor import NUDGE_1
+    s, t = at("name")
+    assert s.handle(p("My name is"), t) == []
+    assert all(s.tick(t + k) == [] for k in (1.5, 5.0, 10.0, 14.0))
+    assert said(s.tick(t + 15.5)) == [NUDGE_1]

@@ -77,6 +77,8 @@ class Floor:
     """One call's turn-taking state."""
 
     unfinished: Callable[[str], bool] = looks_unfinished
+    # Seconds of silence before "I'm still here" while this held turn waits, if not FIRST_NUDGE_S.
+    held_nudge: Optional[Callable[[str], Optional[float]]] = None
     buffer: List[str] = field(default_factory=list)
     agent_speaking_until: float = 0.0
     last_caller_activity: float = 0.0
@@ -371,6 +373,15 @@ class Floor:
         self.silence_started = now
         self.nudges_given = 0
 
+    def first_nudge_s(self) -> float:
+        """Silence before the first "I'm still here": STAMMA's 15 s, or less for a held turn the
+        session says should hear it sooner (a date of birth held mid-year)."""
+        if self.buffer and self.held_nudge:
+            v = self.held_nudge(" ".join(self.buffer))
+            if v is not None:
+                return v
+        return FIRST_NUDGE_S
+
     def tick(self, now: float) -> List[Action]:
         """Call a few times a second. Answers a turn whose time has come; nudges when silence is long."""
         if self.pending and now >= self.pending[1]:
@@ -399,7 +410,7 @@ class Floor:
             return []
         quiet = now - max(self.silence_started, self.hold_until)
         due = None
-        if self.nudges_given == 0 and quiet >= FIRST_NUDGE_S:
+        if self.nudges_given == 0 and quiet >= self.first_nudge_s():
             due = NUDGE_1
         elif self.nudges_given == 1 and quiet >= SECOND_NUDGE_S:
             due = NUDGE_2_TYPING if self.collecting_digits or self.keys_taken else NUDGE_2

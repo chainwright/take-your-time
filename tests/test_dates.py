@@ -2,6 +2,7 @@
 from datetime import date
 
 from tyt.normalize import parse_date, date_started
+from tyt.floor import NUDGE_1
 from tyt.session import Session
 
 TODAY = date(2026, 12, 11)
@@ -54,7 +55,8 @@ def test_a_date_that_has_begun_is_told_apart_from_no_date():
 def test_block_after_nineteen_is_held_and_the_year_is_read_back_right():
     s = at_dob()
     assert s.handle(p("the third of March nineteen"), 30) == []      # Relay ended the turn inside the block
-    assert all(s.tick(float(t)) == [] for t in range(31, 44))        # silence: no "2019?", no "I missed that"
+    heard = [x for t in range(31, 44) for x in said(s.tick(float(t)))]
+    assert heard == [NUDGE_1]          # no "2019?", no "I missed that": "I'm still here" soon (Roma 20547), once
     assert said(s.handle(p("eighty five"), 44)) == ["Thank you. That's the 3rd of March, 1985?"]
 
 
@@ -135,7 +137,7 @@ def test_a_repeated_century_word_waits_for_the_rest_of_the_year():
     evs = [_ev(30, "The March 3. 19", False), _ev(32, "The March 3. 19", True),
            _ev(38, "19", False), _ev(39.5, "19", True),
            _ev(46, "85.", False), _ev(47, "85.", True)]
-    assert _spoken_after(evs, 50, at_dob()) == ["Thank you. That's the 3rd of March, 1985?"]
+    assert _spoken_after(evs, 50, at_dob()) == [NUDGE_1, "Thank you. That's the 3rd of March, 1985?"]   # once, after the first close
 
 
 def test_a_repeated_century_word_is_still_read_back_as_that_year_after_the_wait():
