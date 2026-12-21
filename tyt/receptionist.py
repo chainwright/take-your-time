@@ -348,6 +348,10 @@ def _is_bare_closing(text: str) -> bool:
 
 _LEADS = {"yes", "yeah", "yep", "yup", "sure", "actually", "oh", "and", "also", "please", "no", "wait", "sorry", "well"}
 # The caller announces a request without making it yet: the receptionist says "go ahead".
+# A late "Yes, it is." to the read-back, landing after "Anything else?": a confirmation, not a
+# request (live 21.12: "You asked: it is. I've noted that").
+_CONFIRM_ONLY = re.compile(r"^(?:it is|it is correct|it is right|that is|that's|that's right|that is right|"
+                           r"that's correct|that is correct|that's it|correct|right|exactly|mhm)$")
 _OPENER_ONLY = re.compile(
     r"^(?:(?:there is|there's|there was|i have|i've got|i had|just)\s+)?"
     r"(?:one more thing|one other thing|one more|one thing|something else|another thing|"
@@ -368,7 +372,7 @@ def _as_request(text: str) -> str:
     t = text.split()
     while t and t[0] in _LEADS:
         t = t[1:]
-    if not t or _OPENER_ONLY.match(" ".join(t)):
+    if not t or _OPENER_ONLY.match(" ".join(t)) or _CONFIRM_ONLY.match(" ".join(t)):
         return ""
     # "one more thing, can it be in the morning": the announcement is not part of what was asked
     t = _OPENER_THEN.sub("", " ".join(t)).split()

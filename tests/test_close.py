@@ -131,6 +131,19 @@ def test_an_opener_without_the_request_gets_go_ahead(text):
     assert _as_request(collapse(text)) == ""
 
 
+@pytest.mark.parametrize("text", ["Yes. It is.", "yes that's right", "That's correct.", "Yeah, it is."])
+def test_a_late_confirmation_of_the_date_is_not_a_request(text):
+    """Live self-call 21.12: "Yes. It is." to the read-back landed after "Anything else?" and was
+    said back as "You asked: it is."."""
+    assert _as_request(collapse(text)) == ""
+
+
+@pytest.mark.parametrize("text, req", [("Yes, is it ready today?", "is it ready today"),
+                                       ("yes it is for my mum", "it is for your mum")])
+def test_a_yes_followed_by_a_real_request_is_still_a_request(text, req):
+    assert _as_request(collapse(text)) == req
+
+
 def test_no_followed_by_a_cut_off_request_is_held():
     for t in ["No, can I", "no I need", "No, I", "yes can you"]:
         assert looks_unfinished(t), t
