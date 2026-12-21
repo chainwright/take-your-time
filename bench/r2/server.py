@@ -3,9 +3,10 @@
 POST /r2/voice        TwiML for the arm of the run that is being called
 WS   /r2/relay        ConversationRelay <-> ArmCall (the shipped session inside)
 GET  /r2/clip/{name}  the clip, for the calling leg's <Play>; needs the bench token
+GET  /r2/hush.wav     0.1 s of silence: how the session stops its own guarded answer
 
-The WebSocket loop repeats the one in tyt/server.py (a lock, a 1 Hz ticker) with one
-difference: the session comes from ArmCall, which sets the arm and logs the stage.
+The WebSocket loop repeats the one in tyt/server.py (a lock, a ticker at the shipped rate)
+with one difference: the session comes from ArmCall, which sets the arm and logs the stage.
 Wording is scripted in every arm; no language model is called.
 """
 from __future__ import annotations
@@ -20,7 +21,9 @@ from typing import Dict, Optional
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
-from .arms import ARMS, ArmCall, twiml
+from tyt.ring import hush_wav
+
+from .arms import ARMS, ArmCall, hush_url, shipped_tick_s, twiml
 
 
 @dataclass
@@ -51,6 +54,7 @@ class Bench:
 
 def make_app(bench: Bench) -> FastAPI:
     app = FastAPI()
+    tick_s = shipped_tick_s()      # an answer the session times itself goes out at the next tick
 
     @app.get("/r2/health")
     async def health() -> Response:
@@ -72,6 +76,10 @@ def make_app(bench: Bench) -> FastAPI:
                             media_type="application/xml")
         bench.log({"t": time.time(), "run": run, "voice": True, "leg": form.get("CallSid", "")})
         return Response(twiml(ARMS[bench.runs[run]["arm"]], bench.host, run), media_type="application/xml")
+
+    @app.get("/r2/hush.wav")
+    async def hush() -> Response:
+        return Response(hush_wav(), media_type="audio/wav")
 
     @app.get("/r2/clip/{name}")
     async def clip(name: str, k: str = "") -> Response:
@@ -97,7 +105,7 @@ def make_app(bench: Bench) -> FastAPI:
 
         async def ticker() -> None:
             while call is None or call.session.stage != "over":
-                await asyncio.sleep(1.0)
+                await asyncio.sleep(tick_s)
                 if call is not None:
                     async with lock:
                         await send_all(call.tick(time.monotonic()))
@@ -111,7 +119,8 @@ def make_app(bench: Bench) -> FastAPI:
                     if msg.get("type") != "setup" or run not in bench.runs:
                         await ws.close()
                         return
-                    call = ArmCall(ARMS[bench.runs[run]["arm"]], run=run, sink=bench.log)
+                    call = ArmCall(ARMS[bench.runs[run]["arm"]], run=run, sink=bench.log,
+                                   hush_url=hush_url(bench.host))
                     bench.legs[run] = str(msg.get("callSid", ""))
                     bench.log({"t": time.time(), "run": run, "leg": msg.get("callSid", ""), "relay": True})
                 async with lock:

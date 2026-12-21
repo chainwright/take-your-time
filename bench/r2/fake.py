@@ -16,8 +16,13 @@ assumption, written down so nobody mistakes it for a measurement:
 * turnDetection on: after `turnMinSilence` if the pause follows a point the script marks
   as a likely end of turn (its `eot` is at or above `eotThreshold`), else after
   `speechTimeout`;
-* a caller word that starts while the line is speaking stops the line and is not
-  transcribed (seen on the live line, 20 Dec 2026).
+* a caller word that starts while the line is speaking stops the line; it is transcribed
+  only if the TwiML asks for words said during the line's speech
+  (`reportInputDuringAgentSpeech` "speech" or "any"). Under Relay's default ("none") it
+  is lost: seen on the live line, 20 Dec 2026, before the line asked for it;
+* a text sent with `interruptible` false is not stopped by the caller; a `play` stops a
+  text sent `preemptible` (Relay docs). The session uses both for an answer it gives
+  before Relay has ended the turn.
 """
 from __future__ import annotations
 
@@ -29,7 +34,7 @@ from typing import Dict, List, Optional, Tuple
 
 from tyt.session import INTRO
 
-from .arms import ARMS, Arm, ArmCall, make_session, relay_attrs
+from .arms import ARMS, Arm, ArmCall, hush_url, make_session, relay_attrs, shipped_tick_s
 from .audio import FRAME_S
 from .stimuli import EXTRA_S, F_TEXTS
 
@@ -69,7 +74,8 @@ class RelayModel:
     tts_latency_s: float = 0.45      # text message -> first sound on the line
     setup_at_s: float = 0.6
     line_wps: float = 2.4
-    lose_overlapped: bool = True
+    lose_overlapped: Optional[bool] = None   # None: as the arm's reportInputDuringAgentSpeech says
+    tick_s: Optional[float] = None   # the server's ticker; None: the shipped line's (tyt/server.py TICK_S)
 
 
 @dataclass
@@ -222,7 +228,8 @@ def dry_scripts(n_blocks: int = 30, n_fluent: int = 10, seed: int = 28) -> Dict[
 def _settings(arm: Arm) -> dict:
     a = relay_attrs(arm, "bench.invalid")
     on = a.get("turnDetection") == "true"
-    s = {"turnDetection": on}
+    s = {"turnDetection": on,
+         "hears_over_line": a.get("reportInputDuringAgentSpeech", "none") in ("speech", "any")}
     if on:
         for k, v in TWILIO_DEFAULTS.items():
             s[k] = float(a.get(k, v))
@@ -253,11 +260,13 @@ def simulate(arm_key: str, script: Script, run: str, *, lead_s: float = 7.0, tai
     total = lead + script.dur_s + tail_s
     now = [0.0]
     events: List[dict] = []
-    call = ArmCall(arm, run=run, fast_forward=fast_forward, sink=events.append, clock=lambda: now[0])
+    call = ArmCall(arm, run=run, fast_forward=fast_forward, sink=events.append, clock=lambda: now[0],
+                   hush_url=hush_url("bench.invalid"))
     if arm.layer and not layer:
-        call.session = make_session(ARMS["C"])
+        call.session = make_session(ARMS["C"], call.hush_url)
     settings = _settings(arm)
-    line: List[list] = []
+    lose = (not settings["hears_over_line"]) if model.lose_overlapped is None else model.lose_overlapped
+    line: List[list] = []        # [start, end, token, interruptible, preemptible]
     inbox: List[dict] = []
     over = [False]
 
@@ -266,7 +275,13 @@ def simulate(arm_key: str, script: Script, run: str, *, lead_s: float = 7.0, tai
             if m["type"] == "text":
                 busy = line[-1][1] + 0.15 if line and line[-1][1] > now[0] else 0.0
                 start = max(now[0] + model.tts_latency_s, busy)
-                line.append([start, start + max(0.6, len(m["token"].split()) / model.line_wps), m["token"]])
+                line.append([start, start + max(0.6, len(m["token"].split()) / model.line_wps), m["token"],
+                             m.get("interruptible", True) is not False, bool(m.get("preemptible", False))])
+            elif m["type"] == "play":
+                # the session plays a moment of silence to stop its own preemptible answer
+                for seg in line:
+                    if seg[4] and seg[1] > now[0]:
+                        seg[1] = max(seg[0], now[0] + 0.2)
             elif m["type"] == "config" and "session" in m:
                 settings.update({k: float(v) for k, v in m["session"].items()})
                 inbox.append({"type": "info", "name": "configUpdated", "value": _echo(settings)})
@@ -287,7 +302,8 @@ def simulate(arm_key: str, script: Script, run: str, *, lead_s: float = 7.0, tai
     heard_at: List[Optional[float]] = [None] * len(script.words)
     turn: List[str] = []
     last_voice, turn_eot = -1.0, 0.0
-    setup_done, next_tick = False, model.setup_at_s + 1.0
+    tick_s = model.tick_s or shipped_tick_s()
+    setup_done, next_tick = False, model.setup_at_s + tick_s
 
     step, n = 0.05, int(total / 0.05) + 1
     for i in range(n):
@@ -296,7 +312,8 @@ def simulate(arm_key: str, script: Script, run: str, *, lead_s: float = 7.0, tai
             setup_done = True
             deliver({"type": "setup", "callSid": f"CAfake{run}", "customParameters": {"run": run}})
             if not fast_forward:                     # v1: Twilio speaks the menu itself
-                line.append([t + model.tts_latency_s, t + model.tts_latency_s + len(INTRO.split()) / model.line_wps, INTRO])
+                line.append([t + model.tts_latency_s, t + model.tts_latency_s + len(INTRO.split()) / model.line_wps, INTRO,
+                             True, False])
             deliver({"type": "info", "name": "configUpdated", "value": _echo(settings, faults.wrong_echo)})
             if faults.relay_error:
                 deliver({"type": "error", "description": "fake relay error"})
@@ -313,13 +330,16 @@ def simulate(arm_key: str, script: Script, run: str, *, lead_s: float = 7.0, tai
             if not started[k] and t >= a:
                 started[k] = True
                 seg = speaking(t)
-                if seg is not None:                  # the caller spoke over the line
+                if seg is not None and not seg[3]:
+                    if lose:                         # not interruptible: the line talks on
+                        continue
+                elif seg is not None:                # the caller spoke over the line
                     done = (t - seg[0]) / max(0.01, seg[1] - seg[0])
                     said = seg[2].split()
                     seg[1] = t + 0.2
                     deliver({"type": "interrupt", "durationUntilInterruptMs": int((t - seg[0]) * 1000),
                              "utteranceUntilInterrupt": " ".join(said[:int(len(said) * done)])})
-                    if model.lose_overlapped:
+                    if lose:
                         continue
                 if k not in faults.stt_drop:
                     heard_at[k] = b + model.prompt_delay_s
@@ -339,8 +359,8 @@ def simulate(arm_key: str, script: Script, run: str, *, lead_s: float = 7.0, tai
             if not pending and t - last_voice >= max(wait, model.prompt_delay_s + step):
                 deliver({"type": "prompt", "voicePrompt": " ".join(turn), "lang": "en-US", "last": True})
                 turn = []
-        if t >= next_tick:
-            next_tick += 1.0
+        if t >= next_tick - 1e-9:
+            next_tick += tick_s
             outs(call.tick(t))
 
     # ---- the recording Twilio would hand back
@@ -355,7 +375,9 @@ def simulate(arm_key: str, script: Script, run: str, *, lead_s: float = 7.0, tai
     caller.extend(_render(levels, arng))
     caller.extend(_render([0] * max(0, frames - len(caller) // _FRAME), arng))
     lv = [0] * frames
-    for start, end, token in line:
+    for start, end, token, *_ in line:
+        if end <= start:
+            continue
         a = int(start / FRAME_S)
         for j, x in enumerate(_speech_levels(end - start, random.Random(f"line:{token}:{start:.2f}"))):
             if a + j < frames:

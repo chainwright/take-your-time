@@ -178,7 +178,9 @@ def analyse_row(row: dict, events: Sequence[dict], rec: Optional[Tuple[int, Sequ
             near = min(said[1:], key=lambda e: abs(e["t"] + shift - s[0]), default=None)
             kind = "unmatched"
             if near is not None and abs(near["t"] + shift - s[0]) <= 1.5:
-                kind = "nudge" if near.get("tick") else "reply"
+                # a tick may answer a turn (one the session decided on its own clock); only a
+                # tick that took no turn is a nudge. Logs without `reply` predate that.
+                kind = "nudge" if near.get("tick") and not near.get("reply", False) else "reply"
             labelled.append((s[0], s[1], kind))
     else:
         labelled = [(s[0], s[1], "unmatched") for s in after]

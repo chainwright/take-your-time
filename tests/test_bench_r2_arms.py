@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 os.environ["TYT_DEV"] = "1"
 from fastapi.testclient import TestClient  # noqa: E402
 
-from bench.r2.arms import ARMS, ArmCall, echo_mismatch, production_attrs, relay_attrs, twiml  # noqa: E402
+from bench.r2.arms import ARMS, ArmCall, echo_mismatch, production_attrs, relay_attrs, shipped_tick_s, twiml  # noqa: E402
 from bench.r2.server import Bench, make_app  # noqa: E402
 
 SETUP = {"type": "setup", "callSid": "CA1", "customParameters": {"run": "r1"}}
@@ -98,7 +98,54 @@ def test_nudge_is_logged_as_a_tick_not_a_reply():
     call.on_message({"type": "prompt", "voicePrompt": UNFINISHED, "last": True}, 9.0)
     said = [m for t in range(10, 30) for m in call.tick(float(t))]
     assert len(said) == 1 and "still here" in said[0]["token"].lower()
-    assert [e for e in log if e.get("out") == "text"][-1]["tick"] is True
+    ev = [e for e in log if e.get("out") == "text"][-1]
+    assert ev["tick"] is True and ev["reply"] is False
+
+
+STILL = "I have a prescription to collect"    # reads finished, no full stop: the shipped line answers it at 4 s
+HUSH = "https://b.test/r2/hush.wav"
+
+
+def _stand_still(key, monkeypatch=None, env=None):
+    if env is not None:
+        monkeypatch.setenv("TYT_EARLY_CLOSE", env)
+    log = []
+    call = ArmCall(ARMS[key], run="r1", sink=log.append, clock=lambda: 0.0, hush_url=HUSH)
+    call.on_message(dict(SETUP), 0.0)
+    call.on_message({"type": "prompt", "voicePrompt": STILL, "last": False}, 9.0)
+    said = [(9.0 + i * 0.25, m) for i in range(1, 25) for m in call.tick(9.0 + i * 0.25)]
+    return call, log, said
+
+
+def test_plain_arms_wait_for_relay_to_end_the_turn(monkeypatch):
+    # main's session answers a still partial itself (early close); a plain Relay app does not,
+    # whatever the bench machine's environment says
+    for key in "ABC":
+        for env in ("1", "0"):
+            _, log, said = _stand_still(key, monkeypatch, env)
+            assert said == [] and not [e for e in log if "turn" in e], (key, env)
+
+
+def test_arm_d_answers_a_still_partial_as_shipped_and_the_log_calls_it_a_reply(monkeypatch):
+    for env in ("1", "0"):                             # pinned on: the shipped default, not the machine's
+        call, log, said = _stand_still("D", monkeypatch, env)
+        (t, m), = said
+        assert t == 13.0 and "name" in m["token"].lower()
+        assert m["interruptible"] is False and m["preemptible"] is True     # guarded: Relay still counts the turn open
+        ev = [e for e in log if e.get("out") == "text"][-1]
+        assert ev["tick"] is True and ev["reply"] is True                   # a tick that took a turn: not a nudge
+        # the caller goes on under it: the session stops it with the bench's hush
+        out = call.on_message({"type": "prompt", "voicePrompt": STILL + " under the name", "last": False}, 15.0)
+        assert out == [{"type": "play", "source": HUSH, "interruptible": False}]
+
+
+def test_plain_arms_answer_a_hollow_turn():
+    replies = {}
+    for key in "CD":
+        call = ArmCall(ARMS[key], run="r1")
+        call.on_message(dict(SETUP), 0.0)
+        replies[key] = call.on_message({"type": "prompt", "voicePrompt": "Hi.", "last": True}, 9.0)
+    assert replies["D"] == [] and "name" in replies["C"][-1]["token"].lower()
 
 
 def test_echo_check_reads_relay_strings():
@@ -173,6 +220,14 @@ def test_socket_runs_the_arm_and_logs_the_stage(tmp_path):
     assert all("ms" in e and e["run"] == "r1" and e["arm"] == "D" for e in prompts)
     assert [e["turn"] for e in ev if "turn" in e] == [FINISHED]
     assert [e["info"] for e in ev if e.get("in") == "info"] == [{"turnDetection": "true"}]
+
+
+def test_bench_serves_the_hush_and_ticks_like_the_shipped_line(tmp_path):
+    from tyt import server
+    c = TestClient(make_app(bench(tmp_path)))
+    r = c.get("/r2/hush.wav")
+    assert r.status_code == 200 and r.content[:4] == b"RIFF"
+    assert shipped_tick_s() == server.TICK_S
 
 
 def test_socket_refuses_a_call_it_was_not_told_about(tmp_path):
