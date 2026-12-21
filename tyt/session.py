@@ -75,10 +75,6 @@ OFFER_SAME = "Want the same call again, same receptionist? Press one for that, o
 OFFER_KEYS = "Press one for the call again, or star to stop."
 LEVEL_UP = "Okay. Same call, busier receptionist."
 SAME_AGAIN = "Okay. Same call again."
-# A comparison is said back as a comparison. "It was okay" and "it was hard" are not comparisons,
-# and are said back as what they are, in one of a few fixed phrases (see _heard).
-WENT = {"better": "it went better than you expected", "same": "it went about as you expected",
-        "worse": "it went worse than you expected"}
 BYE_FIRST_CALL_UNFINISHED = "Okay, stopping here. You can call back any time."
 BYE_STAR = "Okay, stopping here. If you'd like to try the real call, now is a good time. You can call back any time."
 BYE_STAR_MID_SECOND = "Okay, stopping here. When you're ready, try the real call. You can call back any time."
@@ -1625,41 +1621,35 @@ _number = _rating
 
 _NEG = r"(?:not|no|wasn't|wasnt|isn't|isnt|didn't|didnt|don't think it (?:was|went))"
 _SOFT = r"(?:go |went |been |very |really |that |so |too |all that |any |much |as |at all |particularly |especially )*"
-_HEARD = [(re.compile(rx), kind, went) for rx, kind, went in [
-    # said against the guess: a comparison, said back as one
-    (rf"\b{_NEG} {_SOFT}(?:worse|harder|better|easier)\b", "same", WENT["same"]),
-    (r"\b(?:worse|harder|tougher)\b|\bnot as (?:good|well|easy)\b", "worse", WENT["worse"]),
+_HEARD = [(re.compile(rx), kind) for rx, kind in [
+    # said against the guess: a comparison
+    (rf"\b{_NEG} {_SOFT}(?:worse|harder|better|easier)\b", "same"),
+    (r"\b(?:worse|harder|tougher)\b|\bnot as (?:good|well|easy)\b", "worse"),
     (rf"\b(?:better|easier)\b|\b{_NEG} (?:nearly |quite |anywhere near )?(?:as|that|so) (?:bad|hard|difficult|badly|scary)\b",
-     "better", WENT["better"]),
+     "better"),
     (r"\b(?:the same|same as|as expected|as i expected|what i expected|as i thought|like i thought|what i thought|"
-     r"about right)\b", "same", WENT["same"]),
-    # said about the call itself: said back in the caller's own register, no comparison added
-    (rf"\b{_NEG} {_SOFT}(?:bad|badly|hard|difficult)\b", "okay", "it wasn't bad"),
-    (rf"\b{_NEG} {_SOFT}(?:good|great|fine|okay|ok|well|easy)\b", "hard", "it didn't go well"),
-    (r"\b(?:awful|terrible|horrible|horrid|dreadful|nightmare|disaster|hated|bad|badly)\b", "hard", "it went badly"),
+     r"about right)\b", "same"),
+    # said about the call itself: no comparison
+    (rf"\b{_NEG} {_SOFT}(?:bad|badly|hard|difficult)\b", "okay"),
+    (rf"\b{_NEG} {_SOFT}(?:good|great|fine|okay|ok|well|easy)\b", "hard"),
+    (r"\b(?:awful|terrible|horrible|horrid|dreadful|nightmare|disaster|hated|bad|badly)\b", "hard"),
     (r"\b(?:hard|difficult|tough|rough|too much|overwhelming|stressful|scary|a struggle|struggled|gave up|"
-     r"(?:can't|cant|can t|cannot) do (?:this|it|that))\b", "hard", "it was hard"),
-    (r"\bfine\b", "okay", "it went fine"),
-    (r"\b(?:okay|ok|alright|all right)\b", "okay", "it went okay"),
-    (r"\b(?:good|great|well|easy)\b", "okay", "it went well"),
+     r"(?:can't|cant|can t|cannot) do (?:this|it|that))\b", "hard"),
+    (r"\bfine\b", "okay"),
+    (r"\b(?:okay|ok|alright|all right)\b", "okay"),
+    (r"\b(?:good|great|well|easy)\b", "okay"),
 ]]
 
 
-def _heard(said: str) -> tuple:
-    """How the caller says the call went, from a phrase: (kind, the line's words for it).
-
-    kind is "better" / "same" / "worse" when they compared it with what they expected, "okay" /
-    "hard" when they described the call, None when the words say neither. The second value is
-    one of a closed set of phrases, so nothing the caller said is kept."""
-    t = " ".join(tokens(collapse(said)))
-    for rx, kind, went in _HEARD:
-        if rx.search(t):
-            return kind, went
-    return None, ""
-
-
 def _felt(said: str) -> Optional[str]:
-    return _heard(said)[0]
+    """How the caller says the call went: "better" / "same" / "worse" when they compared it with
+    what they expected, "okay" / "hard" when they described the call, None when the words say
+    neither. Only the kind is used; nothing the caller said is kept."""
+    t = " ".join(tokens(collapse(said)))
+    for rx, kind in _HEARD:
+        if rx.search(t):
+            return kind
+    return None
 
 
 # The worry, its answers, and the real call ---------------------------------------------
