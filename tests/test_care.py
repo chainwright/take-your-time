@@ -4,7 +4,7 @@ Before: every one of these was taken as the answer to the receptionist's questio
 ("I can't do this." became the caller's name). Now:
 
   pause  ("give me a moment", "hold on")   the receptionist stays in role and waits 120 s,
-                                           the spoken twin of pressing two twice
+                                           the spoken twin of pressing two
   stop   ("I can't do this", "I want to stop", "this is too much")
   help   ("I don't know what to say")      the role stops; the coach, in its own voice, offers
                                            a pause, to carry on, or to finish (keys or words)

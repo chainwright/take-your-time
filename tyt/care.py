@@ -17,7 +17,7 @@ from .normalize import FILLERS
 
 # ------------------------------------------------------------------- the line's words
 STEP_OUT = ("Okay. I've stopped the practice call. Take all the time you need. "
-            "You can pause, carry on, or finish: press two, one, or star, or just tell me.")
+            "Press one to carry on, two for a pause, or star to finish. Or just tell me.")
 HELP_OUT = "Okay. I've stopped the practice call for a moment. {hint} Press one to carry on, two for a pause, or star to finish."
 HINTS = {
     "menu": "First you choose a call to practise: a pharmacy, a doctor, a bank, or your own.",
@@ -34,7 +34,7 @@ HINTS = {
 }
 BACK = "Okay. Back to the call."
 PAUSED = "Of course. I'll wait. Press one when you'd like to carry on."
-KEYS = "Press two for a pause, one to carry on, or star to finish."
+KEYS = "Press one to carry on, two for a pause, or star to finish."
 
 CRISIS = ("It sounds like things are really hard right now. This line is a practice tool and can't support "
           "you with that. In the US you can call or text 988; in the UK, Samaritans on 116 123. If you're in "

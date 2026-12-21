@@ -105,8 +105,8 @@ def test_two_two_holds_the_repeat_as_well():
     s.handle(key("7"), 2)
     out = s.handle(p("repeat prescription"), 10)
     s.handle({"type": "interrupt", "utteranceUntilInterrupt": "Sure."}, 10.4)
-    s.handle(key("2"), 11)
-    assert said(s.handle(key("2"), 12)) == ["Of course. I'll wait."]
+    assert said(s.handle(key("2"), 11)) == ["Of course. I'll wait."]
+    assert said(s.handle(key("2"), 12)) == []
     s, out = run([], until=100, session=s)
     assert out_text(out) == []
 

@@ -39,10 +39,11 @@ from . import care, own
 from . import memory as mem
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
-# The fourth choice cost the line's own name and two words of "star ends the call": the
-# receptionist of a one-key call still speaks within 16 s of pickup (27 words of welcome at most).
+# The fourth choice cost the line's own name and two words of "star ends the call". "Press star
+# at any time to stop" (judge review r2, W1: "Star to stop" was heard as "Start a stop") puts
+# four words back: the receptionist of a one-key call speaks about 17.5 s after pickup.
 INTRO = ("An AI practice line for people who stammer. "
-         "Take all the time you need. Star to stop. "
+         "Take all the time you need. Press star at any time to stop. "
          "One: pharmacy. Two: doctor. Three: bank. Four: your own call.")
 ASK_PREDICT = "Zero to ten: how badly might it go?"
 # After the call the coach puts the guess and the rating side by side, says what the gap
@@ -64,7 +65,7 @@ BYE_FIRST_CALL_UNFINISHED = "Okay, stopping here. You can call back any time."
 BYE_STAR = "Okay, stopping here. If you'd like to try the real call, now is a good time. You can call back any time."
 BYE_STAR_MID_SECOND = "Okay, stopping here. When you're ready, try the real call. You can call back any time."
 BYE_STAR_HARD = "Okay, stopping here. The real call can wait until you choose. You can call back any time."
-BYE = "When you're ready, try the real call. Bye for now."
+BYE = "If you can, make the real call today, while this one is fresh. Bye for now."
 BYE_HARD = "The real call can wait until you choose. You can call back any time. Bye for now."
 # After a sentence that has just named the real call, the goodbye does not name it again.
 BYE_AFTER = "Try it when you're ready. Bye for now."
@@ -77,7 +78,7 @@ MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "ph
               "bank": "bank", "card": "bank",
               "own": "own", "else": "own", "other": "own", "four": "own", "4": "own"}
 # Your own call (tyt/own.py). Fixed words: nothing here is written by a model.
-OWN_ASK = "Tell me who you need to ring, and what for. A few words is plenty. Take your time."
+OWN_ASK = "Tell me who you need to ring, and what for. A few words is plenty. Take the time you need."
 OWN_AGAIN = "Just a few words is fine: who you're ringing, and what it's about."
 RINGING = "Okay, ringing them now."
 URGENT = own.URGENT_LINE
@@ -377,6 +378,8 @@ class Session:
                 if self.stage == "disclose_offer":
                     self._arm_disclose(now)        # the wait starts again from the end of the question
                 return out
+        # "press two" only where two reaches the floor (see _handle): elsewhere it is a menu choice or a number
+        self.floor.keys_taken = self.stage not in ("describe", "disclose", "call")
         return self._run(self.floor.tick(now), now)
 
     # internals ---------------------------------------------------------

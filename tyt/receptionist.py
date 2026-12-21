@@ -28,6 +28,9 @@ BANNED = [
     r"\bbrave", r"\binspir", r"\bdon't worry\b", r"\bnervous\b", r"\bare you (still )?there\b",
     r"\byou sound\b", r"\byour speech\b", r"\beveryone stammers\b", r"\byou did it\b", r"\bproud\b",
     r"\bhurry\b", r"\bcome on\b", r"\bbe quick\b",
+    # judge review r2 (W3): heard as a polite "slow down", a comment on the caller. The coach's
+    # "Take the time you need" (STAMMA's listener wording) is not caught by these.
+    r"\bno rush\b", r"\btake your time\b", r"\bin your own time\b",
 ]
 
 

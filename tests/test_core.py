@@ -78,12 +78,13 @@ def test_caller_sound_resets_silence():
     assert f.tick(29.5)[0].text == NUDGE_1
 
 
-def test_double_tap_two_holds_silence():
+def test_two_holds_silence_and_the_old_two_two_is_not_answered_twice():
     f = Floor()
     f.agent_said("Hello", now=0)
-    f.on_dtmf("2", now=3)
-    assert f.on_dtmf("2", now=4)[0].text == HOLD_ACK
+    assert f.on_dtmf("2", now=3)[0].text == HOLD_ACK
+    assert f.on_dtmf("2", now=4) == []           # "2 2", the old way: one "I'll wait"
     assert all(f.tick(float(t)) == [] for t in range(5, 120))
+    assert f.on_dtmf("2", now=200)[0].text == HOLD_ACK   # asked again later: answered again
 
 
 def test_star_ends_and_keypad_only_while_dob_is_asked():

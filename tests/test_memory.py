@@ -71,7 +71,7 @@ def test_offer_once_after_the_rating_then_press_1_keeps_only_the_fields(memory):
     out = practice(s)
     line = said(out)[-1]
     assert line.endswith(mem.OFFER) and "Bye for now" not in line     # the goodbye waits for the answer
-    assert "try the real call" in line                                  # the pointer to the real call stays
+    assert "make the real call" in line                                 # the pointer to the real call stays
     assert not any(m["type"] == "end" for m in out) and s.stage == "remember"
     assert len(mem.OFFER.split()) <= 20
     out = s.handle(key("1"), 110)
