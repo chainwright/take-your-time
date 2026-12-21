@@ -33,7 +33,8 @@ from .floor import HOLD_ACK, WORDS_PER_SECOND, Action, Floor
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
-from .normalize import collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks
+from .normalize import (collapse, date_started, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks,
+                        PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS)
 from .receptionist import SCENARIOS, Call, Scenario, scenario_for, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
 from . import bridge, care, own
@@ -602,7 +603,7 @@ class Session:
         self.stage, self._back = self._back, ""
         if self.stage == "call":
             self.floor.collecting_digits = self.call.stage == "dob"
-            self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
+            self.floor.unfinished = self._call_unfinished()
         elif self.stage in ("describe", "disclose", "worry"):
             self.floor.unfinished = looks_unfinished
         elif self.stage == "disclose_offer":
@@ -1201,8 +1202,7 @@ class Session:
         self.floor.collecting_digits = self.call.stage == "dob"
         if not self.floor.collecting_digits:
             self.floor.keypad_digits.clear()       # a date said aloud after a key or two: the keys are done with
-        # While the date of birth is open, a date that has begun is a held turn too.
-        self.floor.unfinished = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
+        self.floor.unfinished = self._call_unfinished()
         out = self._say(reply, now, "receptionist", ring=ring)
         keep = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", reply)
         out[-1]["_voice"] = {"line": reply, "must_keep": keep.group(0) if keep else
@@ -1254,6 +1254,13 @@ class Session:
 
     def _date_unfinished(self, t: str) -> bool:
         return looks_unfinished(t) or date_started(t, self.today, self.us)
+
+    def _call_unfinished(self):
+        """While the date of birth is open, a date that has begun is a held turn too; after
+        the read-back, "It is." answers it."""
+        if self.call.stage == "dob":
+            return self._date_unfinished
+        return _readback_unfinished if self.call.stage == "confirm_dob" else looks_unfinished
 
     def _level_up(self, now: float) -> List[dict]:
         self.level, self.manner = 2, "busy"
@@ -1583,6 +1590,16 @@ def _reopens(said: str) -> bool:
     """Said over the goodbye: a request that belongs to the practice call, not a rating."""
     t = " ".join(tokens(collapse(said)))
     return bool(_REOPEN.match(t)) and not _answers_debrief(said) and _happened(said) is None
+
+
+def _readback_unfinished(t: str) -> bool:
+    """After "That's the 3rd of March, 1985?", a bare "It is." / "That is." / "It was." is the
+    whole answer. The recogniser can drop the "Yes" in front of it (self-call 21.12 05:12:
+    "Yes. It is." came through as "It is.", the line held it as a block and waited)."""
+    toks = [w for w in tokens(t) if w not in FILLERS]
+    if len(toks) == 2 and toks[0] in PRONOUN_SUBJECTS and toks[1] in SHORT_ANSWER_ENDINGS:
+        return False
+    return looks_unfinished(t)
 
 
 def _only_empty(t: str) -> bool:

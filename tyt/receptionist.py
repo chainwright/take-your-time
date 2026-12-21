@@ -350,7 +350,7 @@ _LEADS = {"yes", "yeah", "yep", "yup", "sure", "actually", "oh", "and", "also", 
 # The caller announces a request without making it yet: the receptionist says "go ahead".
 # A late "Yes, it is." to the read-back, landing after "Anything else?": a confirmation, not a
 # request (live 21.12: "You asked: it is. I've noted that").
-_CONFIRM_ONLY = re.compile(r"^(?:it is|it is correct|it is right|that is|that's|that's right|that is right|"
+_CONFIRM_ONLY = re.compile(r"^(?:it is|it was|that was|it is correct|it is right|that is|that's|that's right|that is right|"
                            r"that's correct|that is correct|that's it|correct|right|exactly|mhm)$")
 _OPENER_ONLY = re.compile(
     r"^(?:(?:there is|there's|there was|i have|i've got|i had|just)\s+)?"

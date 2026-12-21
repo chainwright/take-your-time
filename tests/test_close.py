@@ -131,11 +131,34 @@ def test_an_opener_without_the_request_gets_go_ahead(text):
     assert _as_request(collapse(text)) == ""
 
 
-@pytest.mark.parametrize("text", ["Yes. It is.", "yes that's right", "That's correct.", "Yeah, it is."])
+@pytest.mark.parametrize("text", ["Yes. It is.", "yes that's right", "That's correct.", "Yeah, it is.", "It is.", "It was."])
 def test_a_late_confirmation_of_the_date_is_not_a_request(text):
     """Live self-call 21.12: "Yes. It is." to the read-back landed after "Anything else?" and was
     said back as "You asked: it is."."""
     assert _as_request(collapse(text)) == ""
+
+
+@pytest.mark.parametrize("text", ["It is.", "That is.", "It was.", "Uh, it is."])
+def test_a_bare_it_is_to_the_read_back_confirms_the_date(text):
+    """Self-call 21.12 05:12: "Yes. It is." reached us as "It is.". The line held it as the start of
+    a sentence, said "I'm still here" and never confirmed: the call stalled at the read-back."""
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle(key("1"), 1)
+    s.handle(key("#"), 1.5)
+    if s.stage == "predict":
+        s.handle(key("7"), 2)
+    s.handle(p("repeat prescription"), 10)
+    s.handle(p("Sam Lee"), 20)
+    out = s.handle(p("the first of May 1990"), 30)
+    assert said(out)[-1].endswith("1990?")
+    out = s.handle(p(text), 40)
+    assert said(out) and said(out)[-1].endswith("Anything else?")
+
+
+def test_a_bare_it_is_still_waits_outside_the_read_back():
+    """Elsewhere "it is" may begin a sentence ("it is… for my mum") and is held as before."""
+    assert looks_unfinished("It is.")
 
 
 @pytest.mark.parametrize("text, req", [("Yes, is it ready today?", "is it ready today"),
