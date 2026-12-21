@@ -469,6 +469,17 @@ def parse_date(text: str, today: Optional[date] = None, us: bool = False) -> Lis
     return [DateReading(d, _readback(d, us)) for d in found]
 
 
+def year_repeat_at_end(text: str) -> bool:
+    """The said date ends on a century word said twice: "the third of March nineteen… nineteen".
+
+    That reads as 1919, and it can be: but a repeat of the first word of the year is how a
+    block often sounds (Roma's own call 21.12: "The March 3. 19 [6 s] 19" was read back as
+    "March 3rd, 1919?"). The line waits a little longer before taking it as the year."""
+    ch = _chunks(tokens(collapse(text)))
+    return (len(ch) >= 2 and ch[-1] == ch[-2] and ch[-1].value in CENTURY_STARTS
+            and not ch[-1].ordinal and not ch[-1].year)
+
+
 # Words that can sit around a spoken date without being part of it.
 DATE_LEAD_INS = {"it's", "its", "it", "is", "the", "of", "my", "date", "birth", "birthday", "i", "was",
                  "born", "on", "in", "and", "so", "that's", "thats", "yes", "yeah", "okay", "ok", "sure", "dob"}

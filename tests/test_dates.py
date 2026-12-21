@@ -117,3 +117,33 @@ def test_year_end_with_apostrophe_after_a_block():
     whole = "The 3rd of March 19. '85."
     assert not looks_unfinished(whole)
     assert parse_date(whole, today=date(2026, 12, 21))[0].value == date(1985, 3, 3)
+
+
+
+def _spoken_after(evs, until, s):
+    from replay import run, spoken
+    s, out = run(evs, until=until, session=s)
+    return [x for _, x in spoken(out, since=evs[0]["t"])]
+
+
+def _ev(t, x, last):
+    return {"t": t, "in": "prompt", "text": x, "last": last}
+
+
+def test_a_repeated_century_word_waits_for_the_rest_of_the_year():
+    # Roma's call 21.12: "The March 3. 19" [block 6 s] "19" was read back as "March 3rd, 1919?"
+    evs = [_ev(30, "The March 3. 19", False), _ev(32, "The March 3. 19", True),
+           _ev(38, "19", False), _ev(39.5, "19", True),
+           _ev(46, "85.", False), _ev(47, "85.", True)]
+    assert _spoken_after(evs, 50, at_dob()) == ["Thank you. That's the 3rd of March, 1985?"]
+
+
+def test_a_repeated_century_word_is_still_read_back_as_that_year_after_the_wait():
+    evs = [_ev(30, "the third of March nineteen nineteen", False),
+           _ev(31.5, "the third of March nineteen nineteen", True)]
+    s = at_dob()
+    from replay import run, spoken
+    s, out = run(evs, until=45, session=s)
+    got = spoken(out, since=30)
+    assert [x for _, x in got] == ["Thank you. That's the 3rd of March, 1919?"]
+    assert 39.5 <= got[0][0] <= 41
