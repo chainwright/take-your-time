@@ -31,6 +31,7 @@ def at_dob():
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)
+    s.handle(key("1"), 1.5)                    # the worry
     s.handle(key("7"), 2)
     s.handle(p("repeat prescription"), 10)
     assert said(s.handle(p("Sam Lee"), 20)) == [DOB_Q]
@@ -100,7 +101,7 @@ def test_star_ends_and_after_a_finished_call_the_real_call_is_left_to_the_caller
     s.handle(p("I can't do this."), 30)
     out = s.handle(key("*"), 40)
     assert said(out) == [BYE_FIRST_CALL_UNFINISHED] and out[-1]["type"] == "end"
-    s, _, _ = to_debrief()                     # one call done, the second one stopped half way
+    s, _, _ = to_debrief(worry="#")            # one call done, the second one stopped half way
     s.handle(p("about a three"), 200)
     s.handle(key("1"), 220)
     assert s.stage == "call" and s.calls_done == 1
@@ -146,11 +147,18 @@ def test_signals(words, kind):
     assert care.signal(words) == kind
 
 
-def test_after_the_call_too_hard_is_an_answer_not_a_stop():
-    s, _, _ = to_debrief()
+SAME_AGAIN = "Want the same call again, same receptionist? Press one for that, or star to stop."
+
+
+@pytest.mark.parametrize("worry,reflection", [
+    ("#", "Thanks for telling me."),                                    # to "how badly did it go?"
+    ("1", "Thanks for telling me. One hard practice is not a forecast for the real call."),   # to "did that happen?"
+])
+def test_after_the_call_too_hard_is_an_answer_not_a_stop(worry, reflection):
+    s, _, _ = to_debrief(worry=worry)
     out = s.handle(p("It was too much. I can't do this."), 200)
-    assert s.stage == "offer_level" and s.felts == ["hard"] and "Want the same call again, same" in said(out)[0]
-    assert "Now you say it was hard. And you ordered your repeat prescription." in said(out)[0]
+    assert s.stage == "offer_level" and s.felts == ["hard"]
+    assert said(out) == [reflection + " " + SAME_AGAIN]
 
 
 # --------------------------------------------------------------- pause: said, not pressed
@@ -158,6 +166,7 @@ def test_give_me_a_moment_is_the_spoken_two_two_and_the_receptionist_stays():
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)
+    s.handle(key("1"), 1.5)                    # the worry
     s.handle(key("7"), 2)
     s.handle(p("repeat prescription"), 10)
     out = s.handle(p("Give me a moment."), 20)
@@ -171,6 +180,7 @@ def test_hold_on_is_acknowledged_from_the_partial_and_the_half_said_answer_is_ke
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)
+    s.handle(key("1"), 1.5)                    # the worry
     s.handle(key("7"), 2)
     s.handle(p("repeat prescription"), 10)
     assert s.handle(p("My name is"), 20) == []                     # held
@@ -201,6 +211,7 @@ def test_at_how_can_i_help_a_bare_can_you_help_me_stays_in_the_call():
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)
+    s.handle(key("1"), 1.5)                    # the worry
     s.handle(key("7"), 2)
     s.handle(p("Can you help me?"), 10)
     assert s.stage == "call" and s.speaker == "receptionist"
@@ -218,14 +229,18 @@ def test_the_crisis_words_are_the_reviewed_ones():
     assert care.CRISIS == CRISIS and not check_wording(CRISIS)
 
 
-@pytest.mark.parametrize("where", ["call", "debrief", "stepped_out", "predict"])
+@pytest.mark.parametrize("where", ["call", "debrief", "happened", "stepped_out", "worry", "predict"])
 def test_crisis_words_stop_everything_and_no_level_is_offered(where):
-    if where == "debrief":
-        s, t = to_debrief()[0], 200
-    elif where == "predict":
+    if where in ("debrief", "happened"):
+        s, t = to_debrief(worry="#" if where == "debrief" else "1")[0], 200
+        assert s.stage == where
+    elif where in ("worry", "predict"):
         s, t = Session(today=TODAY), 5
         s.handle({"type": "setup", "callSid": "CA1"}, 0)
         s.handle(key("1"), 1)
+        if where == "predict":
+            s.handle(key("1"), 2)
+        assert s.stage == where
     else:
         s, t = at_dob(), 30
         if where == "stepped_out":
@@ -287,7 +302,8 @@ def test_hopeless_in_the_call_gives_the_numbers_and_one_carries_on():
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)
-    s.handle(key("7"), 2)
+    s.handle(key("1"), 2)                      # the worry: they'll get impatient
+    s.handle(key("7"), 3)                      # how sure
     s.handle(p("repeat prescription"), 10)
     out = s.handle(p("It's hopeless."), 20)
     assert said(out) == [care.LOW_OUT] and s.stage == "stepped_out" and s.ended != "support"

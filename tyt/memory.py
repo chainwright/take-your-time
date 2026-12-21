@@ -1,8 +1,11 @@
 """Remembering a caller, only when they ask for it.
 
 At the end of a practice call the line offers to remember how it went. Press 1 and it keeps
-one small record: which call, the 0-10 guess before it, the rating or the kind of answer after
-it, the day, and how many practices so far. Never the caller's words, never their number.
+one small record: which call; the worry named before it (one of three, or "other"), how sure
+the caller was of it, 0-10, and whether it happened (yes, no, partly); or, when the worry was
+skipped, the 0-10 rating after it; the kind of answer; the day; how many practices so far.
+Never the caller's words, never their number. A record written before the worry question
+(six fields, no worry) is still read, and recalled as it was then.
 
 The record's key is an HMAC-SHA256 of the number with a server secret (TYT_MEMORY_KEY). With
 no secret the line remembers nobody and offers nothing. A record not saved again for DAYS days
@@ -27,6 +30,10 @@ from typing import Callable, Dict, Iterable, Optional
 
 DAYS = 90
 FELTS = {"better", "same", "worse", "okay", "hard"}
+WORRIES = {"impatient", "name", "hang_up", "other"}   # "other": the caller's own words, never kept
+HAPPENED = {"yes", "no", "partly"}
+_OLD_FIELDS = {"scenario", "before", "after", "felt", "day", "practices"}
+_FIELDS = _OLD_FIELDS | {"worry", "sure", "happened"}
 SCENARIOS = {"pharmacy", "doctor", "bank", "own"}   # "own": only that it was their own call, never what it was
 _KEY = re.compile(r"[0-9a-f]{64}")
 # Twilio's From for a withheld number ("anonymous" and the digits it maps it to), browser
@@ -102,14 +109,19 @@ class FileStore:
 
 
 def valid(rec: object) -> bool:
-    """Exactly the fields the line keeps, and nothing else."""
-    if not isinstance(rec, dict) or set(rec) != {"scenario", "before", "after", "felt", "day", "practices"}:
+    """Exactly the fields the line keeps, and nothing else: today's nine, or the six of a
+    record kept before the worry question."""
+    if not isinstance(rec, dict) or set(rec) not in (_FIELDS, _OLD_FIELDS):
         return False
     try:
         date.fromisoformat(rec["day"])
     except (TypeError, ValueError):
         return False
     num = lambda v: v is None or (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10)
+    one_of = lambda v, allowed: v is None or (isinstance(v, str) and v in allowed)
+    if set(rec) == _FIELDS and not (one_of(rec["worry"], WORRIES) and num(rec["sure"])
+                                    and one_of(rec["happened"], HAPPENED)):
+        return False
     return (rec["scenario"] in SCENARIOS and num(rec["before"]) and num(rec["after"])
             and (rec["felt"] is None or rec["felt"] in FELTS)
             and isinstance(rec["practices"], int) and rec["practices"] >= 1)
@@ -141,12 +153,14 @@ class Memory:
         return rec
 
     def keep(self, number: str, today: date, scenario: str, before: Optional[int], after: Optional[int],
-             felt: Optional[str], practices: int) -> Optional[dict]:
+             felt: Optional[str], practices: int, worry: Optional[str] = None, sure: Optional[int] = None,
+             happened: Optional[str] = None) -> Optional[dict]:
         k = self.key(number)
         if k is None:
             return None
         rec = {"scenario": scenario, "before": before, "after": after, "felt": felt,
-               "day": today.isoformat(), "practices": max(1, practices)}
+               "day": today.isoformat(), "practices": max(1, practices),
+               "worry": worry, "sure": sure, "happened": happened}
         if not valid(rec):
             return None
         self.store.put(k, rec)
@@ -183,14 +197,41 @@ PLACES = {"pharmacy": "the pharmacy call", "doctor": "the doctor's call", "bank"
           "own": "your own call"}
 _WENT_BACK = {"better": "it went better than you expected", "same": "it went about as you expected",
               "okay": "you said it went okay"}
+# The worry in the line's own words (session.py says the same ones in the debrief).
+WORRIED = {"impatient": "they'd get impatient", "name": "you wouldn't get your name out",
+           "hang_up": "they'd hang up"}
+_HAPPENED_BACK = {"no": "it didn't happen", "partly": "it partly happened", "yes": "it happened"}
+# Asked of a caller whose record has the worry fields (judge review r2, ADV-13-6): the one
+# outcome that matters is the real call. Keys answer it; the menu follows the answer.
+REAL_ASK = "Did you make the real call? One yes, two not yet."
+REAL_YES = "Good to hear."
+REAL_NOT_YET = "That's fine."
+
+
+def asks(rec: Optional[dict]) -> bool:
+    """A record kept since the worry question: the welcome-back asks about the real call."""
+    return bool(rec) and "happened" in rec
+
+
+def _worry_back(rec: dict) -> str:
+    w, n, h = rec["worry"], rec["sure"], _HAPPENED_BACK.get(rec["happened"])
+    if n is not None:
+        fear = f"you were {n} sure {WORRIED[w]}" if w in WORRIED else f"you were {n} sure of what you feared"
+    else:
+        fear = f"you were worried {WORRIED[w]}" if w in WORRIED else "you named a worry"
+    return f"Last time {fear}, and {h}." if h else f"Last time {fear}."
 
 
 def welcome_back(rec: dict) -> str:
     """One line for a caller the line remembers. Numbers side by side, no verdict; a call that went
-    worse than the guess, or was hard, is not re-told: it gets the line the debrief already uses."""
+    worse than the guess, or was hard, is not re-told: it gets the line the debrief already uses.
+    A record with the worry says the worry, how sure, and whether it happened; never words of the
+    caller's own (an "other" worry is "what you feared"). Then it asks about the real call."""
     place, before, after, felt = PLACES[rec["scenario"]], rec["before"], rec["after"], rec["felt"]
     if felt in ("worse", "hard"):
         last = f"Last time you practised {place}. One hard practice is not a forecast."
+    elif rec.get("worry"):
+        last = _worry_back(rec)
     elif before is not None and after is not None:
         last = f"Last time, on {place}, you said {before} before and {after} after."
     elif after is not None:
@@ -199,15 +240,27 @@ def welcome_back(rec: dict) -> str:
         last = f"Last time, on {place}, {_WENT_BACK[felt]}."
     else:
         last = f"Last time you practised {place}."
+    if asks(rec):
+        return f"Welcome back. {last} {FORGET_HINT} {REAL_ASK}"
     return f"Welcome back. {last} {FORGET_HINT}"
 
 
 def greeting(intro: str, rec: Optional[dict]) -> str:
-    """The welcome line, with the welcome-back after its first sentence (what the line is)."""
+    """The welcome line, with the welcome-back after its first sentence (what the line is).
+    When the welcome-back asks about the real call, the greeting ends on that question and
+    the rest of the intro (`after_answer`) is said once it is answered (session, real_call)."""
     if not rec:
         return intro
     first, _, rest = intro.partition(". ")
+    if asks(rec):
+        return f"{first}. {welcome_back(rec)}" if rest else f"{intro} {welcome_back(rec)}"
     return f"{first}. {welcome_back(rec)} {rest}".strip() if rest else f"{intro} {welcome_back(rec)}"
+
+
+def after_answer(intro: str) -> str:
+    """The intro after its first sentence: what follows the answer to REAL_ASK."""
+    first, _, rest = intro.partition(". ")
+    return rest or intro
 
 
 _STORE: Optional[object] = None

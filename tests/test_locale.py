@@ -77,6 +77,7 @@ def _receptionist_voice(caller):
     s = Session(today=TODAY, caller=caller)
     s.handle({"type": "setup", "callSid": "CAv", "from": caller}, 0)
     out = s.handle({"type": "dtmf", "digit": "1"}, 1)
+    out += s.handle({"type": "dtmf", "digit": "1"}, 1.5)    # the worry
     out += s.handle({"type": "dtmf", "digit": "5"}, 2)
     return [m["language"]["voice"] for m in out if m.get("type") == "config" and "language" in m]
 
@@ -85,3 +86,15 @@ def test_a_us_caller_hears_an_american_receptionist_and_everyone_else_the_britis
     from tyt.session import RECEPTIONIST_VOICE, US_RECEPTIONIST_VOICE
     assert _receptionist_voice("+13125550100") == [US_RECEPTIONIST_VOICE]
     assert _receptionist_voice("+447700900123") == [RECEPTIONIST_VOICE]
+
+
+def test_a_us_caller_is_told_pound_for_the_skip_key_and_everyone_else_hash():
+    from tyt.session import ASK_WORRY, WORRY_KEYS
+    for caller, word in (("+13125550100", "pound"), ("+447700900123", "hash")):
+        s = Session(today=TODAY, caller=caller)
+        s.handle({"type": "setup", "callSid": "CAw", "from": caller}, 0)
+        out = s.handle({"type": "dtmf", "digit": "1"}, 1)
+        assert [m["token"] for m in out if m["type"] == "text"] == [ASK_WORRY.replace("hash", word)]
+        out = s.handle({"type": "prompt", "voicePrompt": "Hmm, seven.", "last": True}, 10)
+        assert [m["token"] for m in out if m["type"] == "text"] == [WORRY_KEYS.replace("hash", word)]
+        assert s.stage == "worry"

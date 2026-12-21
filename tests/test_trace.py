@@ -33,7 +33,8 @@ def _call(c, sid="CAtrace1"):
         prompt = lambda t, last: send({"type": "prompt", "voicePrompt": t, "last": last})  # noqa: E731
         send({"type": "setup", "callSid": sid, "from": NUMBER})
         send({"type": "dtmf", "digit": "1"})
-        send({"type": "dtmf", "digit": "4"})
+        send({"type": "dtmf", "digit": "1"})     # the worry: they'll get impatient
+        send({"type": "dtmf", "digit": "4"})     # how sure
         time.sleep(0.2)
         prompt("I need", False)
         time.sleep(0.35)
@@ -138,13 +139,14 @@ def test_digits_typed_for_the_date_are_masked(monkeypatch):
     with TestClient(srv.app) as c:
         with c.websocket_connect("/relay") as ws:
             for m in ({"type": "setup", "callSid": "CAkeys", "from": NUMBER}, {"type": "dtmf", "digit": "1"},
-                      {"type": "dtmf", "digit": "4"}, {"type": "prompt", "voicePrompt": "I need a refill.", "last": True},
+                      {"type": "dtmf", "digit": "1"}, {"type": "dtmf", "digit": "4"},
+                      {"type": "prompt", "voicePrompt": "I need a refill.", "last": True},
                       {"type": "prompt", "voicePrompt": "Sam Carter.", "last": True},
                       {"type": "dtmf", "digit": "0"}, {"type": "dtmf", "digit": "3"}, {"type": "dtmf", "digit": "*"}):
                 ws.send_text(json.dumps(m))
                 time.sleep(0.05)
         keys = [e["key"] for e in _events(c, "CAkeys") if e["k"] == "key"]
-    assert keys[:2] == ["1", "4"] and keys[2:4] == ["\u2022", "\u2022"]
+    assert keys[:3] == ["1", "1", "4"] and keys[3:5] == ["\u2022", "\u2022"]
 
 
 # ---------------------------------------------------------------- never in the call's way
@@ -249,7 +251,7 @@ def test_saying_it_first_is_labelled_and_shown_like_any_turn(monkeypatch):
     with TestClient(srv.app) as c:
         with c.websocket_connect("/relay") as ws:
             for m in ({"type": "setup", "callSid": "CAsay", "from": NUMBER}, {"type": "dtmf", "digit": "1"},
-                      {"type": "dtmf", "digit": "4"}, {"type": "dtmf", "digit": "1"},
+                      {"type": "dtmf", "digit": "1"}, {"type": "dtmf", "digit": "4"}, {"type": "dtmf", "digit": "1"},
                       {"type": "prompt", "voicePrompt": "I have a stammer, so I may take a little longer.", "last": True},
                       {"type": "dtmf", "digit": "*"}):
                 ws.send_text(json.dumps(m))
@@ -276,7 +278,7 @@ def test_silence_after_the_offer_is_explained(monkeypatch):
     w = trace.Watcher(s)
     t = 0.0
     for m in ({"type": "setup", "callSid": "CAquiet", "from": NUMBER}, {"type": "dtmf", "digit": "1"},
-              {"type": "dtmf", "digit": "4"}):
+              {"type": "dtmf", "digit": "1"}, {"type": "dtmf", "digit": "4"}):
         w.before(t); s.handle(m, t); w.after(t, m); t += 0.1
     assert s.stage == "disclose_offer"
     while s.stage == "disclose_offer" and t < 60:

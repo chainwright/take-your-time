@@ -223,17 +223,29 @@ def on(monkeypatch):
     b._USED.clear()
 
 
-def _practice(number=CALLER_US, guess="seven", after="three", memory=None):
+def _practice(number=CALLER_US, worry="1", guess="seven", happened="Partly.", said_it="Yes.", after="three",
+              memory=None):
+    """A pharmacy call to "no thanks" at the one-more-go offer. With worry "#" (skipped) the old
+    after question takes `after`; otherwise "Did that happen?" takes `happened` and "Did you
+    still say what you rang for?" `said_it` (None: not asked, the first answer settled it)."""
     s = Session(memory=memory)
     s.handle({"type": "setup", "callSid": "CA1", "from": number}, 0)
     s.handle(_k("1"), 20)
-    s.handle(_p(guess), 40)
+    s.handle(_k(worry), 22)
+    if s.stage == "predict":
+        s.handle(_p(guess), 40)
     s.handle(_p("repeat prescription please"), 50)
     s.handle(_p("Ja Ja James Okafor"), 60)
     s.handle(_p("the third of March nineteen eighty five"), 70)
     s.handle(_p("yes"), 75)
     s.handle(_p("no that's all thanks"), 80)
-    s.handle(_p(after), 90)
+    if worry == "#":
+        s.handle(_p(after), 90)
+    else:
+        s.handle(happened if isinstance(happened, dict) else _p(happened), 90)
+        if said_it is not None:
+            s.handle(said_it if isinstance(said_it, dict) else _p(said_it), 95)
+    assert s.stage == "offer_level"
     return s, s.handle(_p("no thanks"), 100)
 
 
@@ -358,8 +370,28 @@ def test_a_nine_before_the_offer_is_said_is_not_an_answer(on):
     assert s.handle(_k("9"), 100.1) == [] and s.stage == "bridge_offer"
 
 
-def test_no_offer_after_a_hard_call(on):
-    s, out = _practice(guess="three", after="nine")
+@pytest.mark.parametrize("happened, said_it", [("No.", "Yes."), ("Partly.", "Yes."), ("Yes, they did.", "Yes."),
+                                               ("Yes.", "Mostly."), (_k("3"), _k("1"))])
+def test_offer_after_a_call_that_did_not_go_hard(on, happened, said_it):
+    """The worry may have happened: if the caller still said what they rang for, the call was
+    not hard, and the bridge is offered."""
+    s, out = _practice(happened=happened, said_it=said_it)
+    assert _said(out)[-1].endswith(BRIDGE_OFFER) and s.felts[-1] in ("better", "same")
+
+
+@pytest.mark.parametrize("happened, said_it", [("Yes.", "No."), ("Partly.", "Not yet."), ("No.", "No."),
+                                               ("It was too much.", None), ("Yes, it was awful.", "Yes.")])
+def test_no_offer_after_a_hard_call(on, happened, said_it):
+    s, out = _practice(guess="three", happened=happened, said_it=said_it)
+    assert s.felts[-1] == "hard"
+    assert not any("press nine" in t for t in _said(out)) and _end(out) is not None
+    assert _end(out)["bridge"] is None
+
+
+def test_with_the_worry_skipped_the_old_rule_holds(on):
+    s, out = _practice(worry="#", after="three")
+    assert _said(out)[-1].endswith(BRIDGE_OFFER)
+    s, out = _practice(worry="#", after="awful")
     assert not any("press nine" in t for t in _said(out)) and _end(out) is not None
 
 
@@ -379,7 +411,9 @@ def test_star_mid_practice_gets_no_offer(on):
     s = Session(memory=None)
     s.handle({"type": "setup", "from": CALLER_US}, 0)
     s.handle(_k("1"), 20)
+    s.handle(_k("1"), 22)
     s.handle(_p("seven"), 40)
+    assert s.stage == "call"
     out = s.handle(_k("*"), 45)
     assert not any("press nine" in t for t in _said(out))
 

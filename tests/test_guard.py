@@ -19,6 +19,7 @@ def at_request():
     s = Session(today=TODAY, hush_url=HUSH)
     s.handle({"type": "setup", "callSid": "CA1"}, 0.0)
     s.handle(key("1"), 1.0)
+    s.handle(key("1"), 1.5)                    # the worry: they'll get impatient
     s.handle(key("7"), 2.0)
     assert s.stage == "call" and s.call.stage == "reason"
     return s, 30.0

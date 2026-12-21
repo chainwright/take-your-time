@@ -19,6 +19,7 @@ def at_dob(scen="1"):
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle({"type": "dtmf", "digit": scen}, 1)
+    s.handle({"type": "dtmf", "digit": "1"}, 1.5)       # the worry
     s.handle({"type": "dtmf", "digit": "4"}, 2)
     s.handle(p("repeat prescription"), 10)
     s.handle(p("Sam Lee"), 20)

@@ -17,7 +17,7 @@ from tyt.floor import Floor
 from tyt.session import PATIENCE, Session
 
 TURN_KEYS = ("turnDetection", "eotThreshold", "turnMinSilence", "speechTimeout")
-SCENARIO_KEY, PREDICTION_KEY = "1", "5"      # pharmacy; any prediction but "1", which waits for a "0"
+SCENARIO_KEY, PREDICTION_KEY = "1", "#"      # pharmacy; hash skips the worry question (and how sure)
 
 
 @dataclass(frozen=True)

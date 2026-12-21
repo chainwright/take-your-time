@@ -17,7 +17,7 @@ import pytest
 
 from tyt.floor import FIRST_NUDGE_S, NUDGE_1, REASK_S, Floor
 from tyt.server import twiml
-from tyt.session import INTRO, MENU_PROMPT, Session
+from tyt.session import ASK_WORRY, INTRO, MENU_PROMPT, Session
 
 from replay import inbound, run, spoken
 from test_loop import TODAY, key, p, said, to_debrief
@@ -132,7 +132,7 @@ def test_a_choice_said_over_the_welcome_is_taken():
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     out = s.handle(p("The pharmacy, please."), 6.0)
-    assert s.stage == "predict" and "Zero to ten" in said(out)[0]
+    assert s.stage == "worry" and said(out) == [ASK_WORRY]
 
 
 # ------------------------------------- an "okay" before the question was asked
@@ -140,8 +140,11 @@ def cut(played):
     return {"type": "interrupt", "utteranceUntilInterrupt": played}
 
 
+REFLECT_3 = "You say 3 out of ten. Before the real call, try naming what worries you most, then see if it happens."
+
+
 def test_okay_under_the_coachs_summary_is_not_the_rating():
-    s, out, t = to_debrief("7")
+    s, out, t = to_debrief(worry="#")                         # the worry skipped: the 0-10 question
     q = said(out)[-1]
     start = s.floor.asked_at
     s.handle(cut("No problem. Have a good day. That's the end of the practice call. You ordered"), start + 2.0)
@@ -152,12 +155,26 @@ def test_okay_under_the_coachs_summary_is_not_the_rating():
     assert again[0].endswith("how badly did it go?") and "end of the practice call" not in again[0]
     assert again[0] in q
     out = s.handle(p("About a three."), start + 20)            # now it is an answer
-    assert s.afters == [3] and "Before the call you said 7. Now you say 3." in said(out)[0]
+    assert s.afters == [3] and said(out)[0].startswith(REFLECT_3 + " Want the same call again with a busier")
+
+
+def test_okay_under_the_coachs_summary_is_not_did_that_happen():
+    s, out, t = to_debrief(worry="1")
+    q = said(out)[-1]
+    start = s.floor.asked_at
+    s.handle(cut("No problem. Have a good day. That's the end of the practice call. You ordered"), start + 2.0)
+    out = s.handle(p("Okay."), start + 2.8)
+    assert s.stage == "happened" and s.happeneds == [] and s.felts == []
+    assert said(out) == ["You ordered your repeat prescription. You were 7 out of ten sure they'd get impatient. "
+                         "Did that happen? Yes, no, or partly."]
+    assert said(out)[0] in q
+    out = s.handle(p("No, they didn't."), start + 20)          # now it is an answer
+    assert s.happeneds == ["no"] and said(out) == ["And did you say what you rang for? One yes, two no."]
 
 
 def test_a_number_before_the_question_is_still_an_answer():
     """Someone who knows what is coming, and got the word out, is not made to say it twice."""
-    s, _, t = to_debrief("7")
+    s, _, t = to_debrief(worry="#")
     start = s.floor.asked_at
     s.handle(cut("That's the end of the practice call."), start + 1.5)
     s.handle(p("About a three."), start + 2.5)
@@ -165,7 +182,7 @@ def test_a_number_before_the_question_is_still_an_answer():
 
 
 def offered(answer="about a three"):
-    s, _, t = to_debrief("7")
+    s, _, t = to_debrief(worry="#")
     out = s.handle(p(answer), t)
     assert s.stage == "offer_level"
     return s, said(out)[0], s.floor.asked_at
@@ -173,11 +190,12 @@ def offered(answer="about a three"):
 
 def test_yeah_under_the_reflection_is_not_consent_to_a_busier_receptionist():
     s, offer, start = offered()
-    s.handle(cut("Before the call you said 7. Now you"), start + 2.0)
+    s.handle(cut("You say 3 out of ten. Before the"), start + 2.0)
     out = s.handle(p("Yeah."), start + 2.6)
     assert s.stage == "offer_level" and s.level == 1
     again = said(out)
-    assert len(again) == 1 and again[0].startswith("Now you say 3.") and "Press one to try it" in again[0]
+    assert len(again) == 1 and again[0].startswith("Before the real call, try naming what worries you most")
+    assert "Press one to try it" in again[0] and "You say 3" not in again[0]
     out = s.handle(p("Yes."), s.floor.asked_at + 30)            # after the offer: consent
     assert s.stage == "call" and s.level == 2
 
@@ -190,7 +208,7 @@ def test_words_under_the_reflection_that_did_not_stop_it_change_nothing():
 
 def test_no_thanks_ends_the_call_whenever_it_is_said():
     s, offer, start = offered()
-    s.handle(cut("Before the call you said 7."), start + 1.2)
+    s.handle(cut("You say 3 out of ten."), start + 1.2)
     out = s.handle(p("No. Thanks."), start + 2.0)
     assert s.stage == "over" and out[-1]["type"] == "end"
 
@@ -198,7 +216,7 @@ def test_no_thanks_ends_the_call_whenever_it_is_said():
 def test_more_about_the_call_after_the_rating_does_not_end_the_call():
     """"About a three." is answered after 2.5 s; "but the date was hard" then lands on the offer."""
     s, offer, start = offered()
-    s.handle(cut("Before the call you said 7. Now you say 3. Lower than you expected: worth"), start + 4.0)
+    s.handle(cut("You say 3 out of ten. Before the real call, try naming what worries you"), start + 4.0)
     out = s.handle(p("But the date was hard."), start + 5.5)
     assert s.stage == "offer_level" and s.level == 1
     assert "Press one to try it" in said(out)[0]
