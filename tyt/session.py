@@ -335,7 +335,7 @@ class Session:
             self._guard = False
             return []
         kind = msg.get("type")
-        if kind != "dtmf" and not (kind == "prompt" and self.floor.more(msg.get("voicePrompt", ""), now)):
+        if kind != "dtmf" and not (kind == "prompt" and self.floor.more(msg.get("voicePrompt", ""), now, bool(msg.get("last")))):
             return []
         self._guard = False
         self.hushed += 1

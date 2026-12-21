@@ -647,3 +647,24 @@ def test_the_call_cap_on_the_emergency_branch_says_where_help_is_not_the_real_ca
     out = s.time_up(30 * 60)
     assert said(out) == [own.URGENT_TIME_UP.format(number="911")] and out[-1]["type"] == "end"
     assert "real call" not in said(out)[0] and "call 911" in said(out)[0]
+
+
+def test_a_final_that_only_finishes_the_answered_partial_is_not_a_new_request(monkeypatch):
+    """Live 21.12 (barge2): the partial "...I don't" was answered after the quiet; the final
+    "...I don't mind." came later with one word no partial had shown. It was taken as a new
+    request ("You asked: mind") and the hush cut the receptionist's answer off."""
+    monkeypatch.delenv("TYT_RECEPTIONIST_VOICE", raising=False)
+    s = Session(today=TODAY, ring_url="https://h/ring.wav")
+    _to_ringing(s)
+    s.own_ready(DENTIST_SCN, 16.0)
+    s.handle(p("I need to move my appointment on Thursday", last=False), 30.0)
+    out, t = [], 30.0
+    while not said(out) and t < 45:
+        t = round(t + 0.25, 2)
+        out = s.tick(t)
+    assert said(out) == [DENTIST["ask_name"]]               # answered from the partial
+    late = s.handle(p("I need to move my appointment on Thursday please."), t + 1.9)
+    assert said(late) == [] and "play" not in [m["type"] for m in late]
+    assert not any("You asked" in w for w in said(late))
+    # the caller's real next turn is answered as usual
+    assert "date of birth" in said(s.handle(p("Sam Lee"), t + 8))[0]

@@ -98,6 +98,7 @@ class Floor:
     partial: str = ""                 # the open turn's latest unfinalized transcript (memory only)
     partial_at: float = 0.0           # when it last changed: the caller's last sound we know of
     taken: str = ""                   # transcript already acted on from a partial; Relay may repeat it
+    answered_partial: bool = False    # the line replied to `taken`, not only held it as unfinished
     pending: Optional[Tuple[str, float]] = None   # (finished turn, second to answer it at)
     # Words that are not an answer to the question on the table ("hold on", "I can't do this").
     # They are never held as an unfinished turn and never glued to a half-said answer.
@@ -158,16 +159,28 @@ class Floor:
         run = " " + " ".join(words) + " "
         return any(run in " " + _norm(line) + " " for line in self.saying)
 
-    def more(self, text: str, now: float) -> bool:
+    def more(self, text: str, now: float, last: bool = False) -> bool:
         """Is the caller saying something beyond the words the line is already answering?
-        The recogniser still polishing those words (same count or fewer) is not it."""
+        The recogniser still polishing those words (same count or fewer) is not it, and nor is
+        the final transcript adding a word or two that no partial ever showed (late_tail)."""
         text = (text or "").strip()
         if not text or self.echo(text, now):
             return False
         if not self.taken:
             return True
         rest = _after(text, self.taken)
+        if last and self.late_tail(rest):
+            return False
         return bool(rest) if rest is not None else len(_norm(text).split()) > len(_norm(self.taken).split())
+
+    def late_tail(self, rest: Optional[str]) -> bool:
+        """A final prompt that ends the words already answered from a partial with a word or two
+        no partial ever showed: the recogniser finishing the same sentence, not the caller going
+        on. Live 21.12 (barge2): "Any morning next week. I don't" was answered after 4 s of quiet;
+        the final "...I don't mind." came 1.9 s later and was taken as a new request ("You asked:
+        mind"), and the hush cut the receptionist's answer off."""
+        return (self.answered_partial and bool(rest) and not self.partial
+                and len(rest.split()) <= LATE_TAIL_WORDS)
 
     # ------------------------------------------------------------- inbound
     def on_prompt(self, text: str, last: bool, now: float) -> List[Action]:
@@ -177,7 +190,11 @@ class Floor:
             # Relay's transcript of this turn still starts with words we have already acted on.
             rest = _after(text, self.taken)
             if last:
-                self.taken = ""
+                tail = self.late_tail(rest)
+                self.taken, self.answered_partial = "", False
+                if tail:
+                    self.log.append({"t": now, "late_tail": rest})
+                    return []          # the end of the words already answered, not a new turn
             if rest is not None:
                 if not rest:
                     return []          # nothing new: not the caller speaking again
@@ -366,6 +383,7 @@ class Floor:
                 self.taken = f"{self.taken} {text}".strip()
                 acts = self._turn_end(text, now, None, from_partial=True)
                 if acts:
+                    self.answered_partial = True
                     return acts
         if self.collecting_digits and self.keypad_digits == ["2", "2"] and not self.tap_held \
                 and len(self.keypad_times) == 2 and self.keypad_times[1] - self.keypad_times[0] <= DOUBLE_TAP_WINDOW_S \
@@ -401,6 +419,9 @@ class Floor:
 
 def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^\w' ]+", " ", (text or "").lower()).split())
+
+
+LATE_TAIL_WORDS = 2
 
 
 def _after(text: str, taken: str) -> Optional[str]:
