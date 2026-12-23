@@ -273,7 +273,9 @@ class Floor:
 
     def on_interrupt(self, spoken_before_cut: str, now: float) -> List[Action]:
         """Caller made a sound while we talked: Relay already stopped TTS."""
-        if self.key_at is not None and self.asked_at >= self.key_at and 0 <= now - self.asked_at < KEY_CUT_S:
+        # counted from the key itself while its question is still waiting behind another sentence
+        if (self.key_at is not None and self.asked_at >= self.key_at
+                and now - (self.asked_at if self.asked_at <= now else self.key_at) < KEY_CUT_S):
             heard = _norm(spoken_before_cut)
             if not heard or not _norm(self.asked).startswith(heard):
                 self.log.append({"t": now, "interrupted_after": spoken_before_cut, "by_key": True})

@@ -188,3 +188,21 @@ def test_a_sound_right_after_a_spoken_answer_is_not_taken_for_a_key():
     s.handle({"type": "interrupt", "utteranceUntilInterrupt": ""}, t + 0.3)
     s, out = run([], until=t + 0.3 + REASK_S + STEP, session=s)
     assert len(out_text(out)) == 1 and "date of birth" in out_text(out)[0][1]
+
+
+def test_a_key_over_the_offer_does_not_repeat_the_receptionists_hello(monkeypatch):
+    """The key brings two sentences, the coach's tip and then her hello: the question starts later than the key."""
+    monkeypatch.setenv("TYT_DISCLOSE", "1")
+    monkeypatch.setenv("TYT_KEYPAD_PLAN", "1")
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    for t, k in ((3.0, "1"), (6.0, "1"), (8.0, "7")):
+        s.handle(key(k), t)
+    assert s.stage == "disclose_offer"
+    out = said(s.handle(key("#"), 10.0))
+    assert "how can I help" in out[-1] and len(out) == 2
+    s.handle({"type": "interrupt", "utteranceUntilInterrupt": "Some people start by"}, 10.001)
+    x, end = 10.0, s.floor.agent_speaking_until
+    while x < end + FIRST_NUDGE_S - 0.5:
+        x += 0.25
+        assert said(s.tick(x)) == [], x

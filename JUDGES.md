@@ -25,6 +25,6 @@ Another two minutes: press **4** and describe a call you have been putting off, 
 ## 3. What was measured
 - Real stammered speech over real phone calls, long blocks: Relay at its most patient replied inside the block 6 times of 6, with our floor holder 2 of 6. A pilot, 42 calls: `bench/RESULTS_R2.md`.
 - 101 generated hostile conversations, all pass: `.venv/bin/python bench/bench.py`, a few seconds, no phone needed.
-- 1109 tests: `.venv/bin/python -m pytest`, under a minute.
+- 1110 tests: `.venv/bin/python -m pytest`, under a minute.
 
 Setup is in the README under "Run it".
