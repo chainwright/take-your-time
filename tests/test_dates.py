@@ -1,4 +1,4 @@
-"""A block inside the date of birth (judges r1: "…March nineteen" + block was read back as 2019)."""
+"""A block inside the date of birth (review: "…March nineteen" + block was read back as 2019)."""
 from datetime import date
 
 from tyt.normalize import parse_date, date_started
@@ -56,7 +56,7 @@ def test_block_after_nineteen_is_held_and_the_year_is_read_back_right():
     s = at_dob()
     assert s.handle(p("the third of March nineteen"), 30) == []      # Relay ended the turn inside the block
     heard = [x for t in range(31, 44) for x in said(s.tick(float(t)))]
-    assert heard == [NUDGE_1]          # no "2019?", no "I missed that": "I'm still here" soon (Roma 20547), once
+    assert heard == [NUDGE_1]          # no "2019?", no "I missed that": "I'm still here" soon, once
     assert said(s.handle(p("eighty five"), 44)) == ["Thank you. That's the 3rd of March, 1985?"]
 
 

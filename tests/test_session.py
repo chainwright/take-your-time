@@ -104,7 +104,7 @@ def test_wrong_readback_offers_next_reading():
     assert first != second and "repeat" not in (first + second).lower()
 
 
-# ---------------------------------------------------------------- opening (judges r1, fix 5)
+# ---------------------------------------------------------------- opening
 
 def _to_receptionist(s, scen="1", pred="4", t=0.0, worry="1"):
     s.handle({"type": "setup", "callSid": "CA1"}, t)
@@ -123,7 +123,7 @@ def test_opening_discloses_ai_names_the_caller_says_time_and_stop():
 def test_receptionist_speaks_by_about_28_seconds_after_pickup_25_when_the_worry_is_skipped():
     """Pickup -> intro -> one key -> the worry, one key -> how sure, one key -> ring -> receptionist.
     Speech timed at the floor's own conservative 2.4 words/s, keys pressed as soon as each line
-    ends. The worry and how sure (judge review r2, W4) cost 26 more words than "Zero to ten: how
+    ends. The worry and how sure cost 26 more words than "Zero to ten: how
     badly might it go?" (about 10 s at the coach's 2.6 words/s). Hash skips both, but only once
     the question has been heard (keys may cut it short; a first-time caller listens to it)."""
     def entry(keys):

@@ -22,7 +22,7 @@ def events(name: str) -> List[dict]:
 
 def inbound(name: str) -> List[dict]:
     """The messages Relay sent us. The calls were recorded when the line asked "Zero to ten: how
-    badly might it go?"; that question is gone (judge review r2, W4). The caller's answer to it is
+    badly might it go?"; that question is gone. The caller's answer to it is
     replayed as the hash key, the new question's skip, at the second it was given: the call then
     goes on as it did when recorded, and its debrief asks the same after question."""
     out: List[dict] = []

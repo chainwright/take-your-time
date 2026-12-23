@@ -480,7 +480,7 @@ def test_after_end_the_line_waits_for_relay_to_close_the_socket():
 
 
 def test_log_tag_needs_the_secret(monkeypatch):
-    """ADV-05-8 (judge r2): an unkeyed hash of a phone number is reversed by trying every number."""
+    """An unkeyed hash of a phone number is reversed by trying every number."""
     import hashlib
     n = "+12127361234"
     monkeypatch.setenv("TYT_MEMORY_KEY", "one")

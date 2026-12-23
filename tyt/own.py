@@ -30,8 +30,8 @@ from .voice import _kept_open
 log = logging.getLogger("tyt.own")
 
 # Plain keywords catch "my daughter got hurt at PE" too, so the line does not end the practice:
-# it says where help is, and a caller for whom it is not happening now can carry on (judge
-# review r2, W12). The caller's own number picks which emergency number comes first.
+# it says where help is, and a caller for whom it is not happening now can
+# carry on. The caller's own number picks which emergency number comes first.
 URGENT_LINE = ("If someone is in danger right now, hang up and call {number}. This is only a practice line. "
                "If it's not happening now and you want to practise this call, press one.")
 URGENT_AGAIN = ("If someone is in danger, hang up and call {number}. To practise this call, press one. "
@@ -91,7 +91,7 @@ _URGENT = re.compile(
     rf"emergency services|emergency number|an emergency\b{_NOT_THAT}|(?:it's|it is|this is) emergency\b{_NOT_THAT}|"
     r"police|fire brigade|fire service|fire department|on fire|a fire\b(?! (?:alarm|door|extinguisher|safety|risk))|"
     r"not breathing|(?:can't|cant|cannot|can not) breathe|heart attack|unconscious|overdosed?|choking|"
-    # judge review r2 (R20, ADV-05-4): these went to the front desk, "Someone will get back to you today"
+    # review: these went to the front desk, "Someone will get back to you today"
     r"gas (?:leak|smell)|smell(?:s|ing)? (?:of )?gas|carbon monoxide|co alarm|chest pains?|"
     r"(?:having|has had|just had|is having) a stroke|signs of a stroke|seizure|fitting|"
     rf"(?:fell|fallen|has fallen) (?:\w+ )?and (?:hit|banged|cut) (?:his|her|my|their) head|"
@@ -150,7 +150,7 @@ _UNHANDLED_ASK = re.compile(r"\b(?:address|post ?code|zip|number|e-?mail|passwor
 # Nothing past the call itself: no guarantees, no advice.
 _PROMISE = re.compile(r"\b(?:guarantee\w*|promise\w*|definitely|for sure|100 ?%|percent|refund\w*|compensat\w*|"
                       r"free of charge|legal\w*|lawyer|diagnos\w*|dose|dosage|you should take|"
-                      # judge review r2 (R19, ADV-05-5): "Your results came back clear" passed every rail.
+                      # review: "Your results came back clear" passed every rail.
                       # The words "results" or "approved" alone are fine; telling the caller an outcome is not.
                       r"results? (?:are|is|were|was|came back|have come back|look|looks) (?:all )?(?:clear|normal|fine|negative|positive|good|ok|okay)|"
                       r"came back (?:clear|normal|negative|positive|fine)|nothing to worry|no need to worry|all (?:fine|clear)|"

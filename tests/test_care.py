@@ -8,7 +8,7 @@ Before: every one of these was taken as the answer to the receptionist's questio
   stop   ("I can't do this", "I want to stop", "this is too much")
   help   ("I don't know what to say")      the role stops; the coach, in its own voice, offers
                                            a pause, to carry on, or to finish (keys or words)
-  crisis (the short lexicon of judge review r1, ADV-13-2)
+  crisis (the short lexicon)
                                            the role stops, the review's words, no offer of a
                                            level; the line stays a while and then ends
 
@@ -298,7 +298,7 @@ def test_every_line_of_this_path_passes_the_wording_list():
 
 # ------------------------------------------- a bare "hopeless": numbers once, the call stays theirs
 def test_hopeless_in_the_call_gives_the_numbers_and_one_carries_on():
-    """Judge review r2 (SLP ADV-13-9): it took the crisis path and ended the practice."""
+    """review: it took the crisis path and ended the practice."""
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)

@@ -1,4 +1,4 @@
-"""Saying it first (judge_r1 ADV-DISC-7): before the first practice call the coach offers, once,
+"""Saying it first: before the first practice call the coach offers, once,
 "Some people start by saying: I have a stammer, so I may take a little longer." The caller can
 take it (one, or yes) and say it to the receptionist, who answers "Of course. Take the time you
 need. I'm listening." Silence or any other key puts the call through as before."""

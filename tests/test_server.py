@@ -264,7 +264,7 @@ def test_call_cap_ends_the_call_with_the_real_call_line(monkeypatch):
 
 
 def test_daily_cap_keeps_no_reversible_hash():
-    """ADV-05-8 (judge r2): the count's keys are an HMAC under a key the process never writes down."""
+    """The count's keys are an HMAC under a key the process never writes down."""
     import tyt.server as srv
     import hashlib
     n, day = "+447700900123", "2027-01-12"

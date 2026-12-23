@@ -42,12 +42,12 @@ from . import memory as mem
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
 # The fourth choice cost the line's own name and two words of "star ends the call". "Press star
-# at any time to stop" (judge review r2, W1: "Star to stop" was heard as "Start a stop") puts
+# at any time to stop" (review: "Star to stop" was heard as "Start a stop") puts
 # four words back: the receptionist of a one-key call speaks about 17.5 s after pickup.
 INTRO = ("An AI practice line for people who stammer. "
          "Take all the time you need. Press star at any time to stop. "
          "One: pharmacy. Two: doctor. Three: bank. Four: your own call.")
-# Before the call (judge review r2, W4, the SLP seat): not "how badly might it go?", which mixed
+# Before the call: not "how badly might it go?", which mixed
 # up fear, the task and how the caller would speak, but the one thing the caller fears will
 # happen and how sure they are of it, a prediction the call can test. Keys or words. A worry
 # in words that is none of the three is kept as "other" and never said back. Hash (or "skip",
@@ -58,7 +58,7 @@ WORRY_KEYS = "Press one, two or three, or hash to skip."
 ASK_SURE = "How sure, zero to ten? Ten is certain."    # right after the worry: "of what" is plain
 WORRY_KEYS_MAP = {"1": "impatient", "2": "name", "3": "hang_up"}
 WORRIED = mem.WORRIED          # the worry in the line's own words, for the debrief
-# After the call (W5): did the feared thing happen, and did the caller still say what they rang
+# After the call: did the feared thing happen, and did the caller still say what they rang
 # for (an approach measure, never a rating of speech). Keys 1, 2, 3 answer the first in the
 # order it names them; the second says its keys.
 ASK_HAPPENED = "Did that happen? Yes, no, or partly."
@@ -83,7 +83,7 @@ BYE_STAR_HARD = "Okay, stopping here. The real call can wait until you choose. Y
 BYE = "If you can, make the real call today, while this one is fresh. Bye for now."
 BYE_HARD = "The real call can wait until you choose. You can call back any time. Bye for now."
 # After a sentence that has just named the real call, the goodbye does not name it again.
-BYE_AFTER = "If you can, try it today. Bye for now."   # not "when you're ready": waiting to feel ready is the avoidance (judge_r2 R13 W13)
+BYE_AFTER = "If you can, try it today. Bye for now."   # not "when you're ready": waiting to feel ready is the avoidance
 BYE_HARD_AFTER = "It can wait until you choose. You can call back any time. Bye for now."
 MENU_PROMPT = ("Press one for a pharmacy, two for a doctor's appointment, three for a bank, "
                "or four to practise your own call.")
@@ -97,11 +97,11 @@ OWN_ASK = "Tell me who you need to ring, and what for. A few words is plenty. Ta
 OWN_AGAIN = "Just a few words is fine: who you're ringing, and what it's about."
 RINGING = "Okay, ringing them now."
 # The keypad for the date of birth, said by the coach before the first ring a caller hears,
-# not by the receptionist in her question (judge review r2, W7 / ADV-13-5, the SLP seat: in
+# not by the receptionist in her question (in
 # her mouth on every call it is a cued escape; known before the call it is a planned
 # accommodation). Once a session, and never to a caller the line remembers: they have heard
 # it. The keys still answer the question. Thirteen words, about 5.4 s, on the first call only
-# (judges r1: a keypad choice up front cost 8 s of every call). TYT_KEYPAD_PLAN=0: the
+# (review: a keypad choice up front cost 8 s of every call). TYT_KEYPAD_PLAN=0: the
 # receptionist offers it with the question, as before.
 KEYPAD_PLAN = "If they ask your date of birth, you can type it, then hash."
 URGENT = own.URGENT_LINE
@@ -134,7 +134,7 @@ BARE_NO_S = 3.0
 YEAR_REPEAT_S = 10.0
 # A date of birth held mid-year ("the third of March, nineteen…"): "I'm still here" comes 6 s after
 # the last word (Relay closes the turn 2 to 5 s in; counted from the close it came anywhere from
-# 3 s, too soon for someone in a block), not after STAMMA's 15 s. Roma 20542/20547 (21.12): 17 s on the year felt far too
+# 3 s, too soon for someone in a block), not after STAMMA's 15 s. Test call 21.12: 17 s on the year felt far too
 # long, as a caller and in the film. Only the date: everywhere else the 15 s stand.
 DATE_HOLD_NUDGE_S = 6.0
 HUSH_TAIL_S = 2.0   # our clock of when the line stops talking is an estimate: speech may run a little longer
@@ -164,7 +164,7 @@ BRIDGE_MAX_DIGITS = 16
 REMEMBER_WAIT_S = 10.0   # after "Want me to remember…? Press 1. Or just hang up.": silence is a no
 REAL_WAIT_S = 8.0        # after "Did you make the real call?" at the welcome-back: silence goes on to the menu
 
-# Saying it first (judge_r1 ADV-DISC-7). Telling the listener "I have a stammer" at the start
+# Saying it first. Telling the listener "I have a stammer" at the start
 # of a call is a skill speech and language therapists teach. Byrd, McGill, Gkalitsiou &
 # Cappellini 2017, AJSLP 26(1):69–80 (n=173; listeners more often rated speakers who said they
 # stutter, at the start of the video, as friendly, outgoing and confident). STAMMA's
@@ -173,7 +173,7 @@ REAL_WAIT_S = 8.0        # after "Did you make the real call?" at the welcome-ba
 # Silence or any other key is a no and costs DISCLOSE_WAIT_S after the offer; nothing is asked
 # twice, nothing about it is kept, and the busier or same-again call is not offered it again.
 # The receptionist's answer is fixed text: never re-worded, never sent to the model. Her "take
-# the time you need" answers the caller's own words; unasked, judge review r1 found that it reads
+# the time you need" answers the caller's own words; unasked, review found that it reads
 # as a comment on the caller (receptionist.py, the missed-date line), so it is said nowhere else.
 DISCLOSE_LINE = {False: "I have a stammer, so I may take a little longer.",
                  True: "I stutter, so I may take a little longer."}      # a caller on a US number
@@ -642,7 +642,7 @@ class Session:
         return out + self._say(line, now + len(care.BACK.split()) / 2.4, "receptionist", ring=False)
 
     def _support(self, now: float) -> List[dict]:
-        """The crisis words of judge review r1, then quiet, then the end. No level, no real-call pointer."""
+        """The crisis words, then quiet, then the end. No level, no real-call pointer."""
         self.stage, self.ended = "support", "support"
         self._clear_floor()
         out = self._say(care.CRISIS, now)
@@ -928,7 +928,7 @@ class Session:
             return self._say(self._line[0], now, "receptionist", ring=False)
         return None                            # the menu answers with its own prompt
 
-    # the worry before the call, and what came of it (judge review r2, W4/W5) ----------
+    # the worry before the call, and what came of it ----------
     def _worry_keys(self) -> str:
         return WORRY_KEYS.replace("hash", self._hash_key())
 
@@ -1104,7 +1104,7 @@ class Session:
         self.floor.unfinished = _offer_unfinished  # quick patience: a cut "y-" must not read as "no"
         return self._say(self._reflect() + " " + (OFFER_BUSIER if self.offer == "busier" else OFFER_SAME), now)
 
-    # saying it first (ADV-DISC-7) ----------------------------------------
+    # saying it first ----------------------------------------
     def _put_through(self, now: float) -> List[dict]:
         """The ring and the receptionist's first words; with the offer taken, she then waits
         for the caller to say it."""
@@ -1126,7 +1126,7 @@ class Session:
         return self.keypad_plan and not self._keypad_told and not self.recalled
 
     def _keypad_first(self, now: float) -> List[dict]:
-        """KEYPAD_PLAN before the first built-in call rings, when it is due (W7)."""
+        """KEYPAD_PLAN before the first built-in call rings, when it is due."""
         if not self._keypad_due():
             return []
         self._keypad_told = True

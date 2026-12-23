@@ -3,7 +3,7 @@
 It is a practice line, not a therapist. It notices a small set of plain phrases, stops the
 role-play, and hands the choice back: a pause, carry on, or finish. It gives no advice,
 names no feelings and makes no guess about the person. For the short crisis lexicon it
-says the words judge review r1 wrote (judge_r1 R13, ADV-13-2),
+says fixed words,
 offers nothing else, stays a while and ends.
 
 Everything here is a fixed sentence: nothing on this path is reworded by a model.
@@ -42,7 +42,7 @@ LOW_OUT = ("Okay. I've stopped the practice call. If you'd like someone to talk 
 LOW_TIME_UP = ("We've been on the line a long while, so I'll end this call here. You can call back any time. "
                "If you'd like someone to talk to, in the US call or text 988; in the UK, Samaritans on 116 123.")
 
-# The line does not end a call on someone who has just said this (judge review r2, W10): it stays
+# The line does not end a call on someone who has just said this: it stays
 # until they press star or hang up, or until the call cap (server.CALL_CAP_S) ends every call.
 CRISIS = ("It sounds like things are really hard right now. This line is a practice tool and can't support "
           "you with that. In the US you can call or text 988; in the UK, Samaritans on 116 123. If you're "
@@ -76,7 +76,7 @@ _CRISIS = re.compile(
     rf"\b{_CANT} go on(?: like this| any ?more| living)?$")
 # Said alone, "hopeless" may be about the call ("it's hopeless, I'll never get the words out") or
 # about more. It stops the role-play and gives the numbers once, but the call is the caller's to
-# carry on (judge review r2, SLP ADV-13-9): before, it took the crisis path and ended the practice.
+# carry on: before, it took the crisis path and ended the practice.
 _LOW = re.compile(r"\bhopeless\b(?! (?:at|with|on|in)\b)")
 
 _STOP_TAIL = r"(?: (?:now|this|here|it|the call|please|practi[sc]ing|for now|today))*"

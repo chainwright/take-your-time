@@ -1,5 +1,5 @@
 """The keypad for the date of birth, said by the coach before the ring (session.KEYPAD_PLAN,
-judge review r2 W7 / ADV-13-5): a planned accommodation, not an escape the receptionist cues
+review): a planned accommodation, not an escape the receptionist cues
 on every call. The keys still answer her question; she never mentions them, and neither do
 the silences after it. Once a session; never to a caller the line remembers."""
 import pytest

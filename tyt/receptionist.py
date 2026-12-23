@@ -24,11 +24,11 @@ BANNED = [
     r"\bspit it out\b", r"\bwell done\b", r"\bgreat job\b", r"\bfluent",
     r"\bsmooth(ly)?\b", r"\bslow down\b", r"\bsuffer", r"\bovercome\b",
     r"\bcure\b", r"\bforgot(ten)? your (own )?name\b",
-    # judge review r1 (word audit, line 10): verdicts on the person or their speech, and hurry-ups
+    # review (word audit, line 10): verdicts on the person or their speech, and hurry-ups
     r"\bbrave", r"\binspir", r"\bdon't worry\b", r"\bnervous\b", r"\bare you (still )?there\b",
     r"\byou sound\b", r"\byour speech\b", r"\beveryone stammers\b", r"\byou did it\b", r"\bproud\b",
     r"\bhurry\b", r"\bcome on\b", r"\bbe quick\b",
-    # judge review r2 (W3): heard as a polite "slow down", a comment on the caller. The coach's
+    # review: heard as a polite "slow down", a comment on the caller. The coach's
     # "Take the time you need" (STAMMA's listener wording) is not caught by these.
     r"\bno rush\b", r"\btake your time\b", r"\bin your own time\b",
 ]
@@ -124,7 +124,7 @@ def scenario_for(key: str, us: bool = False) -> Scenario:
 # Lines every scenario shares, per level. Level 2 is a receptionist with a queue: fewer
 # words, no small talk, still polite. What does not change with the level is the line's
 # patience: the floor holder, the silence ladder and Relay's turn settings are the same.
-# No "hello? are you there?", no "say again?": judge review r1 puts those a level higher,
+# No "hello? are you there?", no "say again?": review puts those a level higher,
 # and this line does not go there.
 LINES = {
     1: {"keypad": "Say it, or type it on the keypad: day, month, year, then hash.",
@@ -220,8 +220,8 @@ class Call:
                 return self._line("readback", date=self.dob_options[0].text)
             self.stage = "dob"
             # The keypad is offered with the question, before any block, never in the
-            # silence after it (judges r1: choosing it up front cost 8 s of every call).
-            # With the coach's word before the ring (session.KEYPAD_PLAN, judge review r2 W7),
+            # silence after it (review: choosing it up front cost 8 s of every call).
+            # With the coach's word before the ring (session.KEYPAD_PLAN, review),
             # only the question: typed digits still answer it.
             return self._slot("ask_dob") + (" " + self._line("keypad") if self.keypad_ask else "")
         if self.stage == "dob":
@@ -263,8 +263,7 @@ class Call:
                     return self._line("keypad_again")
                 if self.got_dm:
                     return self._line("year_only", dm=self._dm_text())
-                # Not "please repeat": ask for the part we lack, kindly. (Wording from judge
-                # review r1: "take your time" from the receptionist reads as a comment on the caller.)
+                # Not "please repeat": ask for the part we lack, kindly.
                 return self._line("missed")
             self.misses = 0
             self.stage = "confirm_dob"
@@ -302,7 +301,7 @@ class Call:
             return (ack + " " if ack else "") + self._slot("done") + " " + self._line("anything_else")
         if self.stage == "done":
             # Only a "no" ends the call. Anything else is a request: say back what it
-            # was and ask again (judges r1: "can it be delivered?" got "No problem.
+            # was and ask again (review: "can it be delivered?" got "No problem.
             # Have a good day." and the call ended on an unanswered question).
             if _is_done(text):
                 self.stage = "over"

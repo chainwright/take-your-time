@@ -1,4 +1,4 @@
-"""Closing the loop (judge review r2, W4/W5): the worry named before the call and how sure the
+"""Closing the loop: the worry named before the call and how sure the
 caller is of it, then after the call whether it happened and whether they still said what they
 rang for, and what the line makes of that. With the worry skipped, the old after question."""
 import json

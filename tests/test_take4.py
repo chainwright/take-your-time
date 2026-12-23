@@ -103,7 +103,7 @@ def test_the_rest_of_the_reason_over_the_name_question_is_not_the_name(more):
 
 
 def test_a_date_held_mid_year_hears_im_still_here_soon_not_after_15_s():
-    # Roma 20542/20547: 17 s of silence on the year was far too long.
+    # Test call 21.12: 17 s of silence on the year was far too long.
     from tyt.floor import NUDGE_1
     s, t = at("dob")
     assert s.handle(p("The the 3rd of March, 9 19."), t) == []          # held, not answered

@@ -54,7 +54,7 @@ ECHO_MIN_WORDS = 3
 WORDS_PER_SECOND = 2.4    # estimate of our TTS speed, to know when we stopped
 
 NUDGE_1 = "I'm still here. Take all the time you need."
-# One key, not two: one keypress is what someone mid-block can manage (judge review r2, W8).
+# One key, not two: one keypress is what someone mid-block can manage.
 # "No rush" is gone from both: it reads as a comment on the caller (receptionist.BANNED).
 NUDGE_2 = ("If you'd like me to keep waiting, press two. "
            "Or just carry on whenever you're ready.")

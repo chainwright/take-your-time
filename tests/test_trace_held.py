@@ -82,7 +82,7 @@ def test_still_here_inside_a_held_turn_is_part_of_the_callers_row(call):
 def test_the_nudge_says_how_long_since_the_callers_last_word(call):
     evs, _ = call
     nudge = _between(evs, T_CLOSE, T_85, "said")[0]
-    assert nudge["t"] == pytest.approx(T_19 + DATE_HOLD_NUDGE_S, abs=STEP)   # a date held mid-year, from the last word (Roma 20547)
+    assert nudge["t"] == pytest.approx(T_19 + DATE_HOLD_NUDGE_S, abs=STEP)   # a date held mid-year, from the last word
     assert nudge["quiet"] == pytest.approx(nudge["t"] - T_19, abs=0.01)
     assert nudge["why"] == "6 s of quiet"
 

@@ -254,7 +254,7 @@ def keypad_cases():
                 out = texts(s.handle({"type": "dtmf", "digit": "#"}, 126))
             else:
                 out = texts(s.handle(p(f"{ordinal(d.day)} of {d.strftime('%B')} {d.year}"), 125))
-            # with the coach's line before the ring (W7) the question never names the keys
+            # with the coach's line before the ring the question never names the keys
             told = ("keypad" not in ask[0] and s._keypad_told) if s.keypad_plan else "keypad" in ask[0]
             ok = told and bool(out) and str(d.year) in out[0] and not suggests \
                 and s.call.keypad_id == chosen

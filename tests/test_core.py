@@ -119,7 +119,7 @@ def test_unfinished_on_real_asr_fragments():
 
 
 def test_short_answers_and_ellipsis_are_finished():
-    # judges r1 (20.12): these held the floor forever and stalled the call
+    # review: these held the floor forever and stalled the call
     for done in ["Yes, it is.", "Yes I can", "That is all I need", "yes it is", "No, I can't", "Yeah it was", "I think it is"]:
         assert not looks_unfinished(done), done
     # still a block: the slot itself has not been said yet

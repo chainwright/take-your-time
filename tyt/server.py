@@ -365,7 +365,7 @@ _CAP_KEY = secrets.token_bytes(32)      # lives and dies with the process, like 
 def over_daily_cap(number: str, today: Optional[str] = None) -> bool:
     """Count this call against the number. The number itself is not kept, only an HMAC of the
     day and the number under a key made when the process starts and never written anywhere, so
-    the count's keys cannot be turned back into numbers by trying them all (judge r2, ADV-05-8).
+    the count's keys cannot be turned back into numbers by trying them all.
     Withheld numbers share one count."""
     if CALLS_PER_DAY <= 0:
         return False

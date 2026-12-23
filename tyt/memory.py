@@ -221,7 +221,7 @@ _WENT_BACK = {"better": "it went better than you expected", "same": "it went abo
 WORRIED = {"impatient": "they'd get impatient", "name": "you wouldn't get your name out",
            "hang_up": "they'd hang up"}
 _HAPPENED_BACK = {"no": "it didn't happen", "partly": "it partly happened", "yes": "it happened"}
-# Asked of a caller whose record has the worry fields (judge review r2, ADV-13-6): the one
+# Asked of a caller whose record has the worry fields: the one
 # outcome that matters is the real call. Keys answer it; the menu follows the answer.
 REAL_ASK = "Did you make the real call? One yes, two not yet."
 REAL_YES = "Good to hear."
