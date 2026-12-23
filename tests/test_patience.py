@@ -117,7 +117,7 @@ def test_the_question_is_asked_once_when_the_words_stand_still():
 def test_a_yes_holds_the_answer_and_has_a_ceiling():
     s, t = in_call()
     s.handle(p(WORDS, last=False), t)
-    s.is_halfway(s.ask_halfway(t + 0.5)[1])
+    s.judged(s.ask_halfway(t + 0.5)[1], True)
     s.handle(p(WORDS + "."), t + 5)                                 # Relay closes the turn
     assert said(s.tick(t + HALFWAY_S - 0.2)) == []
     assert ASK_NAME in " ".join(said(s.tick(t + HALFWAY_S + 0.1)))  # nothing came: answered, before any nudge
@@ -129,14 +129,14 @@ def test_a_yes_that_comes_after_relay_has_closed_the_turn_still_counts():
     s.handle(p(WORDS, last=False), t)
     ask = s.ask_halfway(t + 0.5)
     s.handle(p(WORDS + "."), t + 2)
-    s.is_halfway(ask[1])
+    s.judged(ask[1], True)
     assert said(s.tick(t + LEARNED_UNMARKED_S + 1)) == []
 
 
 def test_the_rest_of_the_sentence_is_one_turn_with_its_start():
     s, t = in_call()
     s.handle(p(WORDS, last=False), t)
-    s.is_halfway(s.ask_halfway(t + 0.5)[1])
+    s.judged(s.ask_halfway(t + 0.5)[1], True)
     s.handle(p(WORDS + "."), t + 5)
     s.handle(p("aren't touching it.", last=False), t + 10)
     out = s.handle(p("aren't touching it."), t + 12) + s.tick(t + 20)
@@ -149,7 +149,7 @@ def test_a_block_that_only_claude_saw_is_remembered():
     answered 2 s in, and "Harper." came too late: the block had not counted as one."""
     s, t = in_call()
     s.handle(p(WORDS, last=False), t)
-    s.is_halfway(s.ask_halfway(t + 0.5)[1])
+    s.judged(s.ask_halfway(t + 0.5)[1], True)
     s.handle(p(WORDS + "."), t + 1.3)
     s.handle(p("aren't touching it.", last=False), t + 9.3)
     assert s.slower
@@ -167,15 +167,55 @@ def test_a_block_that_only_claude_saw_is_remembered():
 def test_a_breath_is_not_a_block():
     s, t = in_call()
     s.handle(p(WORDS, last=False), t)
-    s.is_halfway(s.ask_halfway(t + 0.5)[1])
+    s.judged(s.ask_halfway(t + 0.5)[1], True)
     s.handle(p(WORDS + "."), t + 1.3)
     s.handle(p("aren't touching it.", last=False), t + 2)
     assert not s.slower
 
 
+def test_relay_ending_the_turn_before_claude_has_answered():
+    """Phone call of 23.12: Relay closed the turn 0.18 s before Claude said "open", and the line spoke into the block."""
+    s, t = in_call()
+    s.checks_halfway = True
+    s.handle(p(WORDS, last=False), t)
+    ask = s.ask_halfway(t + 0.5)
+    assert said(s.handle(p(WORDS + "."), t + 1.24)) == []
+    s.judged(ask[1], True)
+    assert said(s.tick(t + HALFWAY_S - 0.2)) == [] and said(s.tick(t + HALFWAY_S + 0.1))
+
+
+def test_a_no_releases_the_turn_at_once_and_silence_from_claude_never_costs_more_than_the_lines_own_wait():
+    for answer in (False, None):
+        s, t = in_call()
+        s.checks_halfway = True
+        s.handle(p("I need my repeat prescription.", last=False), t)
+        ask = s.ask_halfway(t + 0.5)
+        assert said(s.handle(p("I need my repeat prescription."), t + 1.24)) == []
+        if answer is False:
+            s.judged(ask[1], False)
+            assert ASK_NAME in " ".join(said(s.tick(t + 1.4)))
+        else:
+            assert said(s.tick(t + FINISHED_S - 0.1)) == [] and ASK_NAME in " ".join(said(s.tick(t + FINISHED_S)))
+
+
+def test_relay_closing_before_the_question_was_even_asked():
+    s, t = in_call()
+    s.checks_halfway = True
+    s.handle(p(WORDS, last=False), t)
+    assert said(s.handle(p(WORDS + "."), t + 0.2)) == []
+    s.judged(s.ask_halfway(t + 0.5)[1], True)
+    assert said(s.tick(t + 9)) == []
+
+
+def test_with_nobody_to_ask_relay_is_answered_as_before():
+    s, t = in_call()
+    s.handle(p("I need my repeat prescription.", last=False), t)
+    assert ASK_NAME in " ".join(said(s.handle(p("I need my repeat prescription."), t + 1.24)))
+
+
 def test_an_old_yes_says_nothing_about_new_words():
     s, t = in_call()
-    s.is_halfway("I have a")
+    s.judged("I have a", True)
     assert s._settle("I need my prescription.") == FINISHED_S
 
 
@@ -202,6 +242,8 @@ def test_words_that_need_help_are_never_sent_or_kept_waiting(words):
     for s, at in ((fluent, t), (slow, t2)):
         s.handle(p(words, last=False), at)
         assert s.ask_halfway(at + 1) is None, words
+        assert s._linger(words) == 0
+        s.checks_halfway = True
         assert s._linger(words) == 0
     fast, slowed = (next(i for i in range(1, 80) if said(s.tick(at + i * 0.25))) for s, at in ((fluent, t), (slow, t2)))
     assert slowed <= fast
@@ -242,19 +284,21 @@ def test_an_api_error_is_a_no():
 
 class Voice:
     """The server's voice: says the scripted line; every sentence stops halfway."""
-    def __init__(self):
-        self.asked = []
+    def __init__(self, takes):
+        self.asked, self.takes = [], takes
 
     async def say(self, ctx):
         return ctx.line
 
     async def stops_halfway(self, question, words):
         self.asked.append(words)
+        await asyncio.sleep(self.takes)
         return True
 
 
-def test_the_server_asks_and_the_line_waits(monkeypatch):
-    voice = Voice()
+@pytest.mark.parametrize("takes,closes", [(0.0, 1.2), (0.9, 0.5)])      # Claude first; Relay first, as on the phone
+def test_the_server_asks_and_the_line_waits(monkeypatch, takes, closes):
+    voice = Voice(takes)
     monkeypatch.setattr(app.state, "voice", voice, raising=False)
     monkeypatch.setenv("TYT_DISCLOSE", "0")
     with TestClient(app).websocket_connect("/relay") as ws:
@@ -264,9 +308,9 @@ def test_the_server_asks_and_the_line_waits(monkeypatch):
         while "how can I help" not in json.loads(ws.receive_text()).get("token", ""):
             pass
         ws.send_text(json.dumps({"type": "prompt", "voicePrompt": WORDS, "last": False}))
-        time.sleep(1.2)
+        time.sleep(closes)
         ws.send_text(json.dumps({"type": "prompt", "voicePrompt": WORDS + ".", "last": True}))
-        time.sleep(0.6)
+        time.sleep(2.6)                                             # past the line's own 2.5 s
         ws.send_text(json.dumps({"type": "dtmf", "digit": "*"}))    # nothing has been said until this key is answered
         assert ASK_NAME not in json.loads(ws.receive_text()).get("token", "")
     assert voice.asked == [WORDS]

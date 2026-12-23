@@ -539,6 +539,7 @@ async def relay(ws: WebSocket) -> None:
     warm = None
     filler = getattr(app.state, "filler", None)
     checks = {"left": HALFWAY_CAP if hasattr(voice, "stops_halfway") and os.environ.get("TYT_HALFWAY", "1") != "0" else 0, "tasks": set()}
+    base.checks_halfway = checks["left"] > 0
     own = {"fill": None, "tasks": []}         # your own call: the model's scenario, and the wait for it
 
     def start_fill(said: str) -> None:
@@ -578,13 +579,12 @@ async def relay(ws: WebSocket) -> None:
                 bench({"t": time.time(), "call": s.call_sid, "own": f"not sent: {type(e).__name__}"})
 
     async def check_halfway(question: str, words: str) -> None:
-        """The caller is quiet: does Claude think the sentence stops halfway? Nobody waits for this."""
+        """The caller is quiet: does Claude think the sentence stops halfway? The session waits FINISHED_S at most."""
         t0 = time.monotonic()
         halfway = await voice.stops_halfway(question, words)
         bench({"t": time.time(), "call": s.call_sid, "halfway": halfway, "ms": round((time.monotonic() - t0) * 1000)})
-        if halfway:
-            async with lock:
-                base.is_halfway(words)
+        async with lock:
+            base.judged(words, halfway)
 
     async def send_all(msgs):
         for m in msgs:
@@ -634,6 +634,7 @@ async def relay(ws: WebSocket) -> None:
                     ask = base.ask_halfway(now) if checks["left"] > 0 else None
                     if ask:
                         checks["left"] -= 1
+                        base.checks_halfway = checks["left"] > 0
                         task = asyncio.create_task(check_halfway(*ask))
                         checks["tasks"].add(task)
                         task.add_done_callback(checks["tasks"].discard)

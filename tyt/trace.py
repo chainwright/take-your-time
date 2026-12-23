@@ -492,6 +492,8 @@ class Watcher:
         elif f.pending:
             wait = s._more_time(f.pending[0])
             why = settle_why(wait, f.pending[0], s) if wait else "a bare \u201cno\u201d can go on"
+            if not wait and s._answer_out(f.pending[0]):
+                wait, why = FINISHED_S, "Claude is being asked whether it stops halfway"
             st = {"mode": "words", "since": self._rel(f.partial_at), "due": self._rel(f.pending[1]),
                   "rule": f"{why[0].upper()}{why[1:]}. If nothing more comes, the line answers at {_secs(wait or BARE_NO_S)}."}
         elif s.stage == "disclose_offer" and f.hold_until <= now:

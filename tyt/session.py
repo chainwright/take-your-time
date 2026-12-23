@@ -142,7 +142,9 @@ LEARNED_FINISHED_S = 4.0
 LEARNED_UNMARKED_S = 6.0
 # Rules read the end of a sentence, not its meaning. While the caller is quiet Claude is asked one
 # question, does this sentence stop halfway? (voice.ClaudeVoice.stops_halfway). If it does, the words
-# get this long, under the 15 s of "I'm still here". An answer that is late, or none, changes nothing.
+# get this long, under the 15 s of "I'm still here". Relay can end the turn before Claude has answered
+# (23.12: by 0.18 s, and the line spoke into the block), so a turn whose question is still out waits for it,
+# never past FINISHED_S from the last word. A "no" releases it at once; a failure is a "no".
 HALFWAY_S = 12.0
 # "nineteen… nineteen" at the end of a date of birth: a repeat of the year's first word is
 # how a block sounds as often as it is 1919 (our test call 21.12). Wait this long after the
@@ -298,7 +300,9 @@ class Session:
     _foreseen: Optional[tuple] = None   # the standing words foresee() has already answered for
     slower: bool = False         # this caller has blocked or repeated a sound: LEARNED_* from here on
     halfway: int = 0             # times Claude said a sentence stops halfway
+    checks_halfway: bool = False # somebody asks Claude and calls judged(): set by the server
     _halfway: str = ""           # the words it said that about
+    _whole: str = ""             # the words it last said the opposite about
     _halfway_asked: str = ""     # the words it was last asked about
     _line: tuple = (MENU_PROMPT, "coach")       # the last question, and who asked it
     _back: str = ""              # the stage the caller stepped out of
@@ -769,6 +773,10 @@ class Session:
             return LEARNED_FINISHED_S if whole.rstrip()[-1:] in ".?!" else LEARNED_UNMARKED_S
         return 0.0
 
+    def _answer_out(self, whole: str) -> bool:
+        """Claude has been, or is about to be, asked about these words and has not answered."""
+        return self.checks_halfway and self._whole != _norm(whole) and self._open_answer(whole) and self._can_ask(whole)
+
     def ask_halfway(self, now: float) -> Optional[tuple]:
         """-> (the question, the caller's words) to ask Claude about, once per standing set of words;
         None: nothing is open, the words still move, or the line already knows."""
@@ -777,18 +785,23 @@ class Session:
         if not words or now - f.partial_at < AHEAD_S - 1e-6:
             return None
         whole = " ".join(f.buffer + [f.partial]).strip() if f.partial else words
-        if not self._open_answer(whole) or len(tokens(whole)) < 2 or self._halfway_asked == _norm(whole):
-            return None
-        if self._aside_kind(whole) or self._is_hollow(whole) or self._half(whole) or self.floor.unfinished(whole):
+        if self._halfway_asked == _norm(whole) or not self._open_answer(whole) or not self._can_ask(whole):
             return None
         self._halfway_asked = _norm(whole)
         return f.asked, whole
 
-    def is_halfway(self, whole: str) -> None:
-        """Claude's yes. It counts only while these are still the caller's last words."""
-        self._halfway = _norm(whole)
-        self.halfway += 1
-        self.floor.wait_until(whole, self.floor.partial_at + HALFWAY_S)
+    def _can_ask(self, whole: str) -> bool:
+        return len(tokens(whole)) >= 2 and not (self._aside_kind(whole) or self._is_hollow(whole) or self._half(whole)
+                                                or self.floor.unfinished(whole))
+
+    def judged(self, whole: str, halfway: bool) -> None:
+        """Claude's answer. It counts only while these are still the caller's last words."""
+        if halfway:
+            self._halfway = _norm(whole)
+            self.halfway += 1
+        else:
+            self._whole = _norm(whole)
+        self.floor.due(whole, self.floor.partial_at + self._linger(whole))
 
     def _settle(self, whole: str) -> Optional[float]:
         """Seconds a still partial transcript must stand before the line answers it.
@@ -830,7 +843,7 @@ class Session:
         if self.stage == "call" and self.call is not None and self.call.stage == "dob" \
                 and year_repeat_at_end(whole):
             return YEAR_REPEAT_S
-        return self._more_time(whole)
+        return self._more_time(whole) or (FINISHED_S if self._answer_out(whole) else 0.0)
 
     def _say(self, t: str, now: float, speaker: str = "coach", ring: bool = True, keep: bool = True) -> List[dict]:
         out: List[dict] = []

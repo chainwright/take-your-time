@@ -8,7 +8,7 @@ GET  /r2/hush.wav     0.1 s of silence: how the session stops its own guarded an
 The WebSocket loop repeats the one in tyt/server.py (a lock, a ticker at the shipped rate)
 with one difference: the session comes from ArmCall, which sets the arm and logs the stage.
 Wording is scripted in every arm. Arm D asks Claude the shipped line's one question about standing words
-(does this sentence stop halfway?) when the bench has a voice; it never waits for the answer.
+(does this sentence stop halfway?) when the bench has a voice.
 """
 from __future__ import annotations
 
@@ -111,9 +111,8 @@ def make_app(bench: Bench) -> FastAPI:
             t0 = time.monotonic()
             halfway = await bench.voice.stops_halfway(question, words)
             bench.log({"t": time.time(), "run": call.run, "halfway": halfway, "took": round((time.monotonic() - t0) * 1000)})
-            if halfway:
-                async with lock:
-                    call.session.is_halfway(words)
+            async with lock:
+                call.session.judged(words, halfway)
 
         async def ticker() -> None:
             while call is None or call.session.stage != "over":
@@ -139,6 +138,7 @@ def make_app(bench: Bench) -> FastAPI:
                         return
                     call = ArmCall(ARMS[bench.runs[run]["arm"]], run=run, sink=bench.log,
                                    hush_url=hush_url(bench.host))
+                    call.session.checks_halfway = bool(bench.voice) and call.arm.layer
                     bench.legs[run] = str(msg.get("callSid", ""))
                     bench.log({"t": time.time(), "run": run, "leg": msg.get("callSid", ""), "relay": True})
                 async with lock:

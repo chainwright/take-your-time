@@ -298,10 +298,10 @@ class Floor:
             return []
         return [self._act("reply", whole, now, from_partial)]
 
-    def wait_until(self, whole: str, at: float) -> None:
-        """The turn about to be answered is not: these words get until `at`."""
+    def due(self, whole: str, at: float) -> None:
+        """If these words are the turn waiting to be answered, `at` is when."""
         if self.pending and _norm(self.pending[0]) == _norm(whole):
-            self.pending = (self.pending[0], max(self.pending[1], at))
+            self.pending = (self.pending[0], at)
 
     def _spans(self, text: Optional[str], now: float) -> str:
         """The turn before with this one, if together they say what neither says alone."""
