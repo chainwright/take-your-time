@@ -1,4 +1,4 @@
-"""What Roma's take 4 on the public line found (21.12.2026, call CAd19284…, trace end frame).
+"""What our test call on the public line found (21.12.2026, call CAd19284…, trace end frame).
 
 The date of birth was said in pieces over several turns, with a block on "nineteen" that the
 recogniser wrote as "9 19"; the line answered "Sorry, I missed part of that" six times in a row

@@ -140,7 +140,7 @@ def joined(parts) -> str:
 def looks_unfinished(text: str) -> bool:
     """True when a turn probably stopped inside a block, not at its end."""
     toks = [t for t in tokens(text) if t not in FILLERS]
-    # A word said twice is said once: "I need to to move" (Roma's take 4, 21.12) is "I need to move".
+    # A word said twice is said once: "I need to to move" (our test call, 21.12) is "I need to move".
     toks = [t for k, t in enumerate(toks) if k == 0 or t != toks[k - 1]]
     if not toks:
         return True
@@ -167,10 +167,10 @@ def looks_unfinished(text: str) -> bool:
     if last in TRAILING_INCOMPLETE:
         return True
     # "I need to move." with what to move still to come: a request verb that takes an object,
-    # right after "to". Roma's call 21.12: "Hi. I I need to move." [block] "my check-up on
+    # right after "to". our test call 21.12: "Hi. I I need to move." [block] "my check-up on
     # Thursday" was answered as a whole request after 2.6 s, and the rest went into the name.
     # A determiner said alone is the start of an answer: "Any" [block] "morning next week"
-    # (Roma's call 21.12: the line took "Any" as the answer after 4.2 s).
+    # (our test call 21.12: the line took "Any" as the answer after 4.2 s).
     if len(toks) == 1 and last in LONE_STARTS:
         return True
     # Only after "need/want/like… to": "a prescription to collect" has named its object first.
@@ -333,7 +333,7 @@ def _chunks(toks: Sequence[str]) -> List[_Chunk]:
 
 CENTURY_STARTS = (19, 20)   # "nineteen…", "twenty…": how a spoken year begins
 # A unit whose spoken word starts its teen or its tens: "six" sixteen/sixty, "nine" nineteen/ninety,
-# "four" fourteen. A block on "nineteen" comes out of the recogniser as "9 19" (Roma's take 4, 21.12:
+# "four" fourteen. A block on "nineteen" comes out of the recogniser as "9 19" (our test call, 21.12:
 # "The the 3rd of March, 9 19" was answered after 4 s and then never read as a date).
 PART_WORD_NUMBERS = {4, 6, 7, 8, 9}
 
@@ -547,7 +547,7 @@ def year_repeat_at_end(text: str) -> bool:
     """The said date ends on a century word said twice: "the third of March nineteen… nineteen".
 
     That reads as 1919, and it can be: but a repeat of the first word of the year is how a
-    block often sounds (Roma's own call 21.12: "The March 3. 19 [6 s] 19" was read back as
+    block often sounds (our own test call 21.12: "The March 3. 19 [6 s] 19" was read back as
     "March 3rd, 1919?"). The line waits a little longer before taking it as the year."""
     ch = _chunks(tokens(collapse(text)))
     return (len(ch) >= 2 and ch[-1] == ch[-2] and ch[-1].value in CENTURY_STARTS

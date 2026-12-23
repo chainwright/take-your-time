@@ -161,7 +161,7 @@ LINES = {
 
 
 # "I told you." / "I just said that." / "I already said it": the caller has given the date and
-# the line did not hear it (Roma's take 4, 21.12: it got "Sorry, I missed part of that" again).
+# the line did not hear it (our test call, 21.12: it got "Sorry, I missed part of that" again).
 _TOLD_YOU = re.compile(r"\bi (?:just |already )?(?:told|said|gave)(?: you| it| that| this)?\b")
 
 
@@ -245,7 +245,7 @@ class Call:
                 self.got_dm = day_and_month(turn, self.us) or self.got_dm
                 self.dob_raw = turn if day_and_month(turn, self.us) or not self.dob_raw else self.dob_raw
             if not self.dob_options:
-                # Never the same question over and over (Roma's take 4, 21.12: "Sorry, I missed
+                # Never the same question over and over (our test call, 21.12: "Sorry, I missed
                 # part of that" six times in a row, and "I told you." went unanswered). What was
                 # heard is kept and only the missing part is asked for; then the keypad; then the
                 # receptionist does what a real one does and goes on without the date.

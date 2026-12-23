@@ -136,7 +136,7 @@ UNMARKED_S = 4.0
 CLOSE_S = 1.5
 BARE_NO_S = 3.0
 # "nineteen… nineteen" at the end of a date of birth: a repeat of the year's first word is
-# how a block sounds as often as it is 1919 (Roma's call 21.12). Wait this long after the
+# how a block sounds as often as it is 1919 (our test call 21.12). Wait this long after the
 # caller's last word for the rest of the year before reading 1919 back; under the 15 s nudge.
 YEAR_REPEAT_S = 10.0
 # A date of birth held mid-year ("the third of March, nineteen…"): "I'm still here" comes 6 s after
@@ -977,7 +977,7 @@ class Session:
                 t = t[1:]
             elif t[:2] in (["it", "is"], ["that", "is"]) and len(t) > 2:
                 t = t[2:]
-            # "my checkup on Thursday, please" is the reason going on too (Roma's take 4, 21.12: it
+            # "my checkup on Thursday, please" is the reason going on too (our test call, 21.12: it
             # was taken as his name and the date of birth was asked for next).
             return (t[0] in _GOES_ON or t[0] in ("my", "the") or "?" in said) and not given_name(collapse(said))
         if self.call.stage == "dob":

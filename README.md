@@ -85,7 +85,7 @@ It is one static page served by the app, updated live over Server-Sent Events fr
 It is off unless `TYT_TRACE_KEY` is set. Then `https://your.host/trace?k=<key>&call=latest` follows the newest call (or `call=<call sid>` for one call). Without the key, or with a wrong one, both the page and its stream answer 404.
 
 ## Tests
-- `pytest`: 1230 tests. Besides the units (floor holder, normalizer, session, server, voice rails) they cover the worry before the call and what came of it after, the care path, words over the line, replays of three recorded test calls (`tests/fixtures/`), and the findings from reading six whole conversations as a caller (`tests/test_read_through.py`).
+- `pytest`: 1264 tests. Besides the units (floor holder, normalizer, session, server, voice rails) they cover the worry before the call and what came of it after, the care path, words over the line, replays of three recorded test calls (`tests/fixtures/`), and the findings from reading six whole conversations as a caller (`tests/test_read_through.py`).
 - `bench/bench.py`: 101 generated hostile conversations in 8 classes (dates with stammer repeats, split names, blocks of 5–600 s, wrong read-backs, real repeated digits like 11/11/1999, interruptions, keypad, wording), fed as text events straight into the session: no phone, no Relay, no speech recogniser. 101/101 pass (`bench/RESULTS.md`).
 - Bench R v2 (`bench/bench_r2.py`, plan in `bench/PLAN_R2.md`, result in `bench/RESULTS_R2.md`) plays real stammered speech from the SEP-28k dataset (Apple, block-labelled podcast clips) into the line over a real phone call and reads the timing from the recording. A pilot ran on 21.12, 42 counted calls. On the long blocks (three recordings, each stretched by 6 and by 10 seconds) Relay at its most patient replied inside the block 6 times out of 6, ours 2 out of 6. On blocks as recorded, Relay's smart turn cut in on none of its 6 calls and ours on 1 of 2. It is a first look: the full plan is ten times larger and has not been run. An earlier run (14.12, `bench/RESULTS_R.md`) is withdrawn: its clips played while the call was still at the menu and never reached the floor holder.
 
@@ -96,7 +96,7 @@ TWILIO_AUTH_TOKEN=... PUBLIC_HOST=your.host .venv/bin/uvicorn tyt.server:app --p
 ```
 Point the number's voice webhook at `https://your.host/voice`.
 
-Any host with a public https address will do. The public line itself runs on an ordinary Mac behind a named Cloudflare tunnel, with a small Worker in front so its address never changes. If the Mac doesn't answer, the Worker asks the caller to stay on and wakes a second copy on a free Render instance; that copy doesn't offer to remember anyone. `deploy/modal_app.py` puts it on [Modal](https://modal.com) as one always-warm container:
+Any host with a public https address will do. The public line itself runs on an ordinary Mac behind a named Cloudflare tunnel, with a small Worker in front so its address never changes. If the Mac doesn't answer, the Worker asks the caller to stay on and wakes a second copy on a free Render instance; that copy doesn't offer to remember anyone. Both are in the repo: the Worker with its tests in `deploy/edge/`, the copy's settings in `deploy/render.yaml`. `deploy/modal_app.py` puts it on [Modal](https://modal.com) as one always-warm container:
 ```
 modal secret create tyt-line PUBLIC_HOST=<workspace>--tyt.modal.run TWILIO_AUTH_TOKEN=... ANTHROPIC_API_KEY=... TYT_MODEL=claude-haiku-5-5
 modal secret create tyt-memory TYT_MEMORY_KEY=<a long random string>

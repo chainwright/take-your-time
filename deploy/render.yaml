@@ -1,0 +1,17 @@
+# The spare copy on a free Render instance. Asleep until the Worker in deploy/edge wakes it.
+services:
+  - type: web
+    name: take-your-time-spare
+    runtime: python
+    plan: free
+    region: virginia
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn tyt.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - { key: PUBLIC_HOST, sync: false }          # the instance's own host name
+      - { key: TWILIO_AUTH_TOKEN, sync: false }
+      - { key: ANTHROPIC_API_KEY, sync: false }
+      - { key: TYT_VOICE, value: claude }
+      - { key: TYT_BRIDGE, value: "1" }
+      - { key: TYT_NUMBER, sync: false }           # the line's own number, which it refuses to dial

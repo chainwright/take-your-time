@@ -133,7 +133,7 @@ def _ev(t, x, last):
 
 
 def test_a_repeated_century_word_waits_for_the_rest_of_the_year():
-    # Roma's call 21.12: "The March 3. 19" [block 6 s] "19" was read back as "March 3rd, 1919?"
+    # our test call 21.12: "The March 3. 19" [block 6 s] "19" was read back as "March 3rd, 1919?"
     evs = [_ev(30, "The March 3. 19", False), _ev(32, "The March 3. 19", True),
            _ev(38, "19", False), _ev(39.5, "19", True),
            _ev(46, "85.", False), _ev(47, "85.", True)]
