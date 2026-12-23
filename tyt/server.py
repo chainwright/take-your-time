@@ -294,6 +294,12 @@ def loggable(m: dict) -> Optional[str]:
     return "[the number, read back]" if m.get("_private") else m.get("token")
 
 
+def call_tag(sid: str) -> str:
+    """One call's lines in the timing log belong together, and nothing in them says whose call it was:
+    an HMAC of the call id under the key that lives and dies with the process."""
+    return hmac.new(_CAP_KEY, ("tyt-call:" + str(sid)).encode(), hashlib.sha256).hexdigest()[:10]
+
+
 def bench(event: dict) -> None:
     if BENCH_LOG:
         if not BENCH_TEXT:
@@ -301,6 +307,8 @@ def bench(event: dict) -> None:
             # length is kept so timing and turn counts still work
             event = {k: (len(v) if isinstance(v, str) else v) if k in ("text", "token", "voiced") else v
                      for k, v in event.items()}
+            if event.get("call"):              # Twilio's call id leads to the caller's number in its console
+                event["call"] = call_tag(event["call"])
         with open(BENCH_LOG, "a") as f:
             f.write(json.dumps(event) + "\n")
 

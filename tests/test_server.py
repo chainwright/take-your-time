@@ -101,7 +101,23 @@ def test_bench_log_keeps_no_caller_words(tmp_path, monkeypatch):
     server.bench({"call": "CA1", "in": "prompt", "text": "Maya Lee, third of March 1985", "token": "Thanks Maya", "voiced": "Thanks Maya"})
     row = _json.loads(log.read_text())
     assert "Maya" not in log.read_text() and "1985" not in log.read_text()
-    assert row["text"] == len("Maya Lee, third of March 1985") and row["call"] == "CA1"
+    assert row["text"] == len("Maya Lee, third of March 1985") and "CA1" not in log.read_text()
+
+
+def test_the_timing_log_keeps_a_call_together_without_its_id(tmp_path, monkeypatch):
+    """The id leads to the caller's number in the Twilio console, and the page says nothing about you is kept."""
+    import json as _json
+    from tyt import server
+    log = tmp_path / "ev.jsonl"
+    monkeypatch.setattr(server, "BENCH_LOG", str(log))
+    monkeypatch.setattr(server, "BENCH_TEXT", False)
+    for sid in ("CA1", "CA1", "CA2", ""):
+        server.bench({"call": sid, "in": "dtmf"})
+    a, b, c, none = [_json.loads(x)["call"] for x in log.read_text().splitlines()]
+    assert a == b != c and none == "" and len(a) == 10 and "CA" not in log.read_text()
+    monkeypatch.setattr(server, "BENCH_TEXT", True)             # our own bench runs match their rows by it
+    server.bench({"call": "CA1", "in": "dtmf"})
+    assert _json.loads(log.read_text().splitlines()[-1])["call"] == "CA1"
 
 
 def _sign(url: str, token: str) -> str:
