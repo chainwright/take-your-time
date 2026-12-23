@@ -82,9 +82,9 @@ def test_still_here_inside_a_held_turn_is_part_of_the_callers_row(call):
 def test_the_nudge_says_how_long_since_the_callers_last_word(call):
     evs, _ = call
     nudge = _between(evs, T_CLOSE, T_85, "said")[0]
-    assert nudge["t"] == pytest.approx(T_CLOSE + DATE_HOLD_NUDGE_S, abs=STEP)   # the floor's own timing: a date held mid-year (Roma 20547)
+    assert nudge["t"] == pytest.approx(T_19 + DATE_HOLD_NUDGE_S, abs=STEP)   # a date held mid-year, from the last word (Roma 20547)
     assert nudge["quiet"] == pytest.approx(nudge["t"] - T_19, abs=0.01)
-    assert nudge["why"] == "3 s of quiet"
+    assert nudge["why"] == "6 s of quiet"
 
 
 def test_a_line_message_outside_a_held_turn_is_its_own_row(call):
@@ -142,8 +142,8 @@ def test_the_still_here_mark_is_where_the_floor_really_fires_it(call):
     nows = _between(evs, T_CLOSE, T_85 - 0.01, "now")
     nudge = _between(evs, T_CLOSE, T_85, "said")[0]
     before = [e for e in nows if e["t"] < nudge["t"]]
-    assert {e["nudge"] for e in before} == {T_CLOSE + DATE_HOLD_NUDGE_S}   # from Relay's close, as floor.py counts
-    assert before[-1]["nudge"] - before[-1]["since"] == pytest.approx(T_CLOSE + DATE_HOLD_NUDGE_S - T_19)
+    assert {e["nudge"] for e in before} == {T_19 + DATE_HOLD_NUDGE_S}
+    assert before[-1]["nudge"] - before[-1]["since"] == pytest.approx(DATE_HOLD_NUDGE_S)
     assert abs(nudge["t"] - before[-1]["nudge"]) <= STEP
     after = [e for e in nows if e["t"] >= nudge["t"]]
     assert after and all(e["nudged"] == nudge["t"] and e["since"] == T_19 for e in after)   # the mark stays where it was said

@@ -443,6 +443,15 @@ def _ordinal_suffix(n: int) -> str:
     return {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
 
 
+# A date as the line says it (_readback below), with or without its year.
+SAID_DATE = re.compile(r"\b(?:the \d{1,2}(?:st|nd|rd|th) of [A-Z][a-z]+|[A-Z][a-z]+ \d{1,2}(?:st|nd|rd|th))(?:, \d{4})?")
+
+
+def said_date(text: str, full: bool = False) -> Optional[str]:
+    """The date in a line of the receptionist's, British or American, or None. `full`: only one with a year."""
+    return next((m.group(0) for m in SAID_DATE.finditer(text or "") if not full or re.search(r", \d{4}$", m.group(0))), None)
+
+
 def _readback(d: date, us: bool = False) -> str:
     if us:
         return f"{d.strftime('%B')} {d.day}{_ordinal_suffix(d.day)}, {d.year}"

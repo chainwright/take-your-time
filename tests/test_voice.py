@@ -99,3 +99,29 @@ def test_no_echo_request_says_so():
     assert V.NO_ECHO in seen["user"]
     asyncio.run(cv._ask(Ctx(line="Thanks. Anything else?", caller="Tuesday")))
     assert V.NO_ECHO not in seen["user"]
+
+
+def test_the_read_back_date_is_kept_word_for_word_for_british_and_american_callers():
+    from datetime import date
+    from tyt.normalize import _readback, said_date
+    for us in (False, True):
+        for d in (date(1985, 3, 3), date(1990, 5, 1), date(2001, 12, 22)):
+            said = _readback(d, us)
+            line = f"Thank you. That's {said}?"
+            assert said_date(line, full=True) == said
+            c = Ctx(line=line, must_keep=said_date(line))
+            assert vet(f"Lovely. So that's {said}?", c) == f"Lovely. So that's {said}?"
+            assert vet(f"Lovely. So that's {_readback(date(1986, 4, 3), us)}?", c) == line
+    assert said_date("I have March 3rd. And the year?") == "March 3rd"
+    assert said_date("I have March 3rd. And the year?", full=True) is None
+    assert said_date("Which day would suit you?") is None
+
+
+def test_an_american_callers_date_reaches_the_rail():
+    from tyt.receptionist import Call, scenario_for
+    from tyt.normalize import said_date
+    from datetime import date
+    c = Call(scenario_for("pharmacy", True), today=date(2026, 12, 21), us=True)
+    c.hear("I'd like to order my repeat prescription, please.")
+    c.hear("Daniel Harper.")
+    assert said_date(c.hear("March the third nineteen eighty five")) == "March 3rd, 1985"

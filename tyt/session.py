@@ -33,7 +33,7 @@ from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
-from .normalize import (collapse, date_started, year_repeat_at_end, looks_unfinished, tokens, FILLERS, UNITS, TENS, _chunks,
+from .normalize import (collapse, date_started, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS)
 from .receptionist import SCENARIOS, Call, Scenario, scenario_for, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
@@ -132,11 +132,11 @@ BARE_NO_S = 3.0
 # how a block sounds as often as it is 1919 (Roma's call 21.12). Wait this long after the
 # caller's last word for the rest of the year before reading 1919 back; under the 15 s nudge.
 YEAR_REPEAT_S = 10.0
-# A date of birth held mid-year ("the third of March, nineteen…"): Relay has already waited up to
-# 5 s of silence before it closed the turn, so "I'm still here" comes about 6 s after the last word,
-# not after STAMMA's 15 s on top of that. Roma 20542/20547 (21.12): 17 s on the year felt far too
+# A date of birth held mid-year ("the third of March, nineteen…"): "I'm still here" comes 6 s after
+# the last word (Relay closes the turn 2 to 5 s in; counted from the close it came anywhere from
+# 3 s, too soon for someone in a block), not after STAMMA's 15 s. Roma 20542/20547 (21.12): 17 s on the year felt far too
 # long, as a caller and in the film. Only the date: everywhere else the 15 s stand.
-DATE_HOLD_NUDGE_S = 1.0
+DATE_HOLD_NUDGE_S = 6.0
 HUSH_TAIL_S = 2.0   # our clock of when the line stops talking is an estimate: speech may run a little longer
 REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
 # The bridge (tyt/bridge.py, off unless TYT_BRIDGE=1): after a practice call that did not go
@@ -540,12 +540,12 @@ class Session:
         elif self.stage == "disclose":
             what = "how I can help, whenever you're ready."
         elif self.stage == "call":
-            shown = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", self.floor.asked)
+            shown = said_date(self.floor.asked, full=True)
             what = {"reason": "how I can help, whenever you're ready.",
                     "name": "for your name, whenever you're ready.",
                     "dob": ("for your date of birth, whenever you're ready." if self.keypad_plan else
                             "for your date of birth. Say it, or type it on the keypad, whenever you're ready."),
-                    "confirm_dob": f"if your date of birth is {shown.group(0)}." if shown else "",
+                    "confirm_dob": f"if your date of birth is {shown}." if shown else "",
                     "done": "if there's anything else you need."}.get(self.call.stage, "")
             if self.call.stage == "detail":
                 return "I'm still here. " + self.call._slot("ask_detail")
@@ -888,6 +888,11 @@ class Session:
             # "And could it be delivered?" carries the request on. "Daniel Harper", said over
             # the question by someone who knew what was coming, is the name: never asked twice.
             # The same when the request is carried on and the name follows it in one breath.
+            # "It's for the blue inhaler": the lead-in of a name, then no name.
+            if t[0] in ("it's", "its", "that's") and len(t) > 1:
+                t = t[1:]
+            elif t[:2] in (["it", "is"], ["that", "is"]) and len(t) > 2:
+                t = t[2:]
             # "my checkup on Thursday, please" is the reason going on too (Roma's take 4, 21.12: it
             # was taken as his name and the date of birth was asked for next).
             return (t[0] in _GOES_ON or t[0] in ("my", "the") or "?" in said) and not given_name(collapse(said))
@@ -1249,8 +1254,8 @@ class Session:
             self.floor.keypad_digits.clear()       # a date said aloud after a key or two: the keys are done with
         self.floor.unfinished = self._call_unfinished()
         out = self._say(reply, now, "receptionist", ring=ring)
-        keep = re.search(r"the \d+(st|nd|rd|th) of [A-Z][a-z]+, \d{4}", reply)
-        out[-1]["_voice"] = {"line": reply, "must_keep": keep.group(0) if keep else
+        keep = said_date(reply)
+        out[-1]["_voice"] = {"line": reply, "must_keep": keep if keep else
                              ("keypad" if self.call.stage == "dob" and "keypad" in reply else None),
                              "caller": said, "place": self.call.scenario.place,
                              "manner": self.manner, "no_echo": answering}

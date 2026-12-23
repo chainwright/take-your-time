@@ -26,6 +26,7 @@ from typing import Callable, List, Optional, Tuple
 from .normalize import looks_unfinished
 
 FIRST_NUDGE_S = 15.0      # STAMMA (link above): wait at least 15 s before saying anything
+NUDGE_AFTER_CLOSE_S = 1.0   # a nudge counted from the last word still leaves this much after Relay closes the turn
 SECOND_NUDGE_S = 45.0     # then +30 s: offer more time on a key
 REPEAT_NUDGE_S = 90.0     # afterwards a quiet reminder every 90 s
 HOLD_EXTRA_S = 120.0      # "2 2" pressed: stay silent this much longer
@@ -375,11 +376,13 @@ class Floor:
 
     def first_nudge_s(self) -> float:
         """Silence before the first "I'm still here": STAMMA's 15 s, or less for a held turn the
-        session says should hear it sooner (a date of birth held mid-year)."""
+        session says should hear it sooner (a date of birth held mid-year). That one is counted from
+        the caller's last word; the result is from Relay's close, and never under NUDGE_AFTER_CLOSE_S."""
         if self.buffer and self.held_nudge:
             v = self.held_nudge(" ".join(self.buffer))
             if v is not None:
-                return v
+                start = max(self.silence_started or 0.0, self.hold_until)
+                return max(NUDGE_AFTER_CLOSE_S, v - (start - self.partial_at))
         return FIRST_NUDGE_S
 
     def tick(self, now: float) -> List[Action]:

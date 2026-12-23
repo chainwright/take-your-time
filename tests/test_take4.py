@@ -119,3 +119,23 @@ def test_the_name_held_after_my_name_is_still_waits_the_full_15_s():
     assert s.handle(p("My name is"), t) == []
     assert all(s.tick(t + k) == [] for k in (1.5, 5.0, 10.0, 14.0))
     assert said(s.tick(t + 15.5)) == [NUDGE_1]
+
+
+@pytest.mark.parametrize("close", [2.2, 5.1])
+def test_the_date_prompt_comes_six_seconds_after_the_last_word_whenever_relay_closes(close):
+    from tyt.floor import NUDGE_1
+    s, t = at("dob")
+    s.handle(p("The third of March, nineteen", last=False), t)
+    assert s.handle(p("The third of March, nineteen"), t + close) == []
+    assert all(s.tick(t + k / 4) == [] for k in range(int(close * 4) + 1, 24))
+    assert said(s.tick(t + 6.25)) == [NUDGE_1]
+
+
+def test_words_after_its_that_carry_the_request_on_are_not_the_name():
+    for words in ("It's for the blue inhaler.", "It's the blue inhaler.", "It is for my mother."):
+        s, t = at("dob")
+        s.call.stage, s._went_on_at = "name", None
+        s.floor.question_out = lambda at, strict=False: False      # said over the question, before it was asked
+        s._line = ("Can I take your name, please?", "receptionist")
+        assert s._went_on(words, t), words
+        assert not s._went_on("It's Daniel Harper.", t)
