@@ -31,7 +31,8 @@ from typing import Awaitable, Callable, Optional
 from . import care
 from .floor import (FIRST_NUDGE_S, HOLD_ACK, NUDGE_1, NUDGE_2, NUDGE_2_TYPING, NUDGE_REPEAT,
                     PARTIAL_FINAL_S, REASK_S, REPEAT_NUDGE_S, SECOND_NUDGE_S)
-from .normalize import FILLERS, QUESTION_STARTS, TRAILING_INCOMPLETE, collapse, date_started, is_fragment, joined, parse_date, tokens
+from .normalize import (FILLERS, QUESTION_STARTS, TRAILING_INCOMPLETE, collapse, date_started, is_fragment, joined, parse_date, tokens,
+                        year_repeat_at_end)
 from .session import (BARE_NO_S, CLOSE_S, FINISHED_S, HALFWAY_S, LEARNED_FINISHED_S, LEARNED_UNMARKED_S, UNMARKED_S,
                       _asks_again)
 
@@ -206,6 +207,18 @@ def settle_why(wait: Optional[float], whole: str, s, dob: bool = False) -> str:
     return "reads finished"
 
 
+def pending_why(whole: str, s) -> str:
+    """Why a turn that is over for Relay still waits before it is answered (Session._linger)."""
+    if s.stage == "call" and s.call is not None and s.call.stage == "dob" and year_repeat_at_end(whole):
+        return "the year's first word came twice, and the rest of the year may follow"
+    more = s._more_time(whole)
+    if more:
+        return settle_why(more, whole, s)
+    if s._at_anything_else():
+        return "a bare \u201cno\u201d after \u201canything else?\u201d can go on"
+    return "Claude is being asked whether it stops halfway"
+
+
 def _secs(x: float) -> str:
     return f"{x:.1f}".rstrip("0").rstrip(".") + " s"
 
@@ -322,8 +335,8 @@ class Watcher:
                       reason="The caller went on over an early answer, so the line stopped talking and kept listening.")
         elif p["pending"] and not f.pending:
             if kind == "tick":
-                self._add(now, "decide", verdict="answered", text=_clip(p["pending"][0]), wait=_r(now - p["partial_at"]) if p["partial_at"] else None,
-                          reason=f"Nothing more came in {_secs(BARE_NO_S)}, so the line answered.")
+                self._add(now, "decide", verdict="answered", text=_clip(p["pending"][0]), wait=_r(now - p["partial_at"]),
+                          reason=f"Nothing more came in {_secs(now - p['partial_at'])}, so the line answered.")
             elif not decided:
                 self._add(now, "decide", verdict="went-on",
                           reason="The caller went on, so the answer the line was about to give was dropped.")
@@ -394,9 +407,9 @@ class Watcher:
         if p["stage"] == "disclose":
             joined += " The first words after the offer count as saying it, however they came out."
         if s.floor.pending and not p["pending"]:
+            why = pending_why(whole, s)
             self._add(now, "decide", verdict="waiting", text=_clip(whole), wait=_r(wait),
-                      reason=f"A bare \u201cno\u201d after \u201canything else?\u201d can go on. "
-                             f"Waiting {_secs(BARE_NO_S)} in case more comes.")
+                      reason=f"{why[0].upper()}{why[1:]}. Waiting {_secs(s.floor.pending[1] - s.floor.partial_at)} in case more comes.")
             return
         if e.get("from_partial"):
             self.early_at = now
@@ -490,12 +503,9 @@ class Watcher:
                 st.update(due=self._rel(f.partial_at + PARTIAL_FINAL_S),
                           rule=f"Relay decides when this turn ends. At {_secs(PARTIAL_FINAL_S)} the line takes the words itself.")
         elif f.pending:
-            wait = s._more_time(f.pending[0])
-            why = settle_why(wait, f.pending[0], s) if wait else "a bare \u201cno\u201d can go on"
-            if not wait and s._answer_out(f.pending[0]):
-                wait, why = FINISHED_S, "Claude is being asked whether it stops halfway"
+            why = pending_why(f.pending[0], s)
             st = {"mode": "words", "since": self._rel(f.partial_at), "due": self._rel(f.pending[1]),
-                  "rule": f"{why[0].upper()}{why[1:]}. If nothing more comes, the line answers at {_secs(wait or BARE_NO_S)}."}
+                  "rule": f"{why[0].upper()}{why[1:]}. If nothing more comes, the line answers at {_secs(f.pending[1] - f.partial_at)}."}
         elif s.stage == "disclose_offer" and f.hold_until <= now:
             st = {"mode": "quiet", "since": self._rel(f.agent_speaking_until),
                   "due": self._rel(getattr(s, "_disclose_until", None)),
