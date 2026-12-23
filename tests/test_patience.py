@@ -144,6 +144,35 @@ def test_the_rest_of_the_sentence_is_one_turn_with_its_start():
     assert any("painkillers" in r and "touching" in r for r in s.call.requests + [e.get("caller", "") for e in s.floor.log]) or s.call.stage == "name"
 
 
+def test_a_block_that_only_claude_saw_is_remembered():
+    """Phone call of 23.12: 9 s of quiet after "…and the doctor", held on Claude's word. Then "Daniel." was
+    answered 2 s in, and "Harper." came too late: the block had not counted as one."""
+    s, t = in_call()
+    s.handle(p(WORDS, last=False), t)
+    s.is_halfway(s.ask_halfway(t + 0.5)[1])
+    s.handle(p(WORDS + "."), t + 1.3)
+    s.handle(p("aren't touching it.", last=False), t + 9.3)
+    assert s.slower
+    s.handle(p("aren't touching it."), t + 11)
+    s.tick(t + 14)
+    assert s.call.stage == "name"
+    s.handle(p("Daniel.", last=False), t + 20)
+    assert said(s.handle(p("Daniel."), t + 22)) == [] and said(s.tick(t + 23)) == []
+    s.handle(p("Harper.", last=False), t + 23.5)
+    s.handle(p("Harper."), t + 25)
+    s.tick(t + 28)
+    assert s.call.stage == "dob" and "Daniel Harper" in str(s.call.name)
+
+
+def test_a_breath_is_not_a_block():
+    s, t = in_call()
+    s.handle(p(WORDS, last=False), t)
+    s.is_halfway(s.ask_halfway(t + 0.5)[1])
+    s.handle(p(WORDS + "."), t + 1.3)
+    s.handle(p("aren't touching it.", last=False), t + 2)
+    assert not s.slower
+
+
 def test_an_old_yes_says_nothing_about_new_words():
     s, t = in_call()
     s.is_halfway("I have a")

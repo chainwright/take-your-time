@@ -37,6 +37,7 @@ DOUBLE_TAP_WINDOW_S = 3.0
 # wait Relay itself allows (speechTimeout 5 s; the slowest final on that call came 5.7 s
 # after its last partial), shorter than the first nudge. An unfinished partial is still held.
 PARTIAL_FINAL_S = 7.0
+BLOCK_S = 3.0       # quiet this long inside a sentence, and then the rest of it: a block, not a breath
 # Two identical finals closer together than the shortest silence Relay needs to end a turn
 # (700 ms on the yes/no questions) are one phrase reported twice, not a caller repeating it.
 DUPLICATE_S = 0.7
@@ -243,6 +244,7 @@ class Floor:
         elif text:
             self.cut_at = None         # words: the caller is answering, whatever they heard
         if self.pending and not hollow:   # the caller went on: the turn we were about to answer is not over
+            self.went_on += now - self.partial_at >= BLOCK_S
             self.buffer.append(self.pending[0])
             self.pending = None
         if not last:
