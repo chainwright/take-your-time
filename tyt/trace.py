@@ -257,7 +257,6 @@ class Watcher:
         self.speaker = "coach"
         self.last_sound: Optional[float] = None    # the caller's last words we know of
         self.word_at: Optional[float] = None       # the caller's last new word: when a partial last changed
-        self.early_at: Optional[float] = None      # when the line last answered before Relay closed the turn
         self.state: Optional[tuple] = None
 
     # -------------------------------------------------------------- plumbing
@@ -342,10 +341,6 @@ class Watcher:
                           reason="The caller went on, so the answer the line was about to give was dropped.")
         if s._went_on_at != p["went_on"]:
             self._add(now, "note", text="Those words were the rest of the last answer, so the question is asked again.")
-        if kind == "prompt" and msg.get("last", True) and p["taken"] and not decided and self.early_at is not None \
-                and f.echoes == p["echoes"] and f.repeats == p["repeats"]:
-            self._add(now, "note", text=f"Relay closed this turn {_secs(now - self.early_at)} after the line had answered.")
-            self.early_at = None
         if kind in ("dtmf",) and len(s.transcript) > p["tn"] and any(x.get("caller", "").startswith("[key] ") for x in s.transcript[p["tn"]:]):
             self._add(now, "decide", verdict="answered", reason="A key press is a whole answer.")
         if kind == "dtmf" and any(x.get("caller", "").startswith("[keypad]") for x in s.transcript[p["tn"]:]):
@@ -412,7 +407,6 @@ class Watcher:
                       reason=f"{why[0].upper()}{why[1:]}. Waiting {_secs(s.floor.pending[1] - s.floor.partial_at)} in case more comes.")
             return
         if e.get("from_partial"):
-            self.early_at = now
             if p["settle"] is None:
                 why = f"Relay never closed the turn, so the line took the words after {_secs(PARTIAL_FINAL_S)} of quiet."
             else:

@@ -87,3 +87,13 @@ def test_a_bare_no_is_still_a_bare_no(line):
     step(70.0, p("No.", last=False))
     step(71.0, p("No."))
     assert shown("waiting") == [f"A bare “no” after “anything else?” can go on. Waiting {BARE_NO_S:.0f} s in case more comes."]
+
+
+def test_no_row_about_relay_closing_a_turn_that_is_already_answered(line):
+    """Both reviews of 23 December read it as noise: it says nothing about the caller or the line."""
+    s, step = line
+    step(30.0, p("I need my repeat prescription.", last=False))
+    step(30.0 + FINISHED_S)
+    assert shown("answered")
+    step(33.0, p("I need my repeat prescription."))
+    assert not [e for e in trace.CALLS["CAwhy"].events if e["k"] == "note"]
