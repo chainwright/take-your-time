@@ -1,8 +1,8 @@
 # Take Your Time
 
-A practice phone line that waits through blocks.
+A practice phone line that is built to wait through blocks.
 
-Take Your Time is a practice line for adults who stammer (stutter). You call a real phone number and rehearse the calls people dread most: ordering a repeat prescription, booking a doctor's appointment, getting through a bank's security questions, or the call you actually have to make. The receptionist on the other end waits through blocks, never finishes your words and never praises fluency. When the call is done it tells you what you got done, not how you sounded, and nudges you towards making the real call.
+Take Your Time is a practice line for adults who stammer (stutter). You call a real phone number and rehearse the calls people dread most: ordering a repeat prescription, booking a doctor's appointment, getting through a bank's security questions, or the call you actually have to make. The receptionist on the other end is built to wait through blocks, never finishes your words and never praises fluency. When the call is done it tells you what you got done, not how you sounded, and nudges you towards making the real call.
 
 Status: the line is up on a public US number, **+1 (279) 256-3226**. Timings of an early browser call are in `bench/live_call_2026-12-14.jsonl`.
 
@@ -10,7 +10,7 @@ What the first live calls changed: with `partialPrompts` off, a 9-second block i
 
 ## Why
 - 98% of people who stammer said calling a business was difficult, and 14% were hung up on during their most recent call to one (STAMMA survey of 356 people who stammer, September 2025; [press release, 16 Oct 2025](https://www.mynewsdesk.com/uk/stamma/pressreleases/uk-businesses-failing-in-their-duty-to-people-who-stammer-3410860)).
-- "Sometime I just can't say a word, or need 5-10 seconds to say it. And the person on the other end thinks that it's a bad line and hangs up." (a caller quoted in STAMMA's guide ["Silence on the line"](https://stamma.org/sites/default/files/2025-10/Silence%20on%20the%20line.pdf), 2025, p. 2). Voice agents end the caller's turn long before that.
+- "Sometime I just can't say a word, or need 5-10 seconds to say it. And the person on the other end thinks that it's a bad line and hangs up." (a caller quoted in STAMMA's guide ["Silence on the line"](https://stamma.org/sites/default/files/2025-10/Silence%20on%20the%20line.pdf), 2025, p. 2). Voice agents usually end the caller's turn after a few seconds of silence.
 
 ## How Twilio powers it
 | Twilio | What we do with it |
