@@ -55,6 +55,13 @@ NO_ECHO = ("Do not repeat or name any of the CALLER's words. The LINE already ta
            "say it back in no form, not even as \"glad that suits you\".")
 
 
+# One question about the caller's last words, asked while they are quiet (Session.ask_halfway).
+HALFWAY = """A person who stammers is on the phone and has gone silent. You see the question they were asked and the words so far, from a speech recogniser that puts a full stop after any silence, so punctuation means nothing.
+Answer with one word.
+open: the words stop inside a sentence; grammar says something must follow ("I'm calling about", "and then I have", "I'd like to know if").
+whole: someone could have stopped there on purpose, even if it is short or more could be added ("I need to cancel my appointment", "a repeat prescription", "yes it is")."""
+
+
 @dataclass
 class Ctx:
     line: str                     # the scripted line (also the fallback)
@@ -98,6 +105,17 @@ class ClaudeVoice:
             log.warning("voice API error %s; scripted line used", type(e).__name__)
             return ctx.line
         return vet(text, ctx)
+
+    async def stops_halfway(self, question: str, words: str) -> bool:
+        """Does the sentence stop inside itself? Any failure is "no": the line answers as it would have."""
+        try:
+            r = await asyncio.wait_for(self.client.messages.create(
+                model=self.model, max_tokens=200, system=HALFWAY, output_config={"effort": "low"},
+                messages=[{"role": "user", "content": f"Question: {question}\nWords: {words.rstrip('.?! ')}."}]), self.timeout_s)
+        except (asyncio.TimeoutError, self.anthropic.APIError) as e:
+            log.info("halfway check: %s", type(e).__name__)
+            return False
+        return "".join(b.text for b in r.content if b.type == "text").strip().lower().rstrip(".") == "open"
 
     async def _ask(self, ctx: Ctx) -> str:
         user = (f"PLACE: {ctx.place}\nMANNER: {MANNERS.get(ctx.manner, MANNERS['warm'])}\n"

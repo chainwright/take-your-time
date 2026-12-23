@@ -9,23 +9,26 @@ import pytest
 
 from tyt import trace
 from tyt.floor import FIRST_NUDGE_S, NUDGE_1
-from tyt.session import DATE_HOLD_NUDGE_S
+from tyt.session import DATE_HOLD_NUDGE_S, FINISHED_S, LEARNED_FINISHED_S
 from tyt.session import Session
 
 STEP = 0.25
 T_NAME = 82.43       # "My name is": the partial last changed
-T_19 = 96.5          # "The March 3. 19.": the partial last changed
-T_CLOSE = 98.75      # Relay closed that turn
-T_85 = 117.37        # "'85."
+# After "My name is" [block] the line gives this caller LEARNED_FINISHED_S instead of FINISHED_S, so its
+# next question comes 1.5 s later than on the day, and so does everything the caller says to it.
+LATER = LEARNED_FINISHED_S - FINISHED_S
+T_19 = 96.5 + LATER  # "The March 3. 19.": the partial last changed
+T_CLOSE = 98.75 + LATER      # Relay closed that turn
+T_85 = 117.37 + LATER        # "'85."
 
 CALL = [
     (60.0, "I need", False), (60.4, "I need to order my repeat prescription.", False),
     (62.6, "I need to order my repeat prescription.", True),
     (82.33, "My name", False), (T_NAME, "My name is", False), (84.54, "My name is", True),
     (87.64, "Daniel Harper.", False), (89.8, "Daniel Harper.", True),
-    (95.04, "The 3rd", False), (95.25, "The 3rd of", False), (95.58, "The March 3.", False),
+    (95.04 + LATER, "The 3rd", False), (95.25 + LATER, "The 3rd of", False), (95.58 + LATER, "The March 3.", False),
     (T_19, "The March 3. 19.", False), (T_CLOSE, "The March 3. 19.", True),
-    (T_85, "'85.", False), (119.83, "'85.", True),
+    (T_85, "'85.", False), (119.83 + LATER, "'85.", True),
 ]
 
 
@@ -50,7 +53,7 @@ def call(monkeypatch):
     for i, d in enumerate("114"):                  # the pharmacy, the worry, how sure
         step(1.0 + i, {"type": "dtmf", "digit": d})
     todo, now = list(CALL), 4.0
-    while now <= 124.0:
+    while now <= 124.0 + LATER:
         while todo and todo[0][0] <= now + 1e-9:
             t, text, last = todo.pop(0)
             step(t, {"type": "prompt", "voicePrompt": text, "last": last})
@@ -75,7 +78,7 @@ def test_still_here_inside_a_held_turn_is_part_of_the_callers_row(call):
     # nothing between Relay's close and the words that follow ends the caller's turn
     assert [e["verdict"] for e in _between(evs, T_CLOSE, T_85, "decide")] == ["held"]
     assert _between(evs, T_CLOSE, T_85, "stage") == []
-    answered = [e for e in _between(evs, T_85, 121, "decide") if e["verdict"] == "answered"]
+    answered = [e for e in _between(evs, T_85, 121 + LATER, "decide") if e["verdict"] == "answered"]
     assert answered and answered[0]["text"] == "The March 3. 19. '85."
 
 

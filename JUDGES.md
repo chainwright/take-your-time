@@ -18,12 +18,13 @@ Another two minutes: press **4** and describe a call you have been putting off, 
 | Who decides that the caller has finished? | `tyt/floor.py`: Relay closes a turn after at most 5 seconds of quiet; this decides whether it was one |
 | Which half-sentences are held? | `looks_unfinished` and `date_started` in `tyt/normalize.py` |
 | How is Relay re-tuned for each question? | the `config` messages in `tyt/session.py` |
+| And the ones no rule can see? | `stops_halfway` in `tyt/voice.py`: Claude is asked while you're quiet; `bench/half_sentences.py --claude` |
 | What stops the model saying the wrong thing? | `vet` in `tyt/voice.py`: banned words, the date exactly as heard, 35 words, 1.2 seconds, or the scripted line |
 | How does press 9 reach the real call? | `tyt/bridge.py`: the Relay session ends, `/after` answers with a plain `<Dial>` |
 
 ## 3. What was measured
 - Real stammered speech over real phone calls, long blocks: Relay at its most patient replied inside the block 6 times of 6, with our floor holder 2 of 6. A pilot, 42 calls: `bench/RESULTS_R2.md`.
 - 101 generated hostile conversations, all pass: `.venv/bin/python bench/bench.py`, a few seconds, no phone needed.
-- 1265 tests: `.venv/bin/python -m pytest`.
+- 1320 tests: `.venv/bin/python -m pytest`.
 
 Setup is in the README under "Run it".

@@ -40,7 +40,27 @@ SHORT_ANSWER_ENDINGS = {"is", "was", "can", "could", "would", "do", "did", "does
 # "can you", "could I": a question that stopped after its first two words.
 QUESTION_STARTS = {"can", "could", "would", "will", "do", "did", "does", "should", "may"}
 
-WHOLE_BEFORE_THAT = {"was", "is", "repeat", "about", "do", "for", "mean", "what's", "whats", "spell", "catch"}
+WHOLE_BEFORE_THAT = {"was", "is", "repeat", "about", "do", "for", "mean", "what's", "whats", "spell", "catch",
+                     "before", "after", "like", "with", "of", "than", "all", "did", "see"}
+
+# Words a sentence does not stop on, by kind (bench/half_sentences.py counts what gets past them).
+# "There's…", "I've…", "they'd…": the verb is still to come.
+OPEN_CONTRACTIONS = {"i've", "i'd", "i'll", "we've", "we'd", "we'll", "we're", "you've", "you'd", "you'll", "you're",
+                     "they've", "they'd", "they'll", "they're", "he's", "he'd", "he'll", "she's", "she'd", "she'll",
+                     "there's", "what's", "where's", "who's", "it'd", "it'll"}
+OPEN_WORDS = {"if", "whether", "whose", "since", "until", "than", "into", "onto", "between", "during", "our", "their",
+              "every", "another", "has", "are", "were", "been", "tell"}
+# "I'm calling about…" is open; "what it's about" and "about?" are not.
+ASKING = {"what", "which", "when", "where", "who", "how", "why"}
+KNOWING = {"know", "sure", "say", "remember", "sorry", "so", "no", "forget", "forgot"}      # "I don't know when."
+# A subject and its verb end a sentence only when an earlier clause has already said the rest:
+# "that's all I have", "I think it is", "if I can". "And then I have…" has said nothing yet.
+SAID_ALREADY = {"all", "what", "that", "that's", "whatever", "everything", "anything", "think", "hope", "guess", "suppose",
+                "believe", "wish", "know", "as", "than", "one", "where", "how", "who", "said", "soon", "more", "like"}
+NEEDS_OBJECT = {"have", "need", "want", "wanted", "got", "should", "would", "will", "could", "can", "were", "has"}
+SUBJECTS = PRONOUN_SUBJECTS | {"i've", "we've", "you've", "they've", "he's", "she's"}
+LINKING = {"if", "whether", "and", "but", "so", "because", "what", "when", "that", "said", "which", "where", "while"}
+OWN_NOUNS = {"name", "birth", "date", "number", "account", "names"}     # "my date of birth…" waits for it
 
 UNITS = {
     "zero": 0, "oh": 0, "o": 0, "nought": 0, "one": 1, "two": 2, "three": 3,
@@ -130,11 +150,68 @@ def _asks_and_stops(toks: List[str]) -> bool:
     return len(toks) >= 2 and toks[-1] in ("you", "i", "we") and toks[-2] in QUESTION_STARTS
 
 
+SAID_TWICE = {"no", "yes", "yeah", "bye", "very", "that", "had", "ha", "okay", "ok", "really"}   # fluent callers double these
+
+
+def stammered(text: str) -> bool:
+    """A repeated word or first sound in what the recogniser wrote: "I I need", "m my", "th the".
+    Not numbers ("one one" is eleven or a phone number), not a word spelled out."""
+    toks = [t for t in tokens(text) if t not in FILLERS]
+    span = spelled_span(toks)
+    for i, (t, nxt) in enumerate(zip(toks, toks[1:])):
+        if t.isdigit() or t in UNITS or t in TENS or span and span[0] <= i < span[1]:
+            continue
+        if t == nxt and t not in SAID_TWICE and not (t in ("a", "p", "m")):
+            return True
+        if t not in ("a", "i", "o") and is_fragment(t) and len(t) < len(nxt) and nxt.startswith(t):
+            return True
+    return False
+
+
 def joined(parts) -> str:
     """Turns the recogniser ended inside one sentence, as that sentence: "I want to." "Die." is
     "I want to die", whatever full stops it put at the blocks."""
     cut = [re.sub(r"[.!?;,:\u2026\s]+$", "", x) for x in parts[:-1]] + list(parts[-1:])
     return " ".join(x for x in cut if x)
+
+
+def _ends_open(toks: List[str], asked: bool) -> Optional[bool]:
+    """True: the last word cannot end a sentence. False: it does here. None: the word says nothing."""
+    last, prev = toks[-1], toks[-2] if len(toks) > 1 else ""
+    before = set(toks[:-2])
+    if len(toks) >= 3 and last == "m" and prev in ("a", "p"):
+        return False                                       # "at ten a.m."
+    if last in OPEN_CONTRACTIONS:
+        return True
+    if last == "about":
+        return not (asked or before & (ASKING | {"that"}) or prev in ASKING)
+    if last == "any" and len(toks) > 1:
+        return not any(t == "not" or t.endswith("n't") or t == "without" for t in toks)
+    if last == "new":
+        return prev in ("a", "my", "the", "our", "your")
+    if last == "then":
+        return prev in ("and", "so", "but")
+    if last in ASKING and not asked:
+        return len(toks) > 1 and prev not in KNOWING
+    if prev in SUBJECTS and last in NEEDS_OBJECT and toks[0] not in ANSWER_OPENERS and not asked \
+            and (len(toks) >= 3 or last not in ("can", "will", "would", "could", "has")):
+        said = before & SAID_ALREADY or (last in ("can", "could", "should") and before & {"if", "when", "whenever", "wherever", "however"})
+        return not said
+    if last in ("we", "they", "he", "she", "you", "it") and prev in LINKING:
+        return not (asked and last != "it")                # "I was wondering if you…"; "Is that it?" is whole
+    if last in ("is", "was") and prev in ("this", "there") and before & {"if", "whether"}:
+        return True
+    if last in OPEN_WORDS and not asked:
+        if last in ("are", "been", "were", "has") and (toks[0] in ANSWER_OPENERS or before & SAID_ALREADY or prev in PRONOUN_SUBJECTS and last == "are"):
+            return None
+        return not (last == "since" and prev == "ever")
+    if last in OWN_NOUNS and (before | {prev}) & SPOKEN_FOR:
+        return False                                       # "a mistake on my account", not "my account…"
+    return None
+
+
+SPOKEN_FOR = PRONOUN_SUBJECTS - {"that", "this"} | OPEN_CONTRACTIONS | {"i'm", "it's", "can", "could", "is", "isn't", "need", "want", "change",
+                                                                      "check", "lost", "wrong", "right", "update"}
 
 
 def looks_unfinished(text: str) -> bool:
@@ -157,6 +234,9 @@ def looks_unfinished(text: str) -> bool:
             return False
     if _asks_and_stops(toks):
         return True
+    ends = _ends_open(toks, text.rstrip().endswith("?"))
+    if ends is not None:
+        return ends
     # Ellipsis after a pronoun subject ends a sentence: "that is all I need", "I think it is".
     # "my name is" (no pronoun before "is") still waits for the name.
     if last in ELLIPTIC_ENDINGS and len(body) >= 3 and toks[-2] in PRONOUN_SUBJECTS:

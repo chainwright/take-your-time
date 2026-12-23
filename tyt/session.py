@@ -29,11 +29,11 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import List, Optional
 
-from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor
+from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor, _norm
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
-from .normalize import (collapse, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
+from .normalize import (collapse, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS)
 from .receptionist import SCENARIOS, Call, Scenario, scenario_for, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
@@ -135,6 +135,15 @@ FINISHED_S = 2.5
 UNMARKED_S = 4.0
 CLOSE_S = 1.5
 BARE_NO_S = 3.0
+# Patience that learns. Once a held sentence has been finished after a block, or a sound or word has
+# been repeated, the receptionist waits longer after every finished-looking answer, for the rest of
+# the call. A caller who never does either keeps the times above.
+LEARNED_FINISHED_S = 4.0
+LEARNED_UNMARKED_S = 6.0
+# Rules read the end of a sentence, not its meaning. While the caller is quiet Claude is asked one
+# question, does this sentence stop halfway? (voice.ClaudeVoice.stops_halfway). If it does, the words
+# get this long, under the 15 s of "I'm still here". An answer that is late, or none, changes nothing.
+HALFWAY_S = 12.0
 # "nineteen… nineteen" at the end of a date of birth: a repeat of the year's first word is
 # how a block sounds as often as it is 1919 (our test call 21.12). Wait this long after the
 # caller's last word for the rest of the year before reading 1919 back; under the 15 s nudge.
@@ -287,6 +296,10 @@ class Session:
     _guard: bool = False         # the last thing said was sent guarded: stopping it is up to us
     _one_at: Optional[float] = None
     _foreseen: Optional[tuple] = None   # the standing words foresee() has already answered for
+    slower: bool = False         # this caller has blocked or repeated a sound: LEARNED_* from here on
+    halfway: int = 0             # times Claude said a sentence stops halfway
+    _halfway: str = ""           # the words it said that about
+    _halfway_asked: str = ""     # the words it was last asked about
     _line: tuple = (MENU_PROMPT, "coach")       # the last question, and who asked it
     _back: str = ""              # the stage the caller stepped out of
     _support_until: float = 0.0
@@ -391,7 +404,7 @@ class Session:
         if kind == "prompt":
             if self.just_wait and self.stage == "call" and self.call.stage == "dob":
                 self._time_words(msg.get("voicePrompt", ""), bool(msg.get("last", True)), now)
-            acts = self.floor.on_prompt(msg.get("voicePrompt", ""), msg.get("last", True), now)
+            acts = self._heard(msg.get("voicePrompt", ""), msg.get("last", True), now)
             return self._run(acts, now)
         if kind == "interrupt":
             return self._run(self.floor.on_interrupt(msg.get("utteranceUntilInterrupt", ""), now), now)
@@ -727,6 +740,56 @@ class Session:
         self.floor.hold(now, stay + 60.0)          # no "I'm still here" on top of this
         return out
 
+    def _heard(self, said: str, last: bool, now: float) -> List[Action]:
+        if self.stage == "call" and not self.slower:
+            before = self.floor.went_on
+            self.slower = stammered(said) and not self.floor.echo(said, now)
+            acts = self.floor.on_prompt(said, last, now)
+            self.slower = self.slower or self.floor.went_on > before
+            return acts
+        return self.floor.on_prompt(said, last, now)
+
+    def _open_answer(self, whole: str) -> bool:
+        """The receptionist's question is one that people answer in their own words: more may come."""
+        return self.early_close and self.stage == "call" and self._wanted_patience() == "long" \
+            and not self._date_said(whole) and not _asks_again(whole) and not self._is_grave(whole) and not own.urgent(whole) \
+            and not (self._at_anything_else() and _is_done(collapse(whole)))
+
+    def _date_said(self, whole: str) -> bool:
+        """A whole date of birth: nothing more is coming."""
+        return self.call.stage == "dob" and bool(parse_date(whole, self.today, self.us))
+
+    def _more_time(self, whole: str) -> float:
+        """Seconds of quiet this caller's finished-looking words need. 0: nothing asks for more."""
+        if not whole or not self._open_answer(whole):
+            return 0.0
+        if self._halfway and self._halfway == _norm(whole):
+            return HALFWAY_S
+        if self.slower:
+            return LEARNED_FINISHED_S if whole.rstrip()[-1:] in ".?!" else LEARNED_UNMARKED_S
+        return 0.0
+
+    def ask_halfway(self, now: float) -> Optional[tuple]:
+        """-> (the question, the caller's words) to ask Claude about, once per standing set of words;
+        None: nothing is open, the words still move, or the line already knows."""
+        f = self.floor
+        words = f.partial or (f.pending[0] if f.pending else "")
+        if not words or now - f.partial_at < AHEAD_S - 1e-6:
+            return None
+        whole = " ".join(f.buffer + [f.partial]).strip() if f.partial else words
+        if not self._open_answer(whole) or len(tokens(whole)) < 2 or self._halfway_asked == _norm(whole):
+            return None
+        if self._aside_kind(whole) or self._is_hollow(whole) or self._half(whole) or self.floor.unfinished(whole):
+            return None
+        self._halfway_asked = _norm(whole)
+        return f.asked, whole
+
+    def is_halfway(self, whole: str) -> None:
+        """Claude's yes. It counts only while these are still the caller's last words."""
+        self._halfway = _norm(whole)
+        self.halfway += 1
+        self.floor.wait_until(whole, self.floor.partial_at + HALFWAY_S)
+
     def _settle(self, whole: str) -> Optional[float]:
         """Seconds a still partial transcript must stand before the line answers it.
         None: leave the end of the turn to Relay."""
@@ -758,7 +821,7 @@ class Session:
             return None
         if self._at_anything_else() and _is_done(collapse(whole)):
             return BARE_NO_S if _is_bare_closing(collapse(whole)) else CLOSE_S
-        return FINISHED_S if whole.rstrip()[-1:] in ".?!" else UNMARKED_S
+        return self._more_time(whole) or (FINISHED_S if whole.rstrip()[-1:] in ".?!" else UNMARKED_S)
 
     def _linger(self, whole: str) -> float:
         """Silence a turn needs even after Relay has ended it."""
@@ -767,7 +830,7 @@ class Session:
         if self.stage == "call" and self.call is not None and self.call.stage == "dob" \
                 and year_repeat_at_end(whole):
             return YEAR_REPEAT_S
-        return 0.0
+        return self._more_time(whole)
 
     def _say(self, t: str, now: float, speaker: str = "coach", ring: bool = True, keep: bool = True) -> List[dict]:
         out: List[dict] = []
@@ -1664,6 +1727,8 @@ class Session:
             "felt": self.felts[-1] if self.felts else None,
             "keypad_id": bool(c and c.keypad_id),
             "readback_corrections": c.readbacks if c else 0,
+            "slower": self.slower,              # the line gave this caller more time after each answer
+            "halfway": self.halfway,
             "held_turns": sum(1 for e in self.floor.log if e.get("held")),
             "levels_done": self.levels_done,
             "stepped_out": self.stepped_out,

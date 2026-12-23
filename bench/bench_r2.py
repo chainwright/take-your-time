@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-os.environ.setdefault("TYT_VOICE", "scripted")        # the bench never calls a language model
+os.environ.setdefault("TYT_VOICE", "scripted")        # wording is scripted; arm D asks Claude one question (r2/server.py)
 
 from bench.r2 import audio as A                        # noqa: E402
 from bench.r2 import dry as D                          # noqa: E402
@@ -198,6 +198,10 @@ def cmd_run(a) -> None:
     if not host:
         sys.exit("give --public-host HOST (a tunnel to this machine's --port) or --tunnel")
     bench = Bench(host=host, token=secrets.token_urlsafe(16), clips=clips, log_path=out / "events.jsonl", auth_token=auth_token)
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        sys.exit("set ANTHROPIC_API_KEY: arm D is the shipped line, and that asks Claude whether a sentence stops halfway")
+    from tyt.voice import ClaudeVoice
+    bench.voice = ClaudeVoice()
     server = uvicorn.Server(uvicorn.Config(make_app(bench), host="127.0.0.1", port=a.port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
     clip_url = (lambda name: f"{a.clip_base.rstrip('/')}/{name}") if a.clip_base else \

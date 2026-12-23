@@ -231,7 +231,7 @@ def test_resume_after_a_dropped_connection_skips_what_was_seen():
 # ---------------------------------------------------------------- the reasons, in plain words
 
 class _S:
-    stage, call, today, us = "practice", None, None, True
+    stage, call, today, us, slower = "practice", None, None, True, False
 
 
 def test_reasons_read_as_plain_words():

@@ -57,8 +57,9 @@ def test_on_long_blocks_d_is_cut_into_less_often_than_c(full):
 
 def test_the_bench_can_show_where_the_layer_does_nothing(full):
     rows, s = full
-    # natural 3-s blocks: Twilio's own 5-s limit already covers them, D behaves as C
-    assert s["S_C_vs_D"]["only_a"] == s["S_C_vs_D"]["only_b"] == 0
+    # natural 3-s blocks: Twilio's own 5-s limit covers nearly all of them. D is never cut into where C
+    # is not; twice it holds a sentence C answered into
+    assert s["S_C_vs_D"]["only_b"] == 0 and s["S_C_vs_D"]["only_a"] == 2
     # a block after words that look finished: D replies into it exactly as C does
     cut_d = [r for r in rows if r["arm"] == "D" and r["set"] in ("L6", "L10") and r["cut_reply"]]
     assert cut_d and all(r["held"] == 0 for r in cut_d)

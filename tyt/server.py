@@ -348,6 +348,7 @@ async def bench_clip(name: str, t: str = "") -> Response:
 # number can run up (inbound minutes are paid for).
 # The whole line has two more: minutes a day for everyone together, and calls at once.
 CALL_CAP_S = float(os.environ.get("TYT_CALL_CAP_MIN", "30")) * 60
+HALFWAY_CAP = 40     # questions to Claude about one call's half-said sentences: a call has about a dozen turns
 CALLS_PER_DAY = int(os.environ.get("TYT_CALLS_PER_DAY", "10"))
 GLOBAL_MIN_PER_DAY = float(os.environ.get("TYT_GLOBAL_MIN_PER_DAY", "300"))
 MAX_CONCURRENT = int(os.environ.get("TYT_MAX_CONCURRENT", "3"))
@@ -537,6 +538,7 @@ async def relay(ws: WebSocket) -> None:
     ahead = Ahead(voice, voice_budget()) if voice is not None else None
     warm = None
     filler = getattr(app.state, "filler", None)
+    checks = {"left": HALFWAY_CAP if hasattr(voice, "stops_halfway") and os.environ.get("TYT_HALFWAY", "1") != "0" else 0, "tasks": set()}
     own = {"fill": None, "tasks": []}         # your own call: the model's scenario, and the wait for it
 
     def start_fill(said: str) -> None:
@@ -574,6 +576,15 @@ async def relay(ws: WebSocket) -> None:
                 await send_all(out)
             except (WebSocketDisconnect, RuntimeError) as e:
                 bench({"t": time.time(), "call": s.call_sid, "own": f"not sent: {type(e).__name__}"})
+
+    async def check_halfway(question: str, words: str) -> None:
+        """The caller is quiet: does Claude think the sentence stops halfway? Nobody waits for this."""
+        t0 = time.monotonic()
+        halfway = await voice.stops_halfway(question, words)
+        bench({"t": time.time(), "call": s.call_sid, "halfway": halfway, "ms": round((time.monotonic() - t0) * 1000)})
+        if halfway:
+            async with lock:
+                base.is_halfway(words)
 
     async def send_all(msgs):
         for m in msgs:
@@ -620,6 +631,12 @@ async def relay(ws: WebSocket) -> None:
                     ctx = s.foresee(now)
                     if ctx and ahead.start(Ctx(**ctx)):
                         bench({"t": time.time(), "call": s.call_sid, "ahead": "asked"})
+                    ask = base.ask_halfway(now) if checks["left"] > 0 else None
+                    if ask:
+                        checks["left"] -= 1
+                        task = asyncio.create_task(check_halfway(*ask))
+                        checks["tasks"].add(task)
+                        task.add_done_callback(checks["tasks"].discard)
 
     t = asyncio.create_task(ticker())
     try:
@@ -655,7 +672,7 @@ async def relay(ws: WebSocket) -> None:
         pass
     finally:
         t.cancel()
-        for task in own["tasks"] + ([own["fill"]] if own["fill"] is not None else []):
+        for task in list(checks["tasks"]) + own["tasks"] + ([own["fill"]] if own["fill"] is not None else []):
             task.cancel()
         forget_ear(s.call_sid)
         call_ended(s.call_sid)

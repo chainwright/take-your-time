@@ -32,7 +32,8 @@ from . import care
 from .floor import (FIRST_NUDGE_S, HOLD_ACK, NUDGE_1, NUDGE_2, NUDGE_2_TYPING, NUDGE_REPEAT,
                     PARTIAL_FINAL_S, REASK_S, REPEAT_NUDGE_S, SECOND_NUDGE_S)
 from .normalize import FILLERS, QUESTION_STARTS, TRAILING_INCOMPLETE, collapse, date_started, is_fragment, joined, parse_date, tokens
-from .session import BARE_NO_S, CLOSE_S, FINISHED_S, UNMARKED_S, _asks_again
+from .session import (BARE_NO_S, CLOSE_S, FINISHED_S, HALFWAY_S, LEARNED_FINISHED_S, LEARNED_UNMARKED_S, UNMARKED_S,
+                      _asks_again)
 
 log = logging.getLogger("tyt.trace")
 
@@ -194,6 +195,10 @@ def settle_why(wait: Optional[float], whole: str, s, dob: bool = False) -> str:
         return "asks to hear the question again"
     if dob:
         return "a full date"
+    if wait == HALFWAY_S:
+        return "stops halfway, Claude thinks"
+    if s.slower and wait in (LEARNED_FINISHED_S, LEARNED_UNMARKED_S):
+        return "reads finished, but this caller has stopped halfway before"
     if wait == UNMARKED_S:
         return "reads finished, but has no full stop"
     if wait == FINISHED_S:
@@ -485,8 +490,10 @@ class Watcher:
                 st.update(due=self._rel(f.partial_at + PARTIAL_FINAL_S),
                           rule=f"Relay decides when this turn ends. At {_secs(PARTIAL_FINAL_S)} the line takes the words itself.")
         elif f.pending:
+            wait = s._more_time(f.pending[0])
+            why = settle_why(wait, f.pending[0], s) if wait else "a bare \u201cno\u201d can go on"
             st = {"mode": "words", "since": self._rel(f.partial_at), "due": self._rel(f.pending[1]),
-                  "rule": f"A bare \u201cno\u201d can go on. If nothing more comes, the line answers at {_secs(BARE_NO_S)}."}
+                  "rule": f"{why[0].upper()}{why[1:]}. If nothing more comes, the line answers at {_secs(wait or BARE_NO_S)}."}
         elif s.stage == "disclose_offer" and f.hold_until <= now:
             st = {"mode": "quiet", "since": self._rel(f.agent_speaking_until),
                   "due": self._rel(getattr(s, "_disclose_until", None)),

@@ -26,6 +26,12 @@ the main run starts.
 Same receptionist script, same reply code, same speech-to-text and voice, scripted
 wording (no language model in the reply path). Only the two things under test change.
 
+**Changed on 23 December, after the pilot and before the main run.** Arm D is the line as it now ships.
+Besides holding unfinished turns it waits longer once a caller has blocked or repeated a sound, and it asks
+Claude whether a sentence stops halfway; a yes gives those words 12 s from the last one. The other arms, the
+gates and the verdict rule are as they were. The pilot's D rows were measured without this and are not pooled
+with the main run.
+
 | arm | Relay turn settings | reply rule |
 |---|---|---|
 | A `relay_default` | no `turnDetection` (speech-to-text silence ends the turn) | answer every finished turn |

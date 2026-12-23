@@ -7,7 +7,8 @@ GET  /r2/hush.wav     0.1 s of silence: how the session stops its own guarded an
 
 The WebSocket loop repeats the one in tyt/server.py (a lock, a ticker at the shipped rate)
 with one difference: the session comes from ArmCall, which sets the arm and logs the stage.
-Wording is scripted in every arm; no language model is called.
+Wording is scripted in every arm. Arm D asks Claude the shipped line's one question about standing words
+(does this sentence stop halfway?) when the bench has a voice; it never waits for the answer.
 """
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ class Bench:
     auth_token: str = ""                   # Twilio request signature; "" only in tests
     runs: Dict[str, dict] = field(default_factory=dict)   # run id -> {"arm": "C", ...}
     current: Optional[str] = None          # the run being dialled (one call at a time)
+    voice: Optional[object] = None         # has stops_halfway(question, words): arm D asks it, as tyt/server.py does
     legs: Dict[str, str] = field(default_factory=dict)    # run id -> the answering leg, once Relay is up
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -103,12 +105,28 @@ def make_app(bench: Bench) -> FastAPI:
             for m in msgs:
                 await ws.send_text(json.dumps(m))
 
+        checks = set()
+
+        async def check_halfway(question: str, words: str) -> None:
+            t0 = time.monotonic()
+            halfway = await bench.voice.stops_halfway(question, words)
+            bench.log({"t": time.time(), "run": call.run, "halfway": halfway, "took": round((time.monotonic() - t0) * 1000)})
+            if halfway:
+                async with lock:
+                    call.session.is_halfway(words)
+
         async def ticker() -> None:
             while call is None or call.session.stage != "over":
                 await asyncio.sleep(tick_s)
                 if call is not None:
                     async with lock:
-                        await send_all(call.tick(time.monotonic()))
+                        out = call.tick(time.monotonic())
+                        await send_all(out)
+                        ask = call.session.ask_halfway(time.monotonic()) if bench.voice and call.arm.layer and not out else None
+                    if ask:
+                        task = asyncio.create_task(check_halfway(*ask))
+                        checks.add(task)
+                        task.add_done_callback(checks.discard)
 
         t = asyncio.create_task(ticker())
         try:
@@ -131,6 +149,8 @@ def make_app(bench: Bench) -> FastAPI:
             pass
         finally:
             t.cancel()
+            for task in list(checks):
+                task.cancel()
             if call is not None:
                 bench.log({"t": time.time(), "run": call.run, "closed": True,
                            "summary": call.session.summary()})

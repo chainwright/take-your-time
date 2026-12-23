@@ -108,6 +108,7 @@ class Floor:
     taken: str = ""                   # transcript already acted on from a partial; Relay may repeat it
     answered_partial: bool = False    # the line replied to `taken`, not only held it as unfinished
     pending: Optional[Tuple[str, float]] = None   # (finished turn, second to answer it at)
+    went_on: int = 0                  # turns held as unfinished that the caller then finished
     # Words that are not an answer to the question on the table ("hold on", "I can't do this").
     # They are never held as an unfinished turn and never glued to a half-said answer.
     aside: Callable[[str], bool] = field(default=lambda t: False)
@@ -228,6 +229,9 @@ class Floor:
             self.echoes += 1 if last else 0
             return []                  # the line's own words: not a sound from the caller
         hollow = bool(text) and self.hollow(text)
+        if text and self.buffer and self.log and self.log[-1].get("held") and not self.log[-1].get("went_on"):
+            self.log[-1]["went_on"] = True      # a block, and then the rest of the sentence
+            self.went_on += 1
         if text and self.turn_from is None:
             self.turn_from = now
         self.last_caller_activity = now
@@ -291,6 +295,11 @@ class Floor:
             self.pending = (whole, spoke_at + need)
             return []
         return [self._act("reply", whole, now, from_partial)]
+
+    def wait_until(self, whole: str, at: float) -> None:
+        """The turn about to be answered is not: these words get until `at`."""
+        if self.pending and _norm(self.pending[0]) == _norm(whole):
+            self.pending = (self.pending[0], max(self.pending[1], at))
 
     def _spans(self, text: Optional[str], now: float) -> str:
         """The turn before with this one, if together they say what neither says alone."""
