@@ -92,7 +92,7 @@ TWILIO_AUTH_TOKEN=... PUBLIC_HOST=your.host .venv/bin/uvicorn tyt.server:app --p
 ```
 Point the number's voice webhook at `https://your.host/voice`.
 
-Any host with a public https address will do. The public line itself runs on an ordinary Mac behind a named Cloudflare tunnel, with a small Worker in front so its address never changes. `deploy/modal_app.py` puts it on [Modal](https://modal.com) as one always-warm container:
+Any host with a public https address will do. The public line itself runs on an ordinary Mac behind a named Cloudflare tunnel, with a small Worker in front so its address never changes. If the Mac doesn't answer, the Worker asks the caller to stay on and wakes a second copy on a free Render instance; that copy doesn't offer to remember anyone. `deploy/modal_app.py` puts it on [Modal](https://modal.com) as one always-warm container:
 ```
 modal secret create tyt-line PUBLIC_HOST=<workspace>--tyt.modal.run TWILIO_AUTH_TOKEN=... ANTHROPIC_API_KEY=... TYT_MODEL=claude-haiku-5-5
 modal secret create tyt-memory TYT_MEMORY_KEY=<a long random string>
