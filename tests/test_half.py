@@ -1,6 +1,6 @@
 """A phrase that may be half a sentence is held like half a date of birth.
 
-Review of 23.12: "I can't" [block] "make Thursday" got "Okay. I've stopped the practice call." after
+Before 23.12, "I can't" [block] "make Thursday" got "Okay. I've stopped the practice call." after
 2.5 s: the line did to the caller what they rang to practise surviving. And "I hurt myself playing
 football", said to the practice doctor, got the crisis words with no way back.
 """

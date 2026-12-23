@@ -1,4 +1,4 @@
-"""A block inside the date of birth (review: "…March nineteen" + block was read back as 2019)."""
+"""A block inside the date of birth ("…March nineteen" + block was once read back as 2019)."""
 from datetime import date
 
 from tyt.normalize import parse_date, date_started

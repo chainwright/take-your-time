@@ -42,7 +42,7 @@ from . import memory as mem
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
 # The fourth choice cost the line's own name and two words of "star ends the call". "Press star
-# at any time to stop" (review: "Star to stop" was heard as "Start a stop") puts
+# at any time to stop" ("Star to stop" was heard as "Start a stop") puts
 # four words back: the receptionist of a one-key call speaks about 17.5 s after pickup.
 INTRO = ("An AI practice line for people who stammer. "
          "Take all the time you need. Press star at any time to stop. "
@@ -108,7 +108,7 @@ RINGING = "Okay, ringing them now."
 # her mouth on every call it is a cued escape; known before the call it is a planned
 # accommodation). Once a session, and never to a caller the line remembers: they have heard
 # it. The keys still answer the question. Thirteen words, about 5.4 s, on the first call only
-# (review: a keypad choice up front cost 8 s of every call). TYT_KEYPAD_PLAN=0: the
+# (a keypad choice asked up front cost 8 s of every call). TYT_KEYPAD_PLAN=0: the
 # receptionist offers it with the question, as before.
 KEYPAD_PLAN = "If they ask your date of birth, you can type it, then hash."
 URGENT = own.URGENT_LINE
@@ -193,7 +193,7 @@ REAL_WAIT_S = 8.0        # after "Did you make the real call?" at the welcome-ba
 # Silence or any other key is a no and costs DISCLOSE_WAIT_S after the offer; nothing is asked
 # twice, nothing about it is kept, and the busier or same-again call is not offered it again.
 # The receptionist's answer is fixed text: never re-worded, never sent to the model. Her "take
-# the time you need" answers the caller's own words; unasked, review found that it reads
+# the time you need" answers the caller's own words; unasked, it reads
 # as a comment on the caller (receptionist.py, the missed-date line), so it is said nowhere else.
 DISCLOSE_LINE = {False: "I have a stammer, so I may take a little longer.",
                  True: "I stutter, so I may take a little longer."}      # a caller on a US number
@@ -1258,7 +1258,7 @@ class Session:
         """After the debrief's answers: the reflection, then one more go or the goodbye."""
         if self.calls_done >= 2:
             return self._finish(now, lead=self._reflect())
-        # One more go only with consent, one step at a time, never rude (research R§8 idea 3)
+        # One more go only with consent, one step at a time, never rude
         self.stage = "offer_level"
         self.offer = "busier" if self._step_up_fits() else "same"
         self.floor.unfinished = _offer_unfinished  # quick patience: a cut "y-" must not read as "no"

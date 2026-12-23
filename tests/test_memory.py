@@ -222,7 +222,7 @@ def test_a_call_chosen_at_the_real_call_question_goes_straight_to_it(memory):
 
 
 def test_a_one_or_two_before_the_real_call_question_is_the_menu_they_know(memory):
-    """Agent review 21.12: a returning caller pressing 1 for the pharmacy out of habit, during
+    """A returning caller pressing 1 for the pharmacy out of habit, during
     "Welcome back. Last time…", was taken as "yes, I made the real call"."""
     s = remembered(memory)
     assert said(s.handle(key("1"), 1.0)) == [ASK_WORRY] and s.scenario_key == "pharmacy" and s.real_call is None
@@ -459,7 +459,7 @@ def test_a_real_name_said_on_the_call_is_in_nothing_the_line_keeps_or_logs(memor
 
 
 def test_each_yes_to_the_real_call_adds_one_to_the_count_and_only_that(memory):
-    """Judge r2 (speech and language therapist): the real call is the outcome; the line kept no trace
+    """The real call is the outcome, and the line kept no trace
     of it. Now a yes adds one to a count in the record the caller already asked for. Only a count:
     not the day of it, not which call."""
     s = remembered(memory)

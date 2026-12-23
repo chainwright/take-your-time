@@ -64,7 +64,7 @@ def test_a_date_in_one_go_gets_no_figure_and_the_menu_works_after_it():
 
 
 def test_the_first_wait_can_be_heard_by_the_twentieth_second():
-    """Review: a caller who followed the page first felt the wait at second 82."""
+    """Before, a caller who followed the page first felt the wait at second 82."""
     from tyt.floor import WORDS_PER_SECOND
     asked = 1 + (len(JUST_WAIT.split()) + len(JUST_WAIT_ASK.split())) / WORDS_PER_SECOND
     assert asked + 1.5 + 2.5 + 6.0 <= 20                # the ring, half a date, six seconds of quiet

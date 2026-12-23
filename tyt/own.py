@@ -91,7 +91,7 @@ _URGENT = re.compile(
     rf"emergency services|emergency number|an emergency\b{_NOT_THAT}|(?:it's|it is|this is) emergency\b{_NOT_THAT}|"
     r"police(?! (?:check|certificate|clearance|report|reference))|fire brigade|fire service|fire department|on fire|a fire\b(?! (?:alarm|door|extinguisher|safety|risk))|"
     r"not breathing|(?:can't|cant|cannot|can not) breathe|heart attack|unconscious|overdosed?|choking|"
-    # review: these went to the front desk, "Someone will get back to you today"
+    # before, these went to the front desk, "Someone will get back to you today"
     r"gas (?:leak|smell)|smell(?:s|ing)? (?:of )?gas|carbon monoxide|co alarm|chest pains?|"
     rf"(?:having|has had|just had|is having) a stroke|signs of a stroke|seizure|(?:having|had) a fit|{_KIN}(?:'s| is)? fitting|"
     rf"(?:fell|fallen|has fallen) (?:\w+ )?and (?:hit|banged|cut) (?:his|her|my|their) head|"
@@ -159,7 +159,7 @@ _UNHANDLED_ASK = re.compile(r"\b(?:address|post ?code|zip|number|e-?mail|passwor
 # Nothing past the call itself: no guarantees, no advice.
 _PROMISE = re.compile(r"\b(?:guarantee\w*|promise\w*|definitely|for sure|100 ?%|percent|refund\w*|compensat\w*|"
                       r"free of charge|legal\w*|lawyer|diagnos\w*|dose|dosage|you should take|"
-                      # review: "Your results came back clear" passed every rail.
+                      # "Your results came back clear" once passed every rail.
                       # The words "results" or "approved" alone are fine; telling the caller an outcome is not.
                       r"results? (?:are|is|were|was|came back|have come back|look|looks) (?:all )?(?:clear|normal|fine|negative|positive|good|ok|okay)|"
                       r"came back (?:clear|normal|negative|positive|fine)|nothing to worry|no need to worry|all (?:fine|clear)|"

@@ -223,7 +223,7 @@ def looks_unfinished(text: str) -> bool:
         return True
     last = toks[-1]
     # A short answer that opens with yes/no is a whole answer even when it ends on
-    # "is" or "can": "Yes, it is." / "No, I can't." (review: the line held
+    # "is" or "can": "Yes, it is." / "No, I can't." (before, the line held
     # "Yes, it is." forever and the call stalled at the confirm step).
     # But "No, can I" / "No, I need" is a "no" followed by a sentence that has only begun.
     body = toks[1:] if toks[0] in ANSWER_OPENERS else toks
@@ -476,7 +476,7 @@ def _year(ch: List[_Chunk], today: date) -> Optional[int]:
         if v in CENTURY_STARTS:
             # "the third of March nineteen": a year that has begun, not 2019. Nobody says
             # their year of birth as a bare "nineteen" or "twenty"; a block after the
-            # century word is common (review: this was read back as 2019).
+            # century word is common (before, this was read back as 2019).
             return None
         if 0 <= v < 100 and not ch[0].ordinal:
             return 1900 + v if v > today.year % 100 else 2000 + v

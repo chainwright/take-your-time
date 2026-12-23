@@ -13,7 +13,7 @@ def _no_disclose_offer(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _keypad_in_the_question(monkeypatch):
-    """The same for the coach's keypad line before the ring (session.KEYPAD_PLAN, W7): the
+    """The same for the coach's keypad line before the ring (session.KEYPAD_PLAN): the
     tests and replays written before it hear the keypad in the receptionist's question.
     tests/test_keypad_plan.py turns it on."""
     monkeypatch.setenv("TYT_KEYPAD_PLAN", "0")

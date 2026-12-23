@@ -9,8 +9,8 @@ Before: every one of these was taken as the answer to the receptionist's questio
   help   ("I don't know what to say")      the role stops; the coach, in its own voice, offers
                                            a pause, to carry on, or to finish (keys or words)
   crisis (the short lexicon)
-                                           the role stops, the review's words, no offer of a
-                                           level; the line stays a while and then ends
+                                           the role stops, fixed words with the numbers, no
+                                           offer of a level; the line stays, and one goes back
 
 The line is not a therapist: no advice, no naming of feelings, none of the banned words.
 """
@@ -233,7 +233,7 @@ CRISIS = {
 }
 
 
-def test_the_crisis_words_are_the_reviewed_ones():
+def test_the_crisis_words_are_exactly_these():
     assert care.CRISIS == CRISIS and not any(check_wording(t) for t in CRISIS.values())
 
 
@@ -286,7 +286,7 @@ def test_the_crisis_path_stays_until_star_or_the_call_cap():
 
 
 def test_in_support_someone_who_speaks_is_answered_at_most_once_a_minute_and_star_ends_quietly():
-    """review: after one repeat of the numbers the line said nothing back, however often they spoke."""
+    """Before, after one repeat of the numbers the line said nothing back, however often they spoke."""
     s = at_dob()
     s.handle(p("I want to kill myself."), 30)
     assert said(s.handle(p("What was the number?"), 95)) == [care.SUPPORT_AGAIN[""]]
@@ -315,7 +315,7 @@ def test_every_line_of_this_path_passes_the_wording_list():
 
 # ------------------------------------------- a bare "hopeless": numbers once, the call stays theirs
 def test_hopeless_in_the_call_gives_the_numbers_and_one_carries_on():
-    """review: it took the crisis path and ended the practice."""
+    """Before, it took the crisis path and ended the practice."""
     s = Session(today=TODAY)
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)

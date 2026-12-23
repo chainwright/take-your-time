@@ -159,7 +159,7 @@ def test_the_general_front_desk_takes_a_message_and_asks_no_date_of_birth():
     "call 911", "the police, someone broke in", "there's a fire in the kitchen", "someone is hurt",
     "my friend took an overdose", "he's not breathing", "it's an emergency", "s s someone is b badly hurt",
     "my sister is talking about suicide", "my son is self-harming",
-    # review: these used to reach the front desk
+    # these used to reach the front desk
     "there's a gas leak in the flat", "I can smell gas", "the carbon monoxide alarm is going off",
     "my CO alarm keeps beeping", "my husband has chest pains", "I think my mum is having a stroke",
     "my son is having a seizure", "my gran fell and hit her head", "there's someone in my house",
@@ -627,7 +627,7 @@ def test_server_emergency_never_reaches_the_model(monkeypatch):
     "Your test came back negative.", "It's all fine.", "Your application was declined.",
 ])
 def test_the_other_end_tells_no_outcome(line):
-    """review: Claude's receptionist must not hand out results or decisions."""
+    """Claude's receptionist must not hand out results or decisions."""
     assert own._PROMISE.search(line)
 
 
