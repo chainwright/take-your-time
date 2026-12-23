@@ -82,12 +82,12 @@ def test_your_own_call_hears_it_with_ringing_them_now():
     assert s.call.stage == "dob" and ask == [DENTIST["ask_dob"]]
 
 
-def test_a_us_caller_hears_the_same_short_line():
+def test_a_us_caller_hears_the_same_short_line_with_the_key_they_call_pound():
     s = Session(today=TODAY, ring_url="https://h/ring.wav")
     s.handle({"type": "setup", "callSid": "CA1", "from": "+12125550100"}, 0)
     s.handle({"type": "dtmf", "digit": "1"}, 1)
     out = s.handle({"type": "dtmf", "digit": "#"}, 3)
-    assert said(out)[0] == KEYPAD_PLAN
+    assert said(out)[0] == KEYPAD_PLAN.replace("hash", "pound")
 
 
 def test_off_the_receptionist_offers_it_as_before(monkeypatch):
@@ -110,3 +110,20 @@ def test_the_first_call_costs_about_five_seconds_more_and_no_more():
     out = s.handle({"type": "dtmf", "digit": "#"}, t)
     assert said(out)[0] == KEYPAD_PLAN
     assert t + len(KEYPAD_PLAN.split()) / WORDS_PER_SECOND + RING_S <= 31.0
+
+
+def test_a_caller_on_a_us_number_hears_pound_everywhere():
+    """Heard on a live call of 23.12: "or pound to skip" about the worry, then "then hash" about the date."""
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1", "from": "+15551234567"}, 0)
+    heard, t = [], 1
+    for k in ("1", "1", "7"):
+        heard += said(s.handle({"type": "dtmf", "digit": k}, t))
+        t += 1
+    for k in range(5, 40):
+        heard += said(s.tick(float(k)))
+        if s.stage == "call":
+            break
+    for i, words in enumerate(("a refill please", "Sam Lee", "something", "something else", "I told you")):
+        heard += said(s.handle(p(words), 50 + 10 * i))
+    assert "pound" in " ".join(heard) and "hash" not in " ".join(heard).lower()

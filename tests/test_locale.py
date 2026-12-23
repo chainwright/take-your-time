@@ -50,7 +50,7 @@ def test_keypad_offer_and_missed_line_name_the_us_order():
     c = Call(scenario_for("pharmacy", us=True), today=TODAY, us=True)
     c.hear("I'd like to order my refill")
     ask = c.hear("Dana Harper")
-    assert "month, day, year, then hash" in ask
+    assert "month, day, year, then pound" in ask
     assert "month, day and year" in c.hear("[keypad] 12")
     assert c.hear("[keypad] 03041990") == "Thank you. That's March 4th, 1990?"
     for level in (1, 2):

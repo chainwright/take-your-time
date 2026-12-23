@@ -1250,7 +1250,7 @@ class Session:
         if not self._keypad_due():
             return []
         self._keypad_told = True
-        return self._say(KEYPAD_PLAN, now)
+        return self._say(KEYPAD_PLAN.replace("hash", self._hash_key()), now)
 
     def _offer_disclose(self, now: float) -> List[dict]:
         self.stage, self._disclose = "disclose_offer", "offered"
@@ -1346,7 +1346,7 @@ class Session:
         line = DISCLOSE_RINGING if self._disclose == "taken" else RINGING
         if self._keypad_due():
             self._keypad_told = True
-            line = KEYPAD_PLAN + " " + line
+            line = KEYPAD_PLAN.replace("hash", self._hash_key()) + " " + line
         out = self._say(line, now)
         at = now + len(line.split()) / WORDS_PER_SECOND
         more, rang = self._hand_to("receptionist", True)

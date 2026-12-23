@@ -191,7 +191,7 @@ class Call:
     def _line(self, name: str, **kw) -> str:
         line = LINES[2 if self.level == 2 else 1][name]
         if self.us:
-            line = line.replace("day, month, year", "month, day, year").replace("day, month and year", "month, day and year")
+            line = line.replace("day, month, year", "month, day, year").replace("day, month and year", "month, day and year").replace("then hash", "then pound")
         return line.format(**kw)
 
     def opening(self) -> str:
