@@ -1,6 +1,6 @@
 # Five minutes with Take Your Time
 
-## 1. Ring it (forty seconds, then as long as you like)
+## 1. Ring it (a minute, then as long as you like)
 **+1 (279) 256-3226**, any phone, no sign-up. Then press **0**.
 
 1. Someone asks for your date of birth. Make one up: say "the third of March, nineteen" and stop.
