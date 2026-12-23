@@ -349,6 +349,8 @@ async def _until_closed(ws: WebSocket) -> None:
 _LIVE: dict = {}         # CallSid -> when /voice let it in (monotonic); gone when its relay socket closes
 _USED: dict = {}         # day -> seconds of finished calls that day, all callers together
 LIVE_GRACE_S = 120.0     # a call let in whose socket never closed stops counting as live after its cap and this
+_OPENED: set = set()     # CallSids whose relay socket has opened
+OPEN_GRACE_S = 90.0      # a call let in whose socket never opened (hung up at once, answer lost on the way) stops counting after this
 # Twilio's From when the caller withholds their number. All of them are one caller for the daily cap:
 # otherwise withholding the number would be a way round it.
 WITHHELD = {"", "anonymous", "restricted", "unknown", "private", "blocked", "unavailable"}
@@ -383,8 +385,9 @@ def admit_call(sid: str, now: Optional[float] = None, today: Optional[str] = Non
     and fewer than TYT_MAX_CONCURRENT calls live. 0 switches either check off."""
     now = time.monotonic() if now is None else now
     day = today or time.strftime("%Y-%m-%d")
-    for k in [k for k, t0 in _LIVE.items() if now - t0 > CALL_CAP_S + LIVE_GRACE_S]:
+    for k in [k for k, t0 in _LIVE.items() if now - t0 > (CALL_CAP_S + LIVE_GRACE_S if k in _OPENED else OPEN_GRACE_S)]:
         del _LIVE[k]
+        _OPENED.discard(k)
     for d in [d for d in _USED if d != day]:
         del _USED[d]
     if GLOBAL_MIN_PER_DAY > 0 and _USED.get(day, 0.0) + sum(now - t0 for t0 in _LIVE.values()) >= GLOBAL_MIN_PER_DAY * 60:
@@ -398,6 +401,7 @@ def admit_call(sid: str, now: Optional[float] = None, today: Optional[str] = Non
 def call_ended(sid: str, now: Optional[float] = None, today: Optional[str] = None) -> None:
     """The relay socket closed: the call is no longer live, and its minutes count for the day."""
     t0 = _LIVE.pop(sid, None)
+    _OPENED.discard(sid)
     if t0 is None:
         return
     now = time.monotonic() if now is None else now
@@ -604,6 +608,8 @@ async def relay(ws: WebSocket) -> None:
                 ev["name"] = msg.get("name")
                 ev["info"] = msg.get("value") if msg.get("name") != "tokensPlayed" else None
             bench(ev)
+            if msg.get("type") == "setup":
+                _OPENED.add(str(msg.get("callSid", "")))
             if msg.get("type") == "setup" and warm is None and hasattr(voice, "warm"):
                 warm = asyncio.create_task(voice.warm())      # the greeting takes 15 s; the connection is open by then
             async with lock:

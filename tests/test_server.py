@@ -1,3 +1,4 @@
+import time
 import json
 import os
 
@@ -208,6 +209,32 @@ def test_calls_at_once_are_capped_and_a_slot_frees_when_a_call_ends(monkeypatch)
     assert "ConversationRelay" not in busy and "<Hangup/>" in busy and "in use" in busy
     srv.call_ended("CA01")
     assert "ConversationRelay" in _call(srv, c, "CA04", sig)
+
+
+def test_a_call_whose_socket_never_opened_gives_its_place_back(monkeypatch):
+    import tyt.server as srv
+    monkeypatch.setattr(srv, "_OPENED", {"CA2"})              # CA2 is talking, CA1 hung up before the socket opened
+    monkeypatch.setattr(srv, "MAX_CONCURRENT", 2)
+    assert srv.admit_call("CA1", 0.0) is None and srv.admit_call("CA2", 0.0) is None
+    assert srv.admit_call("CA3", 80.0) == srv.BUSY_TWIML
+    assert srv.admit_call("CA3", 91.0) is None                # CA1's place, not CA2's
+    assert srv.admit_call("CA4", 92.0) == srv.BUSY_TWIML and "CA2" in srv._LIVE
+
+
+def test_the_relay_socket_marks_its_call_as_opened(monkeypatch):
+    from fastapi.testclient import TestClient
+    import tyt.server as srv
+    monkeypatch.setenv("TYT_DEV", "1")
+    monkeypatch.setattr(srv, "_OPENED", set())
+    srv.admit_call("CA9")
+    with TestClient(srv.app).websocket_connect("/relay") as ws:
+        ws.send_json({"type": "setup", "callSid": "CA9", "from": "+12025550123"})
+        for _ in range(100):
+            if "CA9" in srv._OPENED:
+                break
+            time.sleep(0.02)
+        assert "CA9" in srv._OPENED
+    assert "CA9" not in srv._LIVE and "CA9" not in srv._OPENED
 
 
 def test_the_whole_line_has_a_daily_minute_cap(monkeypatch):
