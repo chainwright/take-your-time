@@ -90,7 +90,7 @@ SUPPORT_REPEAT_S = 300.0  # then SUPPORT_AGAIN every five minutes, so the open l
 _CANT = r"(?:can't|cant|cannot|can not)"
 _DONT = r"(?:don't|dont|do not)"
 _IM = r"(?:i'm|im|i am)"
-_LEAD = r"(?:(?:no|oh|sorry|um|uh|okay|ok|please|actually|look|honestly|i think|i'm sorry|but|and|so) )*"
+_LEAD = r"(?:(?:hi|hello|hey|no|oh|sorry|um|uh|okay|ok|please|actually|look|honestly|i think|i'm sorry|but|and|so) )*"
 
 # Searched anywhere in a clause. Narrow on purpose: "I can't go on Thursday" and "I'm hopeless
 # at phone calls" are ordinary things to say on this line.
@@ -148,7 +148,8 @@ _PAUSE_UNIT = (r"(?:wait|pause|hold on|hang on|bear with me|let me think|i need 
 _PAUSE = re.compile(rf"(?:{_FILL} )*{_PAUSE_UNIT}(?: (?:{_FILL}|{_PAUSE_UNIT}))*$")
 
 
-_ONLY_FILL = re.compile(r"(?:(?:no|oh|sorry|um|uh|okay|ok|please|actually|look|honestly|well|i'm sorry|i am sorry|but|and|so) ?)+")
+_ONLY_FILL = re.compile(r"(?:(?:no|oh|sorry|um|uh|okay|ok|please|actually|look|honestly|well|i'm sorry|i am sorry|but|and|so|"
+                        r"hi|hello|hey|hi there|good (?:morning|afternoon|evening)) ?)+")
 
 
 def _clauses(text: str) -> List[str]:
@@ -206,7 +207,7 @@ def half(text: str) -> Optional[str]:
         return "low"
     if _HALF_HELP.fullmatch(last) and len(clauses) == 1 and not text.rstrip().endswith("?"):
         return "help"
-    if _HALF_STOP.fullmatch(last) and all(_STOP_WEAK.fullmatch(c) or _HALF_STOP.fullmatch(c) for c in clauses):
+    if _HALF_STOP.fullmatch(last):     # whatever came before it: "My name is Sam. I can't…" goes on too
         return "stop"
     return None
 

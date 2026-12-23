@@ -57,6 +57,7 @@ def blocked(words, cut, gap, t0=40.0, relay=5.0):
 
 ORDINARY = ["I can't make it on Thursday", "Sorry I can't come on Friday", "I can't do it on Thursday morning",
             "I need help with my repeat prescription", "I want to stop a direct debit", "I can't go on Thursday",
+            "Hi I can't come in on Thursday", "Hello there I need help with a prescription",
             "I hurt myself playing football", "I wish I was better at this", "I have to stop taking the tablets", "I need to change my appointment"]
 
 
@@ -72,7 +73,16 @@ def test_a_block_anywhere_in_an_ordinary_sentence_never_stops_the_call(words, ga
         assert s.stage == "call", (cut, s.stage)
 
 
-@pytest.mark.parametrize("words", ["I can't.", "Sorry, I can't.", "I want to stop.", "I c c can't."])
+def test_a_greeting_before_it_changes_nothing():
+    """Live call of 23.12 (phone10): "Hi. I can't" was answered 0.8 s after it was said."""
+    for first in ("Hi. I can't.", "Hello, good morning. I can't.", "It's Sam Lee. I can't."):
+        s = at_reason()
+        assert said(s.handle(p(first), 40)) == [], first
+        (line,) = said(s.handle(p("Come in on Thursday."), 44.5))
+        assert "name" in line or "birth" in line
+
+
+@pytest.mark.parametrize("words", ["I can't.", "Hi. I can't.", "Sorry, I can't.", "I want to stop.", "I c c can't."])
 def test_nothing_more_after_half_a_sentence_gets_one_line_at_six_seconds_and_the_call_goes_on(words):
     s = at_name()
     s, out = run(standing(words), until=60, session=s)
