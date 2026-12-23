@@ -271,3 +271,8 @@ def test_daily_cap_keeps_no_reversible_hash():
     srv.over_daily_cap(n, day)
     plain = hashlib.sha256(f"{day}:{n}".encode()).hexdigest()
     assert all(k[1] != plain and n not in k[1] for k in srv._CALLS)
+
+
+def test_the_one_line_per_call_reaches_the_log():
+    import logging
+    assert logging.getLogger("tyt").isEnabledFor(logging.INFO) and logging.getLogger("tyt").handlers

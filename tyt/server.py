@@ -37,6 +37,9 @@ from .session import COACH_VOICE, INTRO, PATIENCE, Session, _env_voice
 from .voice import BUDGET_S as VOICE_BUDGET_S, Ahead, ClaudeVoice, Ctx
 
 log = logging.getLogger("tyt")
+if not log.handlers:                   # uvicorn sets up only its own loggers: without this the one line per call is dropped
+    log.addHandler(logging.StreamHandler())
+    log.setLevel(logging.INFO)
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
