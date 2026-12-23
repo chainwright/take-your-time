@@ -238,7 +238,7 @@ def test_hold_on_at_the_offer_waits_for_the_caller_not_the_clock():
 
 def test_stop_at_the_offer_steps_out_and_carry_on_asks_again():
     s, _ = offered()
-    out = s.handle(p("I want to stop."), 13.0)
+    out = s.handle(p("I want to stop now."), 13.0)
     assert said(out) == [care.STEP_OUT] and s.stage == "stepped_out"
     out = s.handle(key("1"), 20.0)
     assert said(out) == [f"Okay. {OFFER_UK}"] and s.stage == "disclose_offer"
@@ -256,7 +256,7 @@ def test_help_at_the_disclosure_explains_without_naming_the_speech():
 def test_crisis_words_at_the_disclosure_get_the_support_line():
     s, _ = taken()
     out = s.handle(p("I want to kill myself"), 30.0)
-    assert said(out) == [care.CRISIS] and s.stage == "support"
+    assert said(out) == [care.CRISIS[s._country()]] and s.stage == "support"
 
 
 def test_a_sound_that_cuts_the_offer_gets_it_asked_again_not_the_ring():

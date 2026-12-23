@@ -3,8 +3,13 @@
 It is a practice line, not a therapist. It notices a small set of plain phrases, stops the
 role-play, and hands the choice back: a pause, carry on, or finish. It gives no advice,
 names no feelings and makes no guess about the person. For the short crisis lexicon it
-says fixed words,
-offers nothing else, stays a while and ends.
+says fixed words with the numbers of people who can help, stays on the line until the caller
+hangs up, and leaves a way back: "I need to ring my GP about self-harm" is a call people
+dread too.
+
+A phrase that may be the first half of a sentence is not acted on at once. "I can't…" from
+someone who stammers is as often "I can't make Thursday" as it is "stop" (`half`): it is held
+like half a date of birth, and only after HALF_S with no more words does the line say anything.
 
 Everything here is a fixed sentence: nothing on this path is reworded by a model.
 """
@@ -36,29 +41,50 @@ HINTS = {
 BACK = "Okay. Back to the call."
 PAUSED = "Of course. I'll wait. Press one when you'd like to carry on."
 KEYS = "Press one to carry on, two for a pause, or star to finish."
-LOW_OUT = ("Okay. I've stopped the practice call. If you'd like someone to talk to, in the US you can call or "
-           "text 988; in the UK, Samaritans on 116 123. Press one to carry on, two for a pause, or star to finish.")
+HALF_S = 6.0              # after "I can't…" and no more words, this long from the last of them
+HALF_LINE = "I'm still here. Carry on when you're ready, or press star to stop."
+LOW_OUT = {"us": "Okay. I've stopped the practice call. If you'd like someone to talk to, call or text 988, any time. "
+                 "Press one to carry on, two for a pause, or star to finish.",
+           "uk": "Okay. I've stopped the practice call. If you'd like someone to talk to, Samaritans are on 116 123, any time. "
+                 "Press one to carry on, two for a pause, or star to finish.",
+           "": "Okay. I've stopped the practice call. If you'd like someone to talk to, in the US you can call or "
+               "text 988; in the UK, Samaritans on 116 123. Press one to carry on, two for a pause, or star to finish."}
+_LONG = "We've been on the line a long while, so I'll end this call here. You can call back any time. If you'd like someone to talk to, "
 # The call cap reached while stopped after LOW_OUT: the same numbers, and no real-call nudge (21.12)
-LOW_TIME_UP = ("We've been on the line a long while, so I'll end this call here. You can call back any time. "
-               "If you'd like someone to talk to, in the US call or text 988; in the UK, Samaritans on 116 123.")
+LOW_TIME_UP = {"us": _LONG + "call or text 988, any time.",
+               "uk": _LONG + "Samaritans are on 116 123, any time.",
+               "": _LONG + "in the US call or text 988; in the UK, Samaritans on 116 123."}
 
 # The line does not end a call on someone who has just said this: it stays
-# until they press star or hang up, or until the call cap (server.CALL_CAP_S) ends every call.
-CRISIS = ("It sounds like things are really hard right now. This line is a practice tool and can't support "
-          "you with that. In the US you can call or text 988; in the UK, Samaritans on 116 123. If you're "
-          "under eighteen in the UK, Childline is 0800 1111. Anywhere else, your local emergency number. If you're "
-          "in danger, call emergency services. "
-          "I'll stay on the line. Press star when you're ready to hang up.")
-SUPPORT_AGAIN = ("The numbers again. In the US, call or text 988. In the UK, Samaritans on 116 123, "
-                 "or Childline on 0800 1111 if you're under eighteen. I'm still on the line.")
-SUPPORT_STILL = ("I'll stay on the line. Press star when you're ready to hang up. The numbers once more: "
-                 "988 in the US, Samaritans on 116 123 in the UK, Childline on 0800 1111.")
-SUPPORT_TIME_UP = ("This line can only stay open so long, so the call ends here. The numbers once more: "
-                   "988 in the US, Samaritans on 116 123 in the UK, Childline on 0800 1111. "
-                   "You can call this line back any time.")
+# until they choose, or hang up, or until the call cap (server.CALL_CAP_S) ends every call.
+# The caller's own country first, and short: thirty seconds of numbers is too much to take in.
+_ALONE = "It sounds like things are really hard right now. This line is only for practice and can't support you with that. "
+_STAY = "I'll stay on the line. To go back to the practice, press one. To hang up, press star."
+CRISIS = {
+    "us": _ALONE + "Please call or text 988, any time. If you're in danger, call 911. " + _STAY,
+    "uk": _ALONE + ("Please ring Samaritans on 116 123, any time, or if you're under eighteen, Childline on 0800 1111. "
+                    "If you're in danger, call 999. ") + _STAY,
+    "": _ALONE + ("In the US, call or text 988. In the UK, ring Samaritans on 116 123, or if you're under eighteen, "
+                  "Childline on 0800 1111. Anywhere else, or if you're in danger, call your local emergency number. ") + _STAY,
+}
+_KEYS_BACK = "Press one to go back to the practice, or star to hang up."
+SUPPORT_AGAIN = {
+    "us": "I'm still on the line. The number again: call or text 988. " + _KEYS_BACK,
+    "uk": "I'm still on the line. The numbers again: Samaritans, 116 123. Childline, 0800 1111, if you're under eighteen. " + _KEYS_BACK,
+    "": "I'm still on the line. The numbers again. In the US, call or text 988. In the UK, Samaritans on 116 123, "
+        "or Childline on 0800 1111 if you're under eighteen. " + _KEYS_BACK,
+}
+_OPEN = "This line can only stay open so long, so the call ends here. "
+SUPPORT_TIME_UP = {
+    "us": _OPEN + "The number once more: call or text 988. You can call this line back any time.",
+    "uk": _OPEN + "The numbers once more: Samaritans on 116 123, Childline on 0800 1111. You can call this line back any time.",
+    "": _OPEN + ("The numbers once more: 988 in the US, Samaritans on 116 123 in the UK, Childline on 0800 1111. "
+                 "You can call this line back any time."),
+}
 SUPPORT_STAR = "Okay. You can call back any time."
 SUPPORT_STAY_S = 45.0     # quiet after the crisis words, so the numbers can be written down
-SUPPORT_REPEAT_S = 300.0  # then SUPPORT_STILL every five minutes, so the open line is not mistaken for a dead one
+SUPPORT_ANSWER_S = 60.0   # someone who speaks is answered, with the numbers, at most this often
+SUPPORT_REPEAT_S = 300.0  # then SUPPORT_AGAIN every five minutes, so the open line is not mistaken for a dead one
 
 # --------------------------------------------------------------------- what it listens for
 _CANT = r"(?:can't|cant|cannot|can not)"
@@ -71,9 +97,17 @@ _LEAD = r"(?:(?:no|oh|sorry|um|uh|okay|ok|please|actually|look|honestly|i think|
 _CRISIS = re.compile(
     r"\bkill(?:ing)? myself\b|\bsuicid|\bend(?:ing)? my (?:own )?life\b|\bend it all\b|\btake my (?:own )?life\b|"
     r"\b(?:want|wanna|going) to die\b|\bwanna die\b|\bwish i (?:was|were) dead\b|\bbetter off dead\b|"
-    rf"\b{_DONT} want to (?:live|be alive|be here any ?more)\b|\bself ?harm|\b(?:hurt|harm|cut)(?:ing)? myself\b|"
+    rf"\b{_DONT} want to (?:live|be alive|be here any ?more)\b|\bself ?harm|\bharm(?:ing)? myself\b|"
     r"\bno (?:reason|point) (?:to|in) liv(?:e|ing)\b|"
-    rf"\b{_CANT} go on(?: like this| any ?more| living)?$")
+    rf"\b{_CANT} go on (?:like this|any ?more|living)$")
+# "I hurt myself" is what a person tells a doctor about football, and "I can't go on…" may end in
+# "Thursday". Not enough for the crisis path, too much to pass over: once the caller has finished,
+# or has said no more for HALF_S, the role stops, the numbers are said, and one carries on.
+_HURT = r"\b(?:hurt|hurting|cut|cutting) myself\b"
+_ACCIDENT = re.compile(_HURT + r" (?:playing|shaving|cooking|gardening|falling|lifting|running|skiing|cycling|climbing|"
+                       r"training|moving|at (?:work|football|rugby|the gym|training)|"
+                       r"on (?:a|an|the|some|my) (?:broken )?(?:glass|tin|can|nail|fence|door|step|stairs|bike|ice))\b")
+_MAYBE_LOW = re.compile(rf"{_HURT}|\b{_CANT} go on$|\b(?:want|wanna|going|trying|tried) (?:to )?(?:kill|hurt|harm)$")
 # Said alone, "hopeless" may be about the call ("it's hopeless, I'll never get the words out") or
 # about more. It stops the role-play and gives the numbers once, but the call is the caller's to
 # carry on: before, it took the crisis path and ended the practice.
@@ -140,8 +174,45 @@ def _clauses(text: str) -> List[str]:
     return [c for c in (" ".join(part.split()) for part in " ".join(kept).split("|")) if c]
 
 
+def _maybe_low(clauses: List[str]) -> bool:
+    return any(_MAYBE_LOW.search(c) and not _ACCIDENT.search(c) for c in clauses)
+
+
+# "I can't" may be "I can't make Thursday"; "I need help" may be "I need help with my prescription".
+_HALF_STOP = re.compile(_LEAD + rf"(?:(?:i )?(?:just |really )?{_CANT}(?: do it)?|"
+                        r"(?:i )?(?:just |really )?(?:want|need|would like|'d like|wanna|have) to (?:stop|end)|i (?:would|'d) like to (?:stop|end))$")
+_HALF_HELP = re.compile(_LEAD + r"(?:help me|i need (?:some )?help|(?:can|could|will) (?:you|someone) help(?: me)?|"
+                        r"can i (?:get|have) (?:some )?help)$")
+
+
+def without_half(text: str) -> str:
+    """"I can't." [block] "Sam Lee.": the name is Sam Lee."""
+    parts = re.split(r"(?<=[.!?,;\u2026])\s+", text)
+    cut = max((k for k in range(1, len(parts)) if half(" ".join(parts[:k])) == "stop"), default=0)
+    return " ".join(parts[cut:])
+
+
+def half(text: str) -> Optional[str]:
+    """"stop", "help" or "low" when these words may be the first half of a sentence and the caller
+    is still in the middle of it; None when they are plainly finished, or are nothing of the kind.
+    The one place where the full stop proves nothing: the recogniser puts one after any block."""
+    if text.startswith("["):
+        return None
+    clauses = [c for c in _clauses(text) if not _ONLY_FILL.fullmatch(c)]
+    if not clauses or any(_CRISIS.search(c) for c in clauses):
+        return None
+    last = clauses[-1]
+    if _MAYBE_LOW.search(last) and re.search(r"(?:myself|go on|kill|hurt|harm)$", last):
+        return "low"
+    if _HALF_HELP.fullmatch(last) and len(clauses) == 1 and not text.rstrip().endswith("?"):
+        return "help"
+    if _HALF_STOP.fullmatch(last) and all(_STOP_WEAK.fullmatch(c) or _HALF_STOP.fullmatch(c) for c in clauses):
+        return "stop"
+    return None
+
+
 def signal(text: str) -> Optional[str]:
-    """"crisis", "low" (a bare "hopeless"), "pause", "stop", "help", "help?" (only words like "help me": ambiguous where
+    """"crisis", "low" (a bare "hopeless", "I hurt myself"), "pause", "stop", "help", "help?" (only words like "help me": ambiguous where
     the question on the table is "how can I help?"), or None for an ordinary turn."""
     if text.startswith("["):
         return None                       # a key press
@@ -150,7 +221,7 @@ def signal(text: str) -> Optional[str]:
         return None
     if any(_CRISIS.search(c) for c in clauses):
         return "crisis"
-    if any(_LOW.search(c) for c in clauses):
+    if any(_LOW.search(c) for c in clauses) or _maybe_low(clauses):
         return "low"
     if _PAUSE.fullmatch(" ".join(clauses)):
         return "pause"
@@ -174,6 +245,25 @@ _NOT_GO = re.compile(rf"\b(?:{_DONT}|not|no longer)\b.*\b(?:carry on|continue|go
 _GO = re.compile(r"\b(?:carry on|continue|go on|keep going|resume|go back|back to (?:the|it)|ready|yes|yeah|yep|one|try again|let's go)\b")
 _END = re.compile(r"\b(?:finish|finished|stop|end|done|bye|goodbye|quit|hang up|star|enough|leave)\b")
 _HOLD = re.compile(r"\b(?:pause|two|break|wait|moment|minute|second|hold on|hang on)\b")
+
+
+# What the caller may need to say to a doctor. Once the numbers have been said and they have chosen
+# to carry on, these words are part of the call; the rest of _CRISIS stops it every time.
+_ABOUT = re.compile(rf"\bself ?harm|{_HURT}|\bharm(?:ing)? myself\b")
+_ABOUT_ALSO = re.compile(r"\bsuicid")
+_BACK_TO_IT = re.compile(r"\bpracti[sc]|\b(?:carry on|go back)\b")
+
+
+def about_the_call(text: str, also: bool = False) -> bool:
+    """`also`: with "suicidal thoughts", which are said to a doctor too but stop the call each time."""
+    t = " ".join(_clauses(text))
+    return bool(_ABOUT.search(t) or also and _ABOUT_ALSO.search(t))
+
+
+def back_to_it(said: str) -> bool:
+    """After the crisis words only the key, or plain words for it: a "yes" there may answer anything."""
+    t = " ".join(_clauses(said))
+    return said == "[key] 1" or bool(_BACK_TO_IT.search(t)) and not re.search(rf"\b(?:{_DONT}|not|no|{_CANT})\b", t)
 
 
 def choice(said: str) -> Optional[str]:

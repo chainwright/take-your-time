@@ -426,7 +426,12 @@ class OtherEnd:
 
     def _end(self, bye: str) -> List[dict]:
         self.stage = "over"
-        return ([text(bye)] if bye else []) + [{"type": "end", "handoffData": json.dumps(self.summary())}]
+        return ([text(bye)] if bye else []) + [{"type": "end", "handoffData": json.dumps(self.counts())}]
+
+    def counts(self) -> dict:
+        """summary() without what the caller told the practice line: for the log and for Twilio."""
+        out = self.summary()
+        return {**out, "practice": self.inner.counts()} if "practice" in out else out
 
     def summary(self) -> dict:
         """Numbers only: who they waited for and when they spoke. Never what they said."""

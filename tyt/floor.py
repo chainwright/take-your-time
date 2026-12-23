@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional, Tuple
 
-from .normalize import looks_unfinished
+from .normalize import joined, looks_unfinished
 
 FIRST_NUDGE_S = 15.0      # STAMMA (link above): wait at least 15 s before saying anything
 NUDGE_AFTER_CLOSE_S = 1.0   # a nudge counted from the last word still leaves this much after Relay closes the turn
@@ -53,6 +53,8 @@ KEY_CUT_S = 0.5
 # what the line is saying right now (or said up to this long ago) are its own, not an answer.
 # Shorter ones are kept: "carry on", "press one", "yes" are things the line says and callers say back.
 ECHO_TAIL_S = 1.0
+SPAN_WORDS = 12
+SPAN_S = 40.0      # a block, the line's answer into it, and the rest of the sentence
 ECHO_MIN_WORDS = 3
 WORDS_PER_SECOND = 2.4    # estimate of our TTS speed, to know when we stopped
 
@@ -109,6 +111,16 @@ class Floor:
     # Words that are not an answer to the question on the table ("hold on", "I can't do this").
     # They are never held as an unfinished turn and never glued to a half-said answer.
     aside: Callable[[str], bool] = field(default=lambda t: False)
+    # Words that may be the first half of a sentence although they read as a whole one ("I can't…",
+    # "I need help…"): held like an unfinished turn. -> what they are if nothing follows: "turn", an
+    # ordinary answer; "act", an aside; anything else, a kind the session has words for (held_line).
+    half: Callable[[str], Optional[str]] = field(default=lambda t: None)
+    held_line: Callable[[str], Optional[str]] = field(default=lambda t: None)   # said instead of NUDGE_1
+    half_asked: bool = False          # that line has been said: the same words again are meant
+    # A block can fall inside words the line must not miss: "I wish I" is answered after 4 s, and then
+    # comes "was dead". The turn before is read together with this one, for those words only.
+    grave: Callable[[str], bool] = field(default=lambda t: False)
+    before: Tuple[str, float] = ("", -1e9)    # (the last words answered, when)
     # Words that are a sound from the caller and nothing more: "Sorry.", "Hi." before the
     # request. Not an answer, not the start of one. The line stays quiet and keeps waiting.
     hollow: Callable[[str], bool] = field(default=lambda t: False)
@@ -137,7 +149,7 @@ class Floor:
         self.saying = (self.saying + [text])[-3:]
         if not nudge:
             self.asked, self.asked_at, self.asked_until = text, now, now + dur
-            self.cut_at, self.reasked = None, False
+            self.cut_at, self.reasked, self.half_asked = None, False, False
             self.stopped_at, self.played = None, ""
         self.log.append({"t": now, "agent": text})
 
@@ -201,7 +213,7 @@ class Floor:
             if last:
                 tail = self.late_tail(rest)
                 self.taken, self.answered_partial = "", False
-                if tail:
+                if tail and not self._spans(rest, now):
                     self.log.append({"t": now, "late_tail": rest})
                     return []          # the end of the words already answered, not a new turn
             if rest is not None:
@@ -240,6 +252,19 @@ class Floor:
     def _turn_end(self, text: str, now: float, spoke_at: Optional[float], from_partial: bool = False) -> List[Action]:
         if text and now < self.agent_speaking_until:
             self.over_line += 1
+        spans = self._spans(text, now) if text else ""
+        if spans:
+            self.buffer.clear()
+            self.log.append({"t": now, "caller": spans, "held": False, "aside": True})
+            return [self._act("aside", spans, now, from_partial)]
+        so_far = joined(self.buffer + [text]) if text and self.buffer else text
+        if text and (self.half(text) or self.half(so_far)) and not self.half_asked:
+            self.buffer.append(text)
+            self.log.append({"t": now, "caller": text, "held": True, **({"from_partial": True} if from_partial else {})})
+            return []
+        if text and so_far != text and self.aside(so_far):
+            text = so_far              # "I want to" [block] "stop now": said in two turns, meant as one
+            self.buffer.clear()
         if text and self.aside(text):
             self.log.append({"t": now, "caller": text, "held": False, "aside": True})
             return [self._act("aside", text, now, from_partial)]
@@ -267,8 +292,23 @@ class Floor:
             return []
         return [self._act("reply", whole, now, from_partial)]
 
+    def _spans(self, text: Optional[str], now: float) -> str:
+        """The turn before with this one, if together they say what neither says alone."""
+        if not self.before[0] or not text or now - self.before[1] > SPAN_S:
+            return ""
+        now_said = joined(self.buffer + [text])
+        if self.grave(now_said) or self.half(now_said) or self.grave(text) or self.half(text):
+            return ""                  # these words say it by themselves: the usual way
+        whole = joined([self.before[0]] + self.buffer + [text])
+        return whole if self.grave(whole) else ""
+
     def _act(self, kind: str, text: str, now: float, early: bool = False) -> Action:
         at, self.turn_from = (now if self.turn_from is None else self.turn_from), None
+        if kind != "reply" or text.startswith("["):
+            self.before = ("", -1e9)
+        else:
+            old = self.before[0] if now - self.before[1] <= SPAN_S else ""
+            self.before = (" ".join(re.sub(r"[.!?;,:\u2026]+", " ", f"{old} {text}").split()[-SPAN_WORDS:]), now)   # two blocks, three pieces
         return Action(kind, text, early=early, at=at)
 
     def on_interrupt(self, spoken_before_cut: str, now: float) -> List[Action]:
@@ -434,6 +474,15 @@ class Floor:
             due = NUDGE_REPEAT
         if due is None:
             return []
+        if due == NUDGE_1 and self.buffer:
+            whole = joined(self.buffer)
+            kind = self.half(whole) or self.half(self.buffer[-1])
+            if kind in ("turn", "act"):      # nothing followed: these words were the whole of it
+                self.buffer.clear()
+                return [self._act("reply" if kind == "turn" else "aside", whole, now)]
+            line = self.held_line(whole) if kind else None
+            if line:
+                due, self.half_asked = line, True
         n = self.nudges_given + 1
         start = self.silence_started
         self.agent_said(due, now, nudge=True)

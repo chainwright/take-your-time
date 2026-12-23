@@ -49,7 +49,8 @@ def test_full_pharmacy_call_with_blocks():
     assert "busier receptionist" in out[0]                  # harder level offered, not forced
     out = s.handle(p("no thanks"), 135)
     assert out[-1]["type"] == "end"
-    summ = json.loads(out[-1]["handoffData"])
+    assert json.loads(out[-1]["handoffData"]) == {"ended": "done", "completed": True, "bridge": None}
+    summ = s.summary()
     assert summ == {"scenario": "pharmacy", "completed": True, "worry": "impatient", "prediction": 7, "happened": "no",
                     "said_it": "yes", "real_call": None, "after": None, "felt": "better",
                     "requests": 0, "keypad_id": False, "readback_corrections": 0, "held_turns": 2, "levels_done": 1,

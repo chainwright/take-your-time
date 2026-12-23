@@ -89,11 +89,11 @@ _NOT_THAT = r"(?! (?:appointment|dentist|dental|plumber|repair|locksmith|vet|ele
 _URGENT = re.compile(
     r"\b(?:999|911|nine nine nine|nine one one|ambulance|paramedics?|"
     rf"emergency services|emergency number|an emergency\b{_NOT_THAT}|(?:it's|it is|this is) emergency\b{_NOT_THAT}|"
-    r"police|fire brigade|fire service|fire department|on fire|a fire\b(?! (?:alarm|door|extinguisher|safety|risk))|"
+    r"police(?! (?:check|certificate|clearance|report|reference))|fire brigade|fire service|fire department|on fire|a fire\b(?! (?:alarm|door|extinguisher|safety|risk))|"
     r"not breathing|(?:can't|cant|cannot|can not) breathe|heart attack|unconscious|overdosed?|choking|"
     # review: these went to the front desk, "Someone will get back to you today"
     r"gas (?:leak|smell)|smell(?:s|ing)? (?:of )?gas|carbon monoxide|co alarm|chest pains?|"
-    r"(?:having|has had|just had|is having) a stroke|signs of a stroke|seizure|fitting|"
+    rf"(?:having|has had|just had|is having) a stroke|signs of a stroke|seizure|(?:having|had) a fit|{_KIN}(?:'s| is)? fitting|"
     rf"(?:fell|fallen|has fallen) (?:\w+ )?and (?:hit|banged|cut) (?:his|her|my|their) head|"
     r"(?:someone|somebody|a man|a woman|someone's|somebody's) (?:is )?(?:in|inside|breaking into) (?:my|the|our) (?:house|flat|home)|"
     rf"{_KIN}(?:'s)? (?:is |has |has been |been |was |got )?(?:badly |seriously )?(?:hurt|injured|collapsed)|"
@@ -105,10 +105,19 @@ _URGENT = re.compile(
 _NOT_URGENT = re.compile(r"\b(?:101|one oh one|non emergency)\b")
 
 
-def urgent(said: str) -> bool:
-    """Words about an emergency: the line does not rehearse, it says to call for help now."""
+# Said inside a practice call these are an account, a year or a report number, not a call for help.
+# Words about hurting oneself have their own path there (tyt/care.py).
+_ONLY_IN_ASKING = re.compile(r"999|911|nine nine nine|nine one one|police|suicid\w*|self harm\w*|"
+                             r"(?:hurt|harm|cut|kill)(?:ing)? \w+sel(?:f|ves)|(?:end|take) my (?:own )?life")
+
+
+def urgent(said: str, called: bool = True) -> bool:
+    """Words about an emergency: the line does not rehearse, it says to call for help now.
+    `called`: the words answer "who do you need to ring?"; False inside one of the practice calls."""
     t = " ".join(tokens(collapse(said or "")))
     hits = [m.group(0) for m in _URGENT.finditer(t)]
+    if not called:
+        hits = [h for h in hits if not _ONLY_IN_ASKING.fullmatch(h)]
     if not hits:
         return False
     # "the police about my neighbour's noise, on 101" is not an emergency; "police" beside

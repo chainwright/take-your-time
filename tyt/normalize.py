@@ -130,6 +130,13 @@ def _asks_and_stops(toks: List[str]) -> bool:
     return len(toks) >= 2 and toks[-1] in ("you", "i", "we") and toks[-2] in QUESTION_STARTS
 
 
+def joined(parts) -> str:
+    """Turns the recogniser ended inside one sentence, as that sentence: "I want to." "Die." is
+    "I want to die", whatever full stops it put at the blocks."""
+    cut = [re.sub(r"[.!?;,:\u2026\s]+$", "", x) for x in parts[:-1]] + list(parts[-1:])
+    return " ".join(x for x in cut if x)
+
+
 def looks_unfinished(text: str) -> bool:
     """True when a turn probably stopped inside a block, not at its end."""
     toks = [t for t in tokens(text) if t not in FILLERS]

@@ -179,7 +179,7 @@ async def after(request: Request) -> Response:
     if not isinstance(typed, str) or not typed:
         return Response(HANGUP_TWIML, media_type="application/xml")
     v = bridge.allow(caller, typed, bridge.own_number())
-    log.info("bridge %s call %s to %s", v.reason, str(form.get("CallSid") or "-")[:40],
+    log.info("bridge %s to %s", v.reason,
              bridge.tag(v.e164) if v.e164 else "-")
     if not v.ok:
         return Response(HANGUP_TWIML, media_type="application/xml")
@@ -638,5 +638,6 @@ async def relay(ws: WebSocket) -> None:
         w.end(time.monotonic())
         if ahead is not None:
             ahead.close()
-        log.info("call %s summary %s relay %s voice %s", s.call_sid, json.dumps(s.summary()),
+        # no call id and nothing the caller told us: the id leads to their number in the Twilio console
+        log.info("call summary %s relay %s voice %s", json.dumps(s.counts()),
                  json.dumps(s.diagnostics()), json.dumps(ahead.counts() if ahead is not None else {}))

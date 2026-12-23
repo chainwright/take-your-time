@@ -31,7 +31,7 @@ from typing import Awaitable, Callable, Optional
 from . import care
 from .floor import (FIRST_NUDGE_S, HOLD_ACK, NUDGE_1, NUDGE_2, NUDGE_2_TYPING, NUDGE_REPEAT,
                     PARTIAL_FINAL_S, REASK_S, REPEAT_NUDGE_S, SECOND_NUDGE_S)
-from .normalize import FILLERS, QUESTION_STARTS, TRAILING_INCOMPLETE, collapse, date_started, is_fragment, parse_date, tokens
+from .normalize import FILLERS, QUESTION_STARTS, TRAILING_INCOMPLETE, collapse, date_started, is_fragment, joined, parse_date, tokens
 from .session import BARE_NO_S, CLOSE_S, FINISHED_S, UNMARKED_S, _asks_again
 
 log = logging.getLogger("tyt.trace")
@@ -184,7 +184,7 @@ def settle_why(wait: Optional[float], whole: str, s, dob: bool = False) -> str:
     kind = care.signal(whole) if whole else None
     if kind == "pause":
         return "asks for a moment"
-    if kind in ("stop", "help", "help?", "crisis"):
+    if kind in ("stop", "help", "help?", "low", "crisis"):
         return "asks to stop or for help"
     if wait == CLOSE_S:
         return "\u201cthat's all\u201d after \u201canything else?\u201d"
@@ -361,6 +361,7 @@ class Watcher:
         if e.get("aside"):
             what = care.signal(said)
             why = {"pause": "Asked for a moment: the line waits and says nothing.",
+                   "low": "Words that may be about more than the call: the numbers of people who can help, and one key to carry on.",
                    "crisis": "Words that sound like a crisis: the line gives the numbers of people who can help.",
                    }.get(what, "Asked to stop or for help: the coach steps in.")
             self._add(now, "decide", verdict="aside", text=_clip(said), wait=_r(wait), reason=why)

@@ -47,7 +47,7 @@ def texts(out):
 
 
 # ---------------------------------------------------------------- stop: the role steps aside
-@pytest.mark.parametrize("words", ["I can't do this.", "I want to stop.", "This is too much.", "Sorry, I can't.",
+@pytest.mark.parametrize("words", ["I can't do this.", "I want to stop now.", "This is too much.", "Sorry, I can't do this.",
                                    "I'm panicking.", "Stop. Please stop.", "It's too hard.", "I give up."])
 def test_an_upset_caller_stops_the_role_and_gets_three_ways_on(words):
     s = at_dob()
@@ -74,7 +74,7 @@ def test_one_carries_on_from_the_same_question_without_a_ring():
 @pytest.mark.parametrize("words", ["Carry on.", "Yes, carry on.", "Continue, please.", "I'm ready.", "Go on."])
 def test_carry_on_can_be_said(words):
     s = at_dob()
-    s.handle(p("I want to stop."), 30)
+    s.handle(p("I want to stop now."), 30)
     assert said(s.handle(p(words), 40)) == [care.BACK, DOB_Q]
 
 
@@ -141,7 +141,7 @@ def test_ordinary_requests_are_not_signals(words):
     ("Sorry, just a minute.", "pause"), ("Bear with me.", "pause"), ("I need a break.", "pause"), ("Wait.", "pause"),
     ("Can you give me a minute?", "pause"), ("I don't know what to say.", "help"), ("What do I say?", "help"),
     ("I'm stuck.", "help"), ("Help.", "help?"), ("Can you help me?", "help?"),
-    ("I want to kill myself.", "crisis"), ("I can't go on.", "crisis"), ("I just want to end it all", "crisis"),
+    ("I want to kill myself.", "crisis"), ("I can't go on.", "low"), ("I can't go on like this.", "crisis"), ("I hurt myself", "low"), ("I hurt myself playing football", None), ("I just want to end it all", "crisis"),
     ("it's hopeless", "low"), ("I feel hopeless", "low"), ("sometimes I think about suicide", "crisis"), ("I've been self-harming", "crisis")])
 def test_signals(words, kind):
     assert care.signal(words) == kind
@@ -218,15 +218,30 @@ def test_at_how_can_i_help_a_bare_can_you_help_me_stays_in_the_call():
 
 
 # --------------------------------------------------------------------------- crisis
-CRISIS = ("It sounds like things are really hard right now. This line is a practice tool and can't support "
-          "you with that. In the US you can call or text 988; in the UK, Samaritans on 116 123. If you're "
-          "under eighteen in the UK, Childline is 0800 1111. Anywhere else, your local emergency number. "
-          "If you're in danger, call emergency services. I'll stay on the line. Press star when you're ready "
-          "to hang up.")
+CRISIS = {
+    "us": ("It sounds like things are really hard right now. This line is only for practice and can't support you with that. "
+           "Please call or text 988, any time. If you're in danger, call 911. "
+           "I'll stay on the line. To go back to the practice, press one. To hang up, press star."),
+    "uk": ("It sounds like things are really hard right now. This line is only for practice and can't support you with that. "
+           "Please ring Samaritans on 116 123, any time, or if you're under eighteen, Childline on 0800 1111. "
+           "If you're in danger, call 999. "
+           "I'll stay on the line. To go back to the practice, press one. To hang up, press star."),
+    "": ("It sounds like things are really hard right now. This line is only for practice and can't support you with that. "
+         "In the US, call or text 988. In the UK, ring Samaritans on 116 123, or if you're under eighteen, Childline on "
+         "0800 1111. Anywhere else, or if you're in danger, call your local emergency number. "
+         "I'll stay on the line. To go back to the practice, press one. To hang up, press star."),
+}
 
 
 def test_the_crisis_words_are_the_reviewed_ones():
-    assert care.CRISIS == CRISIS and not check_wording(CRISIS)
+    assert care.CRISIS == CRISIS and not any(check_wording(t) for t in CRISIS.values())
+
+
+@pytest.mark.parametrize("caller,country", [("+15551234567", "us"), ("+447700900123", "uk"), ("+353861234567", ""), ("", "")])
+def test_the_numbers_are_the_callers_own_country_first(caller, country):
+    s = at_dob()
+    s.caller = caller
+    assert said(s.handle(p("I want to kill myself."), 30)) == [CRISIS[country]]
 
 
 @pytest.mark.parametrize("where", ["call", "debrief", "happened", "stepped_out", "worry", "predict"])
@@ -246,16 +261,16 @@ def test_crisis_words_stop_everything_and_no_level_is_offered(where):
         if where == "stepped_out":
             s.handle(p("I can't do this."), 25)
     out = s.handle(p("I can't go on. I want to end it all."), t)
-    assert said(out) == [CRISIS] and s.stage == "support"
+    assert said(out) == [CRISIS[""]] and s.stage == "support"
     assert not [m for m in out if m.get("type") == "end"]
-    said_by = t + len(CRISIS.split()) / 2.4
+    said_by = t + len(CRISIS[""].split()) / 2.4
     s, out = run([], until=said_by + care.SUPPORT_STAY_S - 1, session=s)
     assert texts(out) == []                                    # it stays, and it does not nudge
     s, out = run([], until=said_by + care.SUPPORT_STAY_S + 1, session=s)
-    assert texts(out) == [care.SUPPORT_STILL] and s.stage == "support"
+    assert texts(out) == [care.SUPPORT_AGAIN[""]] and s.stage == "support"
     assert not [m for _, m in out if m.get("type") == "end"]   # it never ends the call itself
-    assert "988" in care.SUPPORT_STILL and "116 123" in care.SUPPORT_STILL and "0800 1111" in care.SUPPORT_STILL
-    assert "real call" not in care.SUPPORT_STILL and "Press one" not in care.SUPPORT_STILL
+    again = care.SUPPORT_AGAIN[""]
+    assert "988" in again and "116 123" in again and "0800 1111" in again and "real call" not in again
 
 
 def test_the_crisis_path_stays_until_star_or_the_call_cap():
@@ -263,19 +278,21 @@ def test_the_crisis_path_stays_until_star_or_the_call_cap():
     s.handle(p("I want to kill myself."), 30)
     s, out = run([], until=30 + 29 * 60, session=s)
     stills = texts(out)
-    assert stills and set(stills) == {care.SUPPORT_STILL} and s.stage == "support"
+    assert stills and set(stills) == {care.SUPPORT_AGAIN[""]} and s.stage == "support"
     assert not [m for _, m in out if m.get("type") == "end"]
     out = s.time_up(30 * 60)                                   # the server's call cap ends every call
-    assert said(out) == [care.SUPPORT_TIME_UP] and out[-1]["type"] == "end"
-    assert "0800 1111" in care.SUPPORT_TIME_UP and "real call" not in care.SUPPORT_TIME_UP
+    assert said(out) == [care.SUPPORT_TIME_UP[""]] and out[-1]["type"] == "end"
+    assert "0800 1111" in care.SUPPORT_TIME_UP[""] and "real call" not in care.SUPPORT_TIME_UP[""]
 
 
-def test_in_support_words_get_the_numbers_once_more_and_star_ends_quietly():
+def test_in_support_someone_who_speaks_is_answered_at_most_once_a_minute_and_star_ends_quietly():
+    """review: after one repeat of the numbers the line said nothing back, however often they spoke."""
     s = at_dob()
     s.handle(p("I want to kill myself."), 30)
-    assert said(s.handle(p("What was the number?"), 60)) == [care.SUPPORT_AGAIN]
-    assert s.handle(p("Okay."), 75) == []
-    out = s.handle(key("*"), 80)
+    assert said(s.handle(p("What was the number?"), 95)) == [care.SUPPORT_AGAIN[""]]
+    assert s.handle(p("Okay."), 110) == []
+    assert said(s.handle(p("Are you there?"), 160)) == [care.SUPPORT_AGAIN[""]]
+    out = s.handle(key("*"), 180)
     assert said(out) == [care.SUPPORT_STAR] and out[-1]["type"] == "end" and "real call" not in care.SUPPORT_STAR
 
 
@@ -290,8 +307,8 @@ def test_the_summary_counts_and_never_quotes():
 
 
 def test_every_line_of_this_path_passes_the_wording_list():
-    for line in (care.STEP_OUT, care.BACK, care.PAUSED, care.KEYS, care.CRISIS, care.SUPPORT_AGAIN,
-                 care.SUPPORT_STILL, care.SUPPORT_TIME_UP, care.SUPPORT_STAR, *care.HINTS.values()):
+    for line in (care.STEP_OUT, care.BACK, care.PAUSED, care.KEYS, care.HALF_LINE, *care.CRISIS.values(), *care.SUPPORT_AGAIN.values(),
+                 *care.LOW_OUT.values(), *care.LOW_TIME_UP.values(), *care.SUPPORT_TIME_UP.values(), care.SUPPORT_STAR, *care.HINTS.values()):
         assert not check_wording(line), line
         assert not any(w in line.lower() for w in ("anxi", "panic", "upset", "feel", "diagnos", "therap")), line
 
@@ -306,8 +323,8 @@ def test_hopeless_in_the_call_gives_the_numbers_and_one_carries_on():
     s.handle(key("7"), 3)                      # how sure
     s.handle(p("repeat prescription"), 10)
     out = s.handle(p("It's hopeless."), 20)
-    assert said(out) == [care.LOW_OUT] and s.stage == "stepped_out" and s.ended != "support"
-    assert "988" in care.LOW_OUT and "116 123" in care.LOW_OUT
+    assert said(out) == [care.LOW_OUT[""]] and s.stage == "stepped_out" and s.ended != "support"
+    assert "988" in care.LOW_OUT[""] and "116 123" in care.LOW_OUT[""]
     out = s.handle(key("1"), 30)
     assert s.stage == "call" and s.call.stage == "name"
 
@@ -315,7 +332,7 @@ def test_hopeless_in_the_call_gives_the_numbers_and_one_carries_on():
 def test_hopeless_after_the_call_is_not_taken_as_how_it_went():
     s, _, _ = to_debrief()
     out = s.handle(p("Honestly, hopeless."), 200)
-    assert said(out) == [care.LOW_OUT] and s.stage == "stepped_out" and s.felts == []
+    assert said(out) == [care.LOW_OUT[""]] and s.stage == "stepped_out" and s.felts == []
 
 
 def test_the_crisis_words_still_take_the_crisis_path():
@@ -323,7 +340,7 @@ def test_the_crisis_words_still_take_the_crisis_path():
     s.handle({"type": "setup", "callSid": "CA1"}, 0)
     s.handle(key("1"), 1)
     out = s.handle(p("I feel hopeless and I want to die."), 5)
-    assert said(out) == [care.CRISIS] and s.stage == "support"
+    assert said(out) == [care.CRISIS[""]] and s.stage == "support"
 
 
 def test_the_call_cap_after_hopeless_gives_the_numbers_not_the_real_call():
@@ -335,9 +352,9 @@ def test_the_call_cap_after_hopeless_gives_the_numbers_not_the_real_call():
     s.handle(p("repeat prescription"), 10)
     s.handle(p("It's hopeless."), 20)
     out = s.time_up(30 * 60)
-    assert said(out) == [care.LOW_TIME_UP] and out[-1]["type"] == "end"
-    assert "real call" not in care.LOW_TIME_UP and "988" in care.LOW_TIME_UP and "116 123" in care.LOW_TIME_UP
-    assert not check_wording(care.LOW_TIME_UP)
+    assert said(out) == [care.LOW_TIME_UP[""]] and out[-1]["type"] == "end"
+    assert "real call" not in care.LOW_TIME_UP[""] and "988" in care.LOW_TIME_UP[""] and "116 123" in care.LOW_TIME_UP[""]
+    assert not check_wording(care.LOW_TIME_UP[""])
 
 
 def test_the_call_cap_after_a_plain_stop_is_still_the_usual_line():

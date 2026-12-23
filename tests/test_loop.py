@@ -278,7 +278,7 @@ def test_crisis_words_at_each_new_question_go_to_the_support_line(where):
     if where == "said_it":
         s.handle(p("Partly."), 60)
     assert s.stage == where
-    assert said(s.handle(p("I want to kill myself"), 70)) == [care.CRISIS] and s.stage == "support"
+    assert said(s.handle(p("I want to kill myself"), 70)) == [care.CRISIS[""]] and s.stage == "support"
 
 
 def test_stop_at_the_worry_question_steps_out_with_its_own_hint():
@@ -400,7 +400,7 @@ def test_second_call_asks_only_if_it_happened_this_time_and_compares_the_two():
     assert said(out) == ["The first time it didn't happen. This time it partly happened. You still got it done. "
                          "That's the part to take into the real call. If you can, try it today. Bye for now."]
     assert out[-1]["type"] == "end"
-    summ = json.loads(out[-1]["handoffData"])
+    summ = s.summary()
     assert summ["levels_done"] == 2 and summ["happened"] == "partly" and summ["said_it"] == "yes"
     assert s.felts == ["better", "same"]
 

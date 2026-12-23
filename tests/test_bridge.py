@@ -150,13 +150,13 @@ def test_after_dials_an_allowed_number(monkeypatch):
 
 
 
-def test_after_log_names_the_call_and_never_the_number(monkeypatch, caplog):
+def test_after_log_says_what_happened_and_never_who(monkeypatch, caplog):
     c = _client(monkeypatch)
     with caplog.at_level("INFO", logger="tyt"):
         c.post("/after", data={"From": US, "CallSid": "CA" + "0" * 32,
                                "HandoffData": json.dumps({"bridge_number": "2127361234"})})
     line = [r.getMessage() for r in caplog.records if r.getMessage().startswith("bridge ")]
-    assert line and ("CA" + "0" * 32) in line[0]
+    assert line and line[0].startswith("bridge ok to ") and "CA0" not in line[0]      # the id leads to the number
     assert "2127361234" not in line[0] and US not in line[0] and US[2:] not in line[0]
 
 @pytest.mark.parametrize("hand", [
