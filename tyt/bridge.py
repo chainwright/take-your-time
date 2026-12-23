@@ -7,6 +7,8 @@ something a stranger chose. Everything here is deny-by-default:
 - the number typed must be in the caller's own country, and an ordinary one: no premium, no
   shared-cost, no personal-numbering, no directory enquiries, no Caribbean or Pacific +1 codes;
 - emergency numbers are never dialled by the line: the caller is told to hang up and call them;
+  so are the helplines and short numbers of either country (988, 116 123, 111, 101…), which work from
+  any phone and should see the caller, not this line's hop;
 - one bridge per caller a day, and a small cap for the whole line a day;
 - the line's own number is refused, so it cannot ring itself.
 
@@ -23,6 +25,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 EMERGENCY = {"911", "999", "112", "000", "1911", "1999", "1112"}
+DIAL_YOURSELF = {"988", "1988", "111", "101", "105", "119", "116123", "116111", "08001111", "211", "311", "411", "511", "711", "811"}
 
 # +1 area codes that are not US or Canada (Caribbean, Atlantic and Pacific NANP members) and the
 # non-geographic codes where the caller cannot know the price: toll-fraud's usual targets.
@@ -46,7 +49,7 @@ PER_LINE_DAY = int(os.environ.get("TYT_BRIDGES_PER_DAY", "20"))
 @dataclass(frozen=True)
 class Verdict:
     ok: bool
-    reason: str                  # ok | emergency | anonymous | format | foreign | premium | self | cap
+    reason: str                  # ok | emergency | yourself | anonymous | format | foreign | premium | self | cap
     e164: Optional[str] = None
 
 
@@ -68,6 +71,8 @@ def check(caller: str, typed: str, own_number: str = "") -> Verdict:
     digits = "".join(c for c in (typed or "") if c.isdigit())
     if digits in EMERGENCY:
         return Verdict(False, "emergency")
+    if digits in DIAL_YOURSELF:
+        return Verdict(False, "yourself")
     cc = _country(caller)
     if cc is None:
         return Verdict(False, "anonymous")
@@ -128,6 +133,14 @@ def allow(caller: str, typed: str, own_number: str = "", now: Optional[float] = 
     return v
 
 
+def give_back(caller: str, now: Optional[float] = None) -> None:
+    """Nobody answered: that was not the caller's one connected call of the day."""
+    day = _day(now)
+    for k in ((day, caller), (day, "")):
+        if _USED.get(k, 0) > 0:
+            _USED[k] -= 1
+
+
 def on() -> bool:
     """The bridge to the real number is off unless TYT_BRIDGE=1."""
     return os.environ.get("TYT_BRIDGE") == "1"
@@ -157,10 +170,38 @@ def tag(e164: str) -> str:
     return hmac.new(key, ("tyt-bridge:" + e164).encode(), hashlib.sha256).hexdigest()[:10]
 
 
-def dial_twiml(e164: str, caller_id: str, timeout_s: int = 30, limit_s: int = 1800) -> str:
-    """Connect and step out: no record, no transcription, no stream on this leg."""
+def aloud(e164: str) -> str:
+    """The number as people say it, in groups, so a wrong key is heard before a stranger's phone rings."""
+    if e164.startswith("+1"):
+        n = e164[2:]
+        groups = [n[:3], n[3:6], n[6:]]
+    else:
+        n = "0" + e164[3:]
+        groups = [n[:5], n[5:8], n[8:]]
+    return ", ".join(" ".join(g) for g in groups if g)
+
+
+# What the caller hears when the real call did not go through. Before, there was nothing after <Dial>:
+# a busy surgery sounded like being hung up on, by the line that was built against exactly that.
+NO_ANSWER = {
+    "busy": "That number is busy right now. It happens. You can ring this line again when you want another go.",
+    "no-answer": "Nobody picked up. It happens. You can ring this line again when you want another go.",
+    "failed": "That call didn't go through. Check the number, and ring this line again when you want another go.",
+}
+
+
+def rang_twiml(status: str) -> str:
+    line = NO_ANSWER.get(status)
+    said = f'<Say voice="Polly.Joanna-Neural">{line}</Say>' if line else ""
+    return f'<?xml version="1.0" encoding="UTF-8"?><Response>{said}<Hangup/></Response>'
+
+
+def dial_twiml(e164: str, caller_id: str, timeout_s: int = 45, limit_s: int = 7200, action: str = "") -> str:
+    """Connect and step out: no record, no transcription, no stream on this leg. Two hours, because a
+    bank's queue can take one; the limit is there so a forgotten call does not run all day."""
     return (
         '<?xml version="1.0" encoding="UTF-8"?><Response>'
-        f'<Dial callerId="{caller_id}" timeout="{int(timeout_s)}" timeLimit="{int(limit_s)}" answerOnBridge="true">'
+        f'<Dial callerId="{caller_id}" timeout="{int(timeout_s)}" timeLimit="{int(limit_s)}" answerOnBridge="true"'
+        + (f' action="{action}"' if action else "") + ">"
         f"<Number>{e164}</Number></Dial></Response>"
     )

@@ -205,6 +205,7 @@ from tyt.session import (BRIDGE_ASK, BRIDGE_GIVE_UP, BRIDGE_GO, BRIDGE_NO, BRIDG
                          BRIDGE_WAIT_S, Session)
 
 CALLER_US = "+12127361234"
+CALLER_UK = "+447700900123"
 REAL = "2125550199"[:3] + "7365678"        # 212 736 5678: an ordinary New York number
 
 
@@ -290,6 +291,9 @@ def test_nine_then_the_number_then_pound_connects_and_only_the_handoff_carries_i
     out, t = _type(s, REAL)
     assert out == []                                   # typing is silent
     out = s.handle(_k("#"), t)
+    assert _said(out) == ["That's 2 1 2, 7 3 6, 5 6 7 8. Press one to connect, or two to type it again."] and _end(out) is None
+    assert [m for m in out if m["type"] == "text"][0]["_private"] is True
+    out = s.handle(_k("1"), t + 8)
     assert _said(out) == [BRIDGE_GO]
     hand = _end(out)
     assert hand["bridge_number"] == REAL and hand["bridge"] == "connected"
@@ -332,7 +336,8 @@ def test_a_retry_that_is_right_still_connects(on):
     _, t = _type(s, "21273")
     s.handle(_k("#"), t)
     _, t = _type(s, REAL, t + 1)
-    assert _end(s.handle(_k("#"), t))["bridge_number"] == REAL
+    s.handle(_k("#"), t)
+    assert _end(s.handle(_k("1"), t + 8))["bridge_number"] == REAL
 
 
 def test_silence_after_the_offer_is_a_no(on):
@@ -447,7 +452,8 @@ def test_the_session_handoff_dials_through_after(monkeypatch, on):
     s, _ = _practice()
     s.handle(_k("9"), 115)
     _, t = _type(s, REAL)
-    hand = [m for m in s.handle(_k("#"), t) if m["type"] == "end"][0]["handoffData"]
+    s.handle(_k("#"), t)
+    hand = [m for m in s.handle(_k("1"), t + 8) if m["type"] == "end"][0]["handoffData"]
     c = _client(monkeypatch)
     r = c.post("/after", data={"From": CALLER_US, "HandoffData": hand})
     assert "<Number>+12127365678</Number>" in r.text and "record" not in r.text.lower()
@@ -488,3 +494,72 @@ def test_log_tag_needs_the_secret(monkeypatch):
     monkeypatch.setenv("TYT_MEMORY_KEY", "two")
     assert b.tag(n) != one
     assert one != hashlib.sha256(("tyt-bridge:" + n).encode()).hexdigest()[:10]
+
+
+# --- the number is heard before it is dialled, and an unanswered call is not a dead line ------
+
+def _read_back(on_number=REAL, number=CALLER_US):
+    s, _ = _practice(number=number)
+    s.handle(_k("9"), 115)
+    _, t = _type(s, on_number)
+    return s, _said(s.handle(_k("#"), t)), t
+
+
+def test_two_types_it_again_and_silence_never_rings_anyone(on):
+    s, _, t = _read_back()
+    assert _said(s.handle(_k("2"), t + 8)) == [BRIDGE_ASK.format(key="pound")]
+    _, t2 = _type(s, "2127361234", t + 15)
+    s.handle(_k("#"), t2)
+    assert _end(s.handle(_k("1"), t2 + 8))["bridge_number"] == "2127361234"
+    s, _, t = _read_back()
+    heard, end = [], None
+    for k in range(1, 120):
+        out = s.tick(t + k)
+        heard += _said(out)
+        end = end or _end(out)
+    assert heard[0].startswith("That's 2 1 2") and len(heard) == 2 and "bridge_number" not in end and end["bridge"] == "declined"
+
+
+@pytest.mark.parametrize("words,rings", [("Yes.", True), ("No.", False), ("Um, that was my number", None)])
+def test_words_at_the_read_back(on, words, rings):
+    s, _, t = _read_back()
+    out = s.handle(_p(words), t + 8)
+    assert (rings is None and _end(out) is None and s.stage == "bridge_number") or \
+        (rings is not None and ("bridge_number" in _end(out)) is rings)
+
+
+def test_a_uk_number_is_read_the_way_it_is_said():
+    assert b.aloud("+441214960123") == "0 1 2 1 4, 9 6 0, 1 2 3"
+
+
+def test_the_number_read_back_stays_out_of_the_log_and_the_transcript(on):
+    from tyt import server
+    s, _, t = _read_back()
+    m = [x for x in s._bridge_check(t + 5) if x["type"] == "text"][0]
+    assert "2 1 2" in m["token"] and "2 1 2" not in server.loggable(m)
+    assert "2 1 2" not in json.dumps(s.transcript) and "2 1 2" not in json.dumps(s.floor.log)
+
+
+@pytest.mark.parametrize("caller,typed", [(US, "988"), (US, "211"), (CALLER_UK, "111"), (CALLER_UK, "116123"), (CALLER_UK, "08001111")])
+def test_helplines_are_for_the_caller_to_dial(caller, typed):
+    assert b.check(caller, typed, OWN).reason == "yourself"
+
+
+@pytest.mark.parametrize("status,words", [("busy", "busy right now"), ("no-answer", "Nobody picked up"), ("failed", "didn't go through"),
+                                          ("completed", ""), ("canceled", "")])
+def test_a_real_call_that_never_began_is_said_and_not_counted(monkeypatch, status, words):
+    """Before, nothing followed <Dial>: a busy surgery sounded like being hung up on."""
+    c = _client(monkeypatch)
+    r = c.post("/after", headers={"host": "tyt.test"}, data={"From": US, "HandoffData": json.dumps({"bridge_number": "2127361234"})})
+    assert 'action="https://tyt.test/rang"' in r.text and 'timeLimit="7200"' in r.text
+    assert not b.offerable(US)
+    r = c.post("/rang", data={"From": US, "DialCallStatus": status})
+    assert r.text.endswith("<Hangup/></Response>") and (words in r.text if words else "<Say" not in r.text)
+    assert b.offerable(US) is bool(words)
+
+
+def test_rang_wants_twilios_signature(monkeypatch):
+    c = _client(monkeypatch)
+    monkeypatch.delenv("TYT_DEV", raising=False)
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "x")
+    assert c.post("/rang", data={"From": US, "DialCallStatus": "busy"}).status_code == 403

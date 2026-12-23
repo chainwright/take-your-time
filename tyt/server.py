@@ -183,7 +183,24 @@ async def after(request: Request) -> Response:
              bridge.tag(v.e164) if v.e164 else "-")
     if not v.ok:
         return Response(HANGUP_TWIML, media_type="application/xml")
-    return Response(bridge.dial_twiml(v.e164, caller), media_type="application/xml")
+    return Response(bridge.dial_twiml(v.e164, caller, action=f"https://{host}/rang" if host else ""), media_type="application/xml")
+
+
+@app.post("/rang")
+async def rang(request: Request) -> Response:
+    """Twilio asks here once the real call is over. If it never began, the caller is told so."""
+    host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
+    form = dict(await request.form())
+    if os.environ.get("TYT_DEV") != "1":
+        from twilio.request_validator import RequestValidator  # type: ignore
+        if not RequestValidator(os.environ["TWILIO_AUTH_TOKEN"]).validate(
+                signed_url(request, host), form, request.headers.get("X-Twilio-Signature", "")):
+            return Response(status_code=403)
+    status = str(form.get("DialCallStatus", ""))
+    if status in bridge.NO_ANSWER:
+        bridge.give_back(str(form.get("From", "")))
+    log.info("bridge ended: %s", status if status in bridge.NO_ANSWER or status in ("completed", "answered", "canceled") else "other")
+    return Response(bridge.rang_twiml(status), media_type="application/xml")
 
 
 def signed_url(request: Request, host: str) -> str:
@@ -270,6 +287,11 @@ BENCH_LOG = os.environ.get("TYT_BENCH_LOG")   # bench R: one JSON line per Relay
 
 
 BENCH_TEXT = os.environ.get("TYT_BENCH_TEXT") == "1"   # words only on bench runs; a real caller's words are never written
+
+
+def loggable(m: dict) -> Optional[str]:
+    """The words of a message, for the timing log and the trace: a number the caller typed is not among them."""
+    return "[the number, read back]" if m.get("_private") else m.get("token")
 
 
 def bench(event: dict) -> None:
@@ -546,7 +568,7 @@ async def relay(ws: WebSocket) -> None:
             if not out:
                 bench({"t": time.time(), "call": s.call_sid, "own": "nothing to say", "stage": s.stage})
             for m in out:
-                bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"),
+                bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": loggable(m),
                        **{k: m[k] for k in ("interruptible", "preemptible") if k in m}})
             try:
                 await send_all(out)
@@ -569,8 +591,10 @@ async def relay(ws: WebSocket) -> None:
                 bench({"t": time.time(), "call": s.call_sid, "voiced": m["token"],
                        "scripted": m["token"] == ctx.get("line"), "ms": ms,
                        **ahead.last})
+            shown = {**m, "token": loggable(m)}
+            m.pop("_private", None)
             await ws.send_text(json.dumps(m))
-            w.sent(m, time.monotonic(), ctx.get("line") if ctx else None, ms)
+            w.sent(shown, time.monotonic(), ctx.get("line") if ctx else None, ms)
             if wait is not None:
                 own["tasks"].append(asyncio.create_task(hand_over(wait)))
 
@@ -588,7 +612,7 @@ async def relay(ws: WebSocket) -> None:
                 out = s.time_up(now) if now - began >= CALL_CAP_S else s.tick(now)
                 w.after(now)
                 for m in out:
-                    bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"), "tick": True})
+                    bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": loggable(m), "tick": True})
                 await send_all(out)
                 if ahead is not None and not out:
                     # the caller's words have stopped moving: ask for the reply's wording now,
@@ -617,7 +641,7 @@ async def relay(ws: WebSocket) -> None:
                 out = s.handle(msg, now)
                 w.after(now, msg)
                 for m in out:
-                    bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": m.get("token"),
+                    bench({"t": time.time(), "call": s.call_sid, "out": m.get("type"), "token": loggable(m),
                            **({"config": {k: m[k] for k in ("language", "session") if k in m}}
                               if m.get("type") == "config" else {})})
                 await send_all(out)

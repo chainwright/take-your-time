@@ -1,15 +1,14 @@
 # Five minutes with Take Your Time
 
-## 1. Ring it (two minutes)
-**+1 (279) 256-3226**, any phone, no sign-up.
+## 1. Ring it (forty seconds, then as long as you like)
+**+1 (279) 256-3226**, any phone, no sign-up. Then press **0**.
 
-1. Press **1** for the pharmacy. Any date of birth will do; none of it is saved.
-2. Answer the two questions about what worries you with a key each, or press hash (pound) to skip.
-3. Ask for your prescription and give a name.
-4. When she asks your date of birth, say "the third of March, nineteen" and stop. After 6 seconds she says she's still there. Stay quiet as long as you like.
-5. Say "eighty five". She puts the halves together and reads the whole date back.
+1. Someone asks for your date of birth. Make one up: say "the third of March, nineteen" and stop.
+2. Stay quiet. After 6 seconds she says she's still there. Stay quiet as long as you like.
+3. Say "eighty five". She puts the halves together and reads the whole date back. Say "yes".
+4. The line tells you how long you stopped, and when Relay said your turn was over. These are the seconds of your own call. Zero is not read out in the menu, and nowhere else does the line mention how long anyone stopped.
 
-Afterwards the line asks whether the thing you were worried about happened. Press **star** at any moment to stop.
+A whole practice call (two minutes): press **1** for the pharmacy. Answer the two questions about what worries you with a key each, or press hash (pound) to skip. Ask for your prescription, give a name, then the date. Afterwards the line asks whether the thing you were worried about happened. Press **star** at any moment to stop.
 
 Another two minutes: press **4** and describe a call you have been putting off, in a few words. The person who answers is written while it rings.
 

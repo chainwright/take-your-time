@@ -88,6 +88,13 @@ BYE_HARD_AFTER = "It can wait until you choose. You can call back any time. Bye 
 MENU_PROMPT = ("Press one for a pharmacy, two for a doctor's appointment, three for a bank, "
                "or four to practise your own call.")
 MENU = {"1": "pharmacy", "2": "doctor", "3": "bank", "4": "own"}
+# Key 0, not read out in the menu: only the hard bit of the call, a date of birth with a stop in it, for
+# someone who wants to hear the line wait before anything else. It is the one place where the line says
+# how long a caller stopped, because here that is what they pressed the key to find out. It says what it
+# measured on this call, never a figure from a script.
+JUST_WAIT = "Make up a date of birth. Stop halfway, for as long as you like."
+JUST_WAIT_ASK = "Hello. Your date of birth, please?"
+JUST_WAIT_NEXT = "Press one, two or three for a whole practice call, four for your own, or zero to do that again."
 MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "pharmacy",
               "doctor": "doctor", "gp": "doctor", "appointment": "doctor",
               "bank": "bank", "card": "bank",
@@ -147,10 +154,12 @@ BRIDGE_OFFER = ("One more thing. If you'd like to make the real call now, press 
                 "I'll connect you and step out. I won't listen and I won't record. Or just hang up.")
 BRIDGE_ASK = "Type their number, then the {key} key."
 BRIDGE_ASK_AGAIN = "Type their number on the keypad, then the {key} key. Or press star to stop."
+BRIDGE_CHECK = "That's {number}. Press one to connect, or two to type it again."
 BRIDGE_GO = "Connecting you now. You've just practised this. Good luck."
 BRIDGE_NO = {
     "format": "That number looks incomplete. Type it again, then the {key} key.",
     "emergency": "I can't connect that one. If it's an emergency, hang up and dial {emergency} yourself now.",
+    "yourself": "That one works from any phone, so hang up and dial it yourself now. Bye for now.",
     "foreign": "I can only connect ordinary numbers in your own country. This one is yours to dial. Bye for now.",
     "premium": "I can only connect ordinary numbers in your own country. This one is yours to dial. Bye for now.",
     "self": "That's this line's own number. Bye for now.",
@@ -252,6 +261,11 @@ class Session:
     afters: List[Optional[int]] = field(default_factory=list)   # the rating after each call, if a number
     felts: List[Optional[str]] = field(default_factory=list)    # better / same / worse than the guess, or okay / hard
     _went_on_at: tuple = ()          # the question said again after the caller went on: once per question
+    just_wait: bool = False      # key 0: only the date of birth, and then how long the caller stopped
+    _word_at: Optional[float] = None    # key 0: when the last new word of the date came
+    _words: str = ""
+    _closed: float = 0.0         # key 0: Relay ended the turn this long after the last word (0: it has not)
+    _longest: tuple = (0.0, 0.0) # key 0: the longest stop inside the date, and when Relay closed the turn in it
     dark: bool = False           # the crisis words came up in this session: no push to anything after
     said_hard: bool = False      # the caller's words for the last call were "hard" or "worse", whatever the number
     offer: str = ""              # what the coach offered after the call: "busier" or "same"
@@ -299,6 +313,7 @@ class Session:
     _disclose_hold: float = 0.0       # the floor's hold when the offer was made: a new one is "hold on"
     _disclose_until: float = 0.0
     bridge: str = ""             # "", "offered", "typing", "connected", or the reason it was refused: no digits
+    _checking: bool = False      # the number has been read back; one connects, two types it again
     _typed: str = ""             # the number as typed; leaves only in the end message's handoffData
     _bridge_until: float = 0.0
     _bridge_nudged: bool = False
@@ -374,6 +389,8 @@ class Session:
                 self._real_asked = now + len(ahead.split()) / WORDS_PER_SECOND
             return []          # the intro goes out as welcomeGreeting in TwiML
         if kind == "prompt":
+            if self.just_wait and self.stage == "call" and self.call.stage == "dob":
+                self._time_words(msg.get("voicePrompt", ""), bool(msg.get("last", True)), now)
             acts = self.floor.on_prompt(msg.get("voicePrompt", ""), msg.get("last", True), now)
             return self._run(acts, now)
         if kind == "interrupt":
@@ -468,6 +485,8 @@ class Session:
         if self.stage in ("bridge_offer", "bridge_number") and now >= self._bridge_until:
             if self.stage == "bridge_number" and not self._bridge_nudged:
                 self._bridge_nudged = True
+                if self._checking:
+                    return self._bridge_check(now)
                 return self._bridge_say(BRIDGE_ASK_AGAIN.format(key=self._hash_key()), BRIDGE_DIGIT_S, now)
             return self._bridge_end(mem.NOT_KEPT, now)
         if self.stage in ("bridge_offer", "bridge_number"):
@@ -858,6 +877,9 @@ class Session:
                 self.recalled = None
                 return self._say(f"{mem.FORGOTTEN} {MENU_PROMPT}", now)
             key = _menu_choice(said)
+            if said == "[key] 0":
+                return self._just_wait(now)
+            self.just_wait = False
             if not key:
                 if not keyed and now < self.floor.agent_speaking_until:
                     self.floor.reask_later(now)
@@ -1184,6 +1206,42 @@ class Session:
             now += len(DISCLOSE_TAKE.split()) / WORDS_PER_SECOND
         return out + self._say(self.call.opening(), now, "receptionist")
 
+    # key 0: hear it wait ------------------------------------------------
+    def _just_wait(self, now: float) -> List[dict]:
+        self.just_wait, self.scenario_key = True, "just_wait"
+        self._word_at, self._words, self._closed, self._longest = None, "", 0.0, (0.0, 0.0)
+        self.stage = "call"
+        self.call = Call(scenario_for("pharmacy", self.us), today=self.today, us=self.us, keypad_ask=False, stage="dob")
+        self.floor.collecting_digits = True
+        self.floor.unfinished = self._call_unfinished()
+        out = self._say(JUST_WAIT, now)
+        return out + self._say(JUST_WAIT_ASK, now + len(JUST_WAIT.split()) / WORDS_PER_SECOND, "receptionist")
+
+    def _time_words(self, words: str, last: bool, now: float) -> None:
+        """The stops inside the date, from the moments its words came."""
+        words = " ".join(tokens(words))
+        if words and words != self._words:
+            if self._word_at is not None and now - self._word_at > self._longest[0]:
+                self._longest = (now - self._word_at, self._closed)
+            self._word_at, self._words, self._closed = now, words, 0.0
+        if last and self._word_at is not None and not self._closed:
+            self._closed = now - self._word_at
+            self._words = ""           # the next turn may begin with the same word
+
+    def _waited(self, now: float) -> List[dict]:
+        """What just happened, in the coach's voice: this call's own seconds, or no figure at all."""
+        stop, closed = self._longest
+        if stop < 2.0:
+            line = "You said it in one go. Stop in the middle next time, and hear what happens."
+        elif closed:
+            line = (f"You stopped for {round(stop)} seconds. After {max(1, round(closed))}, Twilio's Relay said your turn was over. "
+                    "This line knew half a date when it heard one, and waited.")
+        else:
+            line = f"You stopped for {round(stop)} seconds, and nobody cut in. Try a longer one."
+        self.stage, self.call = "menu", None
+        self.floor.collecting_digits, self.floor.unfinished = False, _only_empty
+        return self._say(f"{line} {JUST_WAIT_NEXT}", now)
+
     def _keypad_due(self) -> bool:
         return self.keypad_plan and not self._keypad_told and not self.recalled
 
@@ -1316,6 +1374,8 @@ class Session:
     def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
         answering = self.call.stage == "detail"     # the open question: its answer is never said back
         reply = self.call.hear(care.without_half(said) if self.call.stage == "name" else said)
+        if self.just_wait and self.call.stage not in ("dob", "confirm_dob"):
+            return self._waited(now)
         self.floor.collecting_digits = self.call.stage == "dob"
         if not self.floor.collecting_digits:
             self.floor.keypad_digits.clear()       # a date said aloud after a key or two: the keys are done with
@@ -1501,6 +1561,14 @@ class Session:
                 return []
             return self._bridge_start(now) if digit == "9" else \
                 self._bridge_say("Press nine to be connected, or just hang up.", BRIDGE_WAIT_S, now)
+        if self._checking:
+            if digit == "1":
+                self.bridge = "connected"
+                return self._bridge_end(BRIDGE_GO, now, typed=self._typed)
+            if digit == "2":
+                self._typed, self._checking = "", False
+                return self._bridge_say(BRIDGE_ASK.format(key=self._hash_key()), BRIDGE_DIGIT_S, now)
+            return self._bridge_check(now)
         if digit == "#":
             return self._bridge_dial(now)
         if digit.isdigit() and len(self._typed) < BRIDGE_MAX_DIGITS:
@@ -1517,8 +1585,8 @@ class Session:
         if v.ok and not bridge.offerable(self.caller):
             v = bridge.Verdict(False, "cap")
         if v.ok:
-            self.bridge = "connected"
-            return self._bridge_end(BRIDGE_GO, now, typed=self._typed)
+            self._checking, self._bridge_nudged = True, False
+            return self._bridge_check(now)
         self._typed = ""
         if v.reason == "format":
             self._bridge_tries += 1
@@ -1528,6 +1596,16 @@ class Session:
             return self._bridge_end(BRIDGE_GIVE_UP, now)
         self.bridge = v.reason
         return self._bridge_end(BRIDGE_NO[v.reason].format(emergency=own.emergency_number(self.caller)), now)
+
+    def _bridge_check(self, now: float) -> List[dict]:
+        """One wrong key would ring a stranger from the caller's own number: they hear it first.
+        The digits go to the voice and nowhere else (not to the transcript, the trace or the log)."""
+        v = bridge.check(self.caller, self._typed, bridge.own_number())
+        out = self._bridge_say(BRIDGE_CHECK.format(number="that number"), BRIDGE_DIGIT_S + 6, now)
+        for m in out:
+            if m.get("type") == "text":
+                m["token"], m["_private"] = BRIDGE_CHECK.format(number=bridge.aloud(v.e164)), True
+        return out
 
     def _bridge_end(self, line: str, now: float, typed: str = "") -> List[dict]:
         """Say the last line and end. Only a number the line will connect leaves, in handoffData."""
@@ -1549,6 +1627,11 @@ class Session:
             return self._bridge_end(mem.NOT_KEPT, now)
         if self.stage == "bridge_offer" and _yes(said):
             return self._bridge_start(now)
+        if self._checking:
+            if _yes(said):
+                self.bridge = "connected"
+                return self._bridge_end(BRIDGE_GO, now, typed=self._typed)
+            return self._bridge_check(now)
         if self.stage == "bridge_offer":
             return self._bridge_say("Press nine to be connected, or just hang up.", BRIDGE_WAIT_S, now)
         return self._bridge_say(BRIDGE_ASK_AGAIN.format(key=self._hash_key()), BRIDGE_DIGIT_S, now)
