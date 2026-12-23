@@ -45,6 +45,9 @@ DUPLICATE_S = 0.7
 # shown up as a partial by then; far short of the 15 s nudge, which says "I'm still here"
 # without saying what was asked.
 REASK_S = 5.0
+# A key pressed over the line arrives before Relay's `interrupt` for the sentence it cut (1-2 ms, live calls of
+# 23.12): by then the next question has gone out, and it is not the one that was cut.
+KEY_CUT_S = 0.5
 # With reportInputDuringAgentSpeech="speech" Relay also reports what it hears while the line
 # talks. On a loudspeaker that can be the line itself. Three or more words that are a run of
 # what the line is saying right now (or said up to this long ago) are its own, not an answer.
@@ -112,6 +115,7 @@ class Floor:
     asked: str = ""                   # the line's last question (nudges are not questions)
     asked_at: float = 0.0
     asked_until: float = 0.0
+    key_at: Optional[float] = None    # the caller's last key: Relay reports the sentence it cut a moment after it
     cut_at: Optional[float] = None    # the caller's sound stopped that question before it was asked
     reasked: bool = False             # it has been said again once: never a third time
     last_final: Tuple[str, float] = ("", -1e9)
@@ -189,6 +193,8 @@ class Floor:
     def on_prompt(self, text: str, last: bool, now: float) -> List[Action]:
         """Relay `prompt` message. With partial prompts on, `last` marks turn end."""
         text = (text or "").strip()
+        if text:
+            self.key_at = None         # the next question will be brought by these words, not by a key
         if self.taken:
             # Relay's transcript of this turn still starts with words we have already acted on.
             rest = _after(text, self.taken)
@@ -267,6 +273,11 @@ class Floor:
 
     def on_interrupt(self, spoken_before_cut: str, now: float) -> List[Action]:
         """Caller made a sound while we talked: Relay already stopped TTS."""
+        if self.key_at is not None and self.asked_at >= self.key_at and 0 <= now - self.asked_at < KEY_CUT_S:
+            heard = _norm(spoken_before_cut)
+            if not heard or not _norm(self.asked).startswith(heard):
+                self.log.append({"t": now, "interrupted_after": spoken_before_cut, "by_key": True})
+                return []      # the key cut the sentence before; the question it brought is playing
         cut_question = bool(self.asked) and now < self.asked_until
         if cut_question:
             self.stopped_at, self.played = now, spoken_before_cut

@@ -148,3 +148,43 @@ def test_every_question_has_its_own_short_repeat(stage):
     (again,) = [x for _, x in out_text(out)]
     assert EXPECT[stage] in again and not check_wording(again)
     assert len(again.split()) <= 22 and "as I said" not in again
+
+
+# 23.12, a call on the real phone network: a key pressed over the greeting reaches us as `dtmf`, and Relay's
+# `interrupt` for the sentence it cut comes 1-2 ms later, when the next question has already been sent.
+@pytest.mark.parametrize("keys", [["1"], ["1", "1"], ["1", "1", "7"]])
+def test_a_key_over_the_line_does_not_make_it_repeat_the_next_question(keys):
+    s, t = Session(today=TODAY), 3.0
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    for k in keys:
+        asked = said(s.handle(key(k), t))
+        assert asked
+        s.handle({"type": "interrupt", "utteranceUntilInterrupt": "An AI practice line for"}, t + 0.002)
+        t += 3.0                                # the next key comes over the question too
+    t -= 3.0
+    end = s.floor.agent_speaking_until
+    assert end > t + 0.5                        # the question is still being said
+    x = t
+    while x < end + FIRST_NUDGE_S - 0.5:
+        x += 0.25
+        out = said(s.tick(x))
+        assert not any("still here" in line for line in out), (x - t, out)
+
+
+def test_a_cough_later_in_that_question_still_gets_it_said_again():
+    s = Session(today=TODAY)
+    s.handle({"type": "setup", "callSid": "CA1"}, 0)
+    s.handle(key("1"), 3.0)
+    s.handle({"type": "interrupt", "utteranceUntilInterrupt": "An AI practice line for"}, 3.002)
+    s.handle({"type": "interrupt", "utteranceUntilInterrupt": "What are you"}, 4.0)
+    out = []
+    for i in range(1, 30):
+        out += said(s.tick(4.0 + i * 0.25))
+    assert any("I was asking" in line for line in out)
+
+
+def test_a_sound_right_after_a_spoken_answer_is_not_taken_for_a_key():
+    s, t = at_dob()                             # keys 1, 1, 7, then two spoken answers
+    s.handle({"type": "interrupt", "utteranceUntilInterrupt": ""}, t + 0.3)
+    s, out = run([], until=t + 0.3 + REASK_S + STEP, session=s)
+    assert len(out_text(out)) == 1 and "date of birth" in out_text(out)[0][1]

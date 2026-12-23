@@ -372,6 +372,7 @@ class Session:
             return self._run(self.floor.on_interrupt(msg.get("utteranceUntilInterrupt", ""), now), now)
         if kind == "dtmf":
             digit = str(msg.get("digit", ""))
+            self.floor.key_at = now
             if self.stage in ("bridge_offer", "bridge_number"):
                 return self._bridge_key(digit, now)
             if self.stage == "support" and digit != "*":
