@@ -111,6 +111,19 @@ def test_offer_once_after_the_rating_then_press_1_keeps_only_the_fields(memory):
     assert NUM not in blob and NUM[1:] not in blob and "900123" not in blob
 
 
+def test_the_offer_says_who_will_hear_it_before_the_caller_agrees(memory):
+    """A shared phone: the worry and how it went are said aloud to whoever rings from it next. A yes given
+    before that has been said is not a yes to it."""
+    question = mem.OFFER.split("?")[0]
+    assert "this phone" in question and "say it" in question
+    s = Session(today=TODAY, memory=memory)
+    practice(s)
+    f = s.floor
+    early = f.asked_at + (len(f.asked.split(" and say it")[0].split()) - 1) / 2.4      # over "how this went"
+    s.handle({"type": "interrupt", "utteranceUntilInterrupt": ""}, early)
+    assert said(s.handle(p("Yes."), early + 0.5)) != [mem.KEPT] and memory.store.data == {}
+
+
 def test_spoken_yes_also_keeps_and_no_keeps_nothing(memory):
     s = Session(today=TODAY, memory=memory)
     practice(s)

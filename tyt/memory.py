@@ -207,7 +207,8 @@ class Memory:
 
 
 # What the caller hears. Coach voice, fixed text, held to the same banned-wording check as every line.
-OFFER = "Want me to remember how this went, for next time? Press 1. Or just hang up."
+# "And say it": whoever rings from this phone next will hear it, so that is part of the question.
+OFFER = "Want me to remember how this went, and say it when this phone calls again? Press 1. Or hang up."
 OFFER_KEYS = "Press 1 to keep it, or just hang up."
 KEPT = "Done. When you ring from this number again, I'll tell you how this one went. Bye for now."
 NOT_KEPT = "Okay. Bye for now."

@@ -181,7 +181,7 @@ BRIDGE_GIVE_UP = "I couldn't connect that one. It's yours to dial. Bye for now."
 BRIDGE_WAIT_S = 10.0     # after the offer: silence is a no, as after "Want me to remember…?"
 BRIDGE_DIGIT_S = 20.0    # between keys while typing the number; once more, then goodbye
 BRIDGE_MAX_DIGITS = 16
-REMEMBER_WAIT_S = 10.0   # after "Want me to remember…? Press 1. Or just hang up.": silence is a no
+REMEMBER_WAIT_S = 10.0   # after "Want me to remember…? Press 1. Or hang up.": silence is a no
 REAL_WAIT_S = 8.0        # after "Did you make the real call?" at the welcome-back: silence goes on to the menu
 
 # Saying it first. Telling the listener "I have a stammer" at the start
