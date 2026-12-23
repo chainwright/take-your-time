@@ -68,7 +68,7 @@ The line dials a number a stranger typed, so every check is deny-by-default and 
 - 911, 999, 112 and their variants are never dialled: "I can't connect that one. If it's an emergency, hang up and dial 911 yourself now.";
 - one bridge per caller a day and 20 for the whole line (`TYT_BRIDGES_PER_CALLER`, `TYT_BRIDGES_PER_DAY`); the line's own number is refused.
 
-Silence for 10 seconds after the offer is a no ("Okay. Bye for now."); while typing, 20 seconds without a key brings the ask once more, then the same goodbye. An incomplete number gets one more try. On 21.12 the whole path ran end to end through Twilio: a test copy of the line ended its session, `/after` dialled, and the public line answered on the other end. Typing the number from a real phone's keypad has not been tried yet (keys pressed in a browser test call never reach Relay). The bridge is on for the public number.
+Silence for 10 seconds after the offer is a no ("Okay. Bye for now."); while typing, 20 seconds without a key brings the ask once more, then the same goodbye. An incomplete number gets one more try. On 23 December the whole path ran on the public number over the phone network, keys sent as real tones: a practice call with a 20-second stop inside the date of birth, nine, the number typed, and the phone at the other end answered. The bridge is on for the public number.
 
 ## When it gets too much (`tyt/care.py`)
 "Can I have a minute?" is a pause, the same as pressing two. "I can't do this", "stop" or "I need help" stop the role-play at once, through repeated sounds and a trailing "sorry" too. The coach says the call is stopped and gives three ways on: carry on, pause, or finish. No "relax", no "take a breath", no guess at how the caller feels. Words that sound like a crisis get the numbers of people who can help (988 in the US; Samaritans 116 123 in the UK; Childline 0800 1111 for under-18s in the UK; anywhere else, the local emergency number). The line does not end that call itself: it stays until the caller presses star or hangs up, says the numbers once more after 45 seconds and every five minutes after that, and only the 30-minute cap on every call ends it. "Hopeless" on its own (not "hopeless at phone calls") may be about the call or about more: it stops the role-play, gives 988 and Samaritans once, and leaves the choice with the caller: press one to carry on, two for a pause, star to finish. All of this is fixed text; the model is not asked.
@@ -92,7 +92,7 @@ TWILIO_AUTH_TOKEN=... PUBLIC_HOST=your.host .venv/bin/uvicorn tyt.server:app --p
 ```
 Point the number's voice webhook at `https://your.host/voice`.
 
-Any host with a public https address will do. `deploy/modal_app.py` puts it on [Modal](https://modal.com) as one always-warm container:
+Any host with a public https address will do. The public line itself runs on an ordinary Mac behind a named Cloudflare tunnel, with a small Worker in front so its address never changes. `deploy/modal_app.py` puts it on [Modal](https://modal.com) as one always-warm container:
 ```
 modal secret create tyt-line PUBLIC_HOST=<workspace>--tyt.modal.run TWILIO_AUTH_TOKEN=... ANTHROPIC_API_KEY=... TYT_MODEL=claude-haiku-5-5
 modal secret create tyt-memory TYT_MEMORY_KEY=<a long random string>
