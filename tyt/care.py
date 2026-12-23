@@ -57,9 +57,11 @@ LOW_TIME_UP = {"us": _LONG + "call or text 988, any time.",
 
 # The line does not end a call on someone who has just said this: it stays
 # until they choose, or hang up, or until the call cap (server.CALL_CAP_S) ends every call.
-# The caller's own country first, and short: thirty seconds of numbers is too much to take in.
-_ALONE = "It sounds like things are really hard right now. This line is only for practice and can't support you with that. "
-_STAY = "I'll stay on the line. To go back to the practice, press one. To hang up, press star."
+# The caller's own country first, and the number before anything about this line: it used to come
+# after thirteen words on what the line can't do. Short, because a long script is too much to take in.
+_ALONE = "It sounds like things are really hard right now. "
+_KEYS_BACK = "Press one to go back to the practice, or star to hang up."
+_STAY = "This is only a practice line, but I'll stay on. " + _KEYS_BACK
 CRISIS = {
     "us": _ALONE + "Please call or text 988, any time. If you're in danger, call 911. " + _STAY,
     "uk": _ALONE + ("Please ring Samaritans on 116 123, any time, or if you're under eighteen, Childline on 0800 1111. "
@@ -67,7 +69,6 @@ CRISIS = {
     "": _ALONE + ("In the US, call or text 988. In the UK, ring Samaritans on 116 123, or if you're under eighteen, "
                   "Childline on 0800 1111. Anywhere else, or if you're in danger, call your local emergency number. ") + _STAY,
 }
-_KEYS_BACK = "Press one to go back to the practice, or star to hang up."
 SUPPORT_AGAIN = {
     "us": "I'm still on the line. The number again: call or text 988. " + _KEYS_BACK,
     "uk": "I'm still on the line. The numbers again: Samaritans, 116 123. Childline, 0800 1111, if you're under eighteen. " + _KEYS_BACK,

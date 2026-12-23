@@ -219,22 +219,30 @@ def test_at_how_can_i_help_a_bare_can_you_help_me_stays_in_the_call():
 
 # --------------------------------------------------------------------------- crisis
 CRISIS = {
-    "us": ("It sounds like things are really hard right now. This line is only for practice and can't support you with that. "
+    "us": ("It sounds like things are really hard right now. "
            "Please call or text 988, any time. If you're in danger, call 911. "
-           "I'll stay on the line. To go back to the practice, press one. To hang up, press star."),
-    "uk": ("It sounds like things are really hard right now. This line is only for practice and can't support you with that. "
+           "This is only a practice line, but I'll stay on. Press one to go back to the practice, or star to hang up."),
+    "uk": ("It sounds like things are really hard right now. "
            "Please ring Samaritans on 116 123, any time, or if you're under eighteen, Childline on 0800 1111. "
            "If you're in danger, call 999. "
-           "I'll stay on the line. To go back to the practice, press one. To hang up, press star."),
-    "": ("It sounds like things are really hard right now. This line is only for practice and can't support you with that. "
+           "This is only a practice line, but I'll stay on. Press one to go back to the practice, or star to hang up."),
+    "": ("It sounds like things are really hard right now. "
          "In the US, call or text 988. In the UK, ring Samaritans on 116 123, or if you're under eighteen, Childline on "
          "0800 1111. Anywhere else, or if you're in danger, call your local emergency number. "
-         "I'll stay on the line. To go back to the practice, press one. To hang up, press star."),
+         "This is only a practice line, but I'll stay on. Press one to go back to the practice, or star to hang up."),
 }
 
 
 def test_the_crisis_words_are_exactly_these():
     assert care.CRISIS == CRISIS and not any(check_wording(t) for t in CRISIS.values())
+
+
+@pytest.mark.parametrize("country,first", [("us", "988"), ("uk", "116 123"), ("", "988")])
+def test_the_number_is_the_second_thing_said(country, first):
+    """Within twenty words, about eight seconds; what this line is comes after it."""
+    line = care.CRISIS[country]
+    assert first in " ".join(line.split()[:20]) and line.index(first) < line.index("practice line")
+    assert len(line.split()) <= {"us": 45, "uk": 55, "": 68}[country]
 
 
 @pytest.mark.parametrize("caller,country", [("+15551234567", "us"), ("+447700900123", "uk"), ("+353861234567", ""), ("", "")])
