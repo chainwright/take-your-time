@@ -151,7 +151,7 @@ def test_every_question_has_its_own_short_repeat(stage):
 
 
 # 23.12, a call on the real phone network: a key pressed over the greeting reaches us as `dtmf`, and Relay's
-# `interrupt` for the sentence it cut comes 1-2 ms later, when the next question has already been sent.
+# `interrupt` for the sentence it cut comes a few ms later, when the next question has already been sent.
 @pytest.mark.parametrize("keys", [["1"], ["1", "1"], ["1", "1", "7"]])
 def test_a_key_over_the_line_does_not_make_it_repeat_the_next_question(keys):
     s, t = Session(today=TODAY), 3.0

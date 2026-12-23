@@ -45,8 +45,8 @@ DUPLICATE_S = 0.7
 # shown up as a partial by then; far short of the 15 s nudge, which says "I'm still here"
 # without saying what was asked.
 REASK_S = 5.0
-# A key pressed over the line arrives before Relay's `interrupt` for the sentence it cut (1-2 ms, live calls of
-# 23.12): by then the next question has gone out, and it is not the one that was cut.
+# A key pressed over the line arrives before Relay's `interrupt` for the sentence it cut (a few ms, live calls
+# of 23.12): by then the next question has gone out, and it is not the one that was cut.
 KEY_CUT_S = 0.5
 # With reportInputDuringAgentSpeech="speech" Relay also reports what it hears while the line
 # talks. On a loudspeaker that can be the line itself. Three or more words that are a run of
