@@ -363,8 +363,9 @@ class OtherEnd:
 
     def _date(self) -> Optional[str]:
         said = f"{self._buffer} {self._partial}".strip()
-        year = self.today.year
-        for t in (said, f"{said.rstrip('.?! ')} {year}"):
+        # Only the day and the month are said back, so any past leap year completes them. With this year's
+        # number, "March 14" was a day to come: heard all December, and not at all from January on.
+        for t in (said, f"{said.rstrip('.?! ')} 2000"):
             got = parse_date(t, self.today + timedelta(days=1))
             if got:
                 d = got[0].value

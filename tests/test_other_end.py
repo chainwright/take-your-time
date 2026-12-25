@@ -273,3 +273,16 @@ def test_time_up_before_and_during_practice():
     assert p.stage == "practice"
     out = p.time_up(2.0)
     assert out[-1]["type"] == "end" and p.stage == "over" and p.inner.stage == "over"
+
+
+def test_a_day_said_without_its_year_is_heard_on_any_day_of_the_year():
+    from datetime import date, timedelta
+    s = OtherEnd([J], "https://h", Session(today=TODAY), today=TODAY)
+    for today in (date(2026, 12, 25), date(2027, 1, 28), date(2027, 2, 28), date(2028, 2, 29)):
+        s.today = today
+        for i in range(366):
+            d = date(2000, 1, 1) + timedelta(days=i)
+            s._buffer, s._partial = f"{d:%B} {d.day}", ""
+            assert s._date() and f"{d.day}" in s._date() and f"{d:%B}" in s._date(), (today, d)
+        s._buffer = "um, the, the"
+        assert s._date() is None
