@@ -1,6 +1,8 @@
 """A block inside the date of birth ("…March nineteen" + block was once read back as 2019)."""
 from datetime import date
 
+import pytest
+
 from tyt.normalize import parse_date, date_started
 from tyt.floor import NUDGE_1
 from tyt.session import Session
@@ -149,3 +151,64 @@ def test_a_repeated_century_word_is_still_read_back_as_that_year_after_the_wait(
     got = spoken(out, since=30)
     assert [x for _, x in got] == ["Thank you. That's the 3rd of March, 1919?"]
     assert 39.5 <= got[0][0] <= 41
+
+
+@pytest.mark.parametrize("broken,again", [
+    ("The third of March, nineteen.", "The third of March 1985."),
+    ("The third of March, nineteen.", "It's the third of March, nineteen eighty five."),
+    ("The third of March, nineteen.", "March 1985."),
+    ("The third of March, nineteen eighty.", "March nineteen eighty five."),
+    ("The third of March, nineteen.", "Nineteen eighty five."),
+    ("The third of", "The third of March 1985."),
+])
+def test_a_date_started_over_after_a_block_in_the_year_is_heard(broken, again):
+    """The year is where people block, and many go back to the start. The recogniser writes the
+    broken year "nineteen" and the whole one "1985": the line said "Sorry, I missed part of that"."""
+    from tyt.normalize import joined
+    assert vals(f"{broken} {again}")[:1] == [date(1985, 3, 3)] == vals(joined([broken, again]))[:1]
+
+
+@pytest.mark.parametrize("text", ["The third of March, nineteen. The fourth of March", "The third of March, nineteen. The third of March",
+                                  "The third of March, nineteen. The fourth of April 1985"])
+def test_only_the_same_date_again_is_a_date_started_over(text):
+    assert vals(text) == []
+
+
+def read_back(us=False):
+    from tyt.receptionist import Call, scenario_for
+    c = Call(scenario_for("pharmacy", us), today=date(2026, 12, 20), us=us, keypad_ask=False)
+    for t in ("my prescription please", "Sam Lee", "the third of March 1985"):
+        out = c.hear(t)
+    assert c.stage == "confirm_dob" and "1985" in out
+    return c
+
+
+@pytest.mark.parametrize("text", ["No.", "That's wrong.", "That's not right.", "It isn't.", "That is not my birthday.", "Um, no.",
+                                  "I said no.", "Oh, it's wrong."])
+def test_a_wrong_date_turned_down_in_any_words_is_not_confirmed(text):
+    """"That's wrong." was taken as a yes."""
+    c = read_back()
+    assert "once more" in c.hear(text) and c.stage == "dob" and c.dob is None
+
+
+@pytest.mark.parametrize("text", ["Yes.", "That's right.", "It is.", "Correct.", "Yes, that's not a problem.", "Yeah, that's it."])
+def test_and_a_yes_is_still_a_yes(text):
+    c = read_back()
+    c.hear(text)
+    assert c.dob == date(1985, 3, 3)
+
+
+@pytest.mark.parametrize("text", ["I said no.", "That's not my birthday.", "Can it be delivered?"])
+def test_a_date_turned_down_is_not_offered_again(text):
+    c = read_back()
+    c.hear("No.")
+    assert "3rd" not in c.hear(text) and c.stage == "dob"
+
+
+@pytest.mark.parametrize("text,want", [("eighty six", date(1986, 3, 3)), ("the fourth", date(1985, 3, 4)),
+                                       ("the fourth of April", date(1985, 4, 4)), ("The third of March 1985", date(1985, 3, 3))])
+def test_but_the_part_that_was_wrong_is_enough(text, want):
+    c = read_back()
+    c.hear("No.")
+    c.hear(text)
+    assert c.stage == "confirm_dob" and c.dob_options[0].value == want

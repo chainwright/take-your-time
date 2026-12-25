@@ -269,6 +269,7 @@ class Session:
     level: int = 1
     levels_done: int = 0
     calls_done: int = 0          # practice calls carried to their end in this session
+    _calls: List[Call] = field(default_factory=list)   # every practice call begun: the log counts all of them
     afters: List[Optional[int]] = field(default_factory=list)   # the rating after each call, if a number
     felts: List[Optional[str]] = field(default_factory=list)    # better / same / worse than the guess, or okay / hard
     _went_on_at: tuple = ()          # the question said again after the caller went on: once per question
@@ -290,7 +291,7 @@ class Session:
     early_close: bool = field(default_factory=lambda: os.environ.get("TYT_EARLY_CLOSE", "1") != "0")
     stepped_out: int = 0         # times the role was stopped because the caller asked (tyt/care.py)
     _out_kind: str = ""          # why the role was last stopped: "stop", "help" or "low"
-    ended: str = ""              # done | star | stopped | support
+    ended: str = ""              # done | star | stopped | support | time; "": they hung up
     hush_url: str = ""           # a moment of silence; played over a guarded answer, it stops it
     guarded: int = 0             # answers sent while Relay still counted the caller's turn as open
     hushed: int = 0              # guarded answers the line stopped because the caller went on
@@ -407,7 +408,9 @@ class Session:
             return []          # the intro goes out as welcomeGreeting in TwiML
         if kind == "prompt":
             if self.just_wait and self.stage == "call" and self.call.stage == "dob":
-                self._time_words(msg.get("voicePrompt", ""), bool(msg.get("last", True)), now)
+                said, last = msg.get("voicePrompt", ""), bool(msg.get("last", True))
+                # Relay closing a turn the line has already answered brings no new words
+                self._time_words(said if self.floor.more(said, now, last) else "", last, now)
             acts = self._heard(msg.get("voicePrompt", ""), msg.get("last", True), now)
             return self._run(acts, now)
         if kind == "interrupt":
@@ -484,7 +487,7 @@ class Session:
             line = care.LOW_TIME_UP[self._country()]
         else:
             line = TIME_UP
-        self.stage = "over"
+        self.stage, self.ended = "over", self.ended or "time"
         out = self._say(line, now, keep=False)
         return out + [{"type": "end", "handoffData": json.dumps(self.handoff())}]
 
@@ -659,6 +662,7 @@ class Session:
             return self._support(now)
         if kind == "pause":            # the spoken twin of two-two: whoever is speaking waits
             self.floor.hold(now)
+            self._word_at, self._words = None, ""      # key 0: a wait they asked for is not a stop inside the date
             self.transcript.append({"t": now, "agent": HOLD_ACK, "nudge": True})
             return [text(HOLD_ACK)]
         if kind in ("stop", "help", "low"):
@@ -834,14 +838,18 @@ class Session:
             return None
         if self._at_anything_else() and _is_done(collapse(whole)):
             return BARE_NO_S if _is_bare_closing(collapse(whole)) else CLOSE_S
+        if self._year_may_go_on(whole):
+            return YEAR_REPEAT_S       # Relay may take 5 s to end this turn: 1919 was read back at 4
         return self._more_time(whole) or (FINISHED_S if whole.rstrip()[-1:] in ".?!" else UNMARKED_S)
+
+    def _year_may_go_on(self, whole: str) -> bool:
+        return self.stage == "call" and self.call is not None and self.call.stage == "dob" and year_repeat_at_end(whole)
 
     def _linger(self, whole: str) -> float:
         """Silence a turn needs even after Relay has ended it."""
         if self.early_close and self._at_anything_else() and _is_bare_closing(collapse(whole)):
             return BARE_NO_S
-        if self.stage == "call" and self.call is not None and self.call.stage == "dob" \
-                and year_repeat_at_end(whole):
+        if self._year_may_go_on(whole):
             return YEAR_REPEAT_S
         return self._more_time(whole) or (FINISHED_S if self._answer_out(whole) else 0.0)
 
@@ -854,6 +862,7 @@ class Session:
         if self.adaptive_patience and want != self.patience:
             out.append({"type": "config", "session": dict(PATIENCE[want])})
             self.patience = want
+        self._word_at, self._words = None, ""      # key 0: the line's own turn is no part of the caller's stop
         self.floor.agent_said(t, now + (RING_S if ring else 0.0))
         self.transcript.append({"t": now, "agent": t})
         out.append(text(t))
@@ -984,6 +993,7 @@ class Session:
             self.stage = "call"
             self.call.stage = "done"
             self.calls_done -= 1
+            self.levels_done = min(self.levels_done, self.calls_done)    # and nor is its level
             return self._call_turn(said, now, ring=False)
         if self.stage == "call":
             if self._went_on(said, at):
@@ -1155,7 +1165,7 @@ class Session:
         if r == "yes" and self.memory and self.recalled:
             count = self.memory.made_real_call(self.caller, self.today)
             if count:
-                self.recalled = dict(self.recalled, reals=count)     # the record kept at the end carries it on
+                self.recalled = dict(self.recalled, reals=count, told=True)     # the record kept at the end carries the count on
         lead = {"yes": mem.real_yes(count), "not_yet": mem.REAL_NOT_YET}.get(r, "")
         return self._say(f"{lead} {mem.after_answer(INTRO)}".strip(), now)
 
@@ -1265,6 +1275,10 @@ class Session:
         return self._say(self._reflect() + " " + (OFFER_BUSIER if self.offer == "busier" else OFFER_SAME), now)
 
     # saying it first ----------------------------------------
+    def _new_call(self, scenario: Scenario, **kw) -> Call:
+        self._calls.append(Call(scenario, **kw))
+        return self._calls[-1]
+
     def _put_through(self, now: float) -> List[dict]:
         """The ring and the receptionist's first words; with the offer taken, she then waits
         for the caller to say it."""
@@ -1273,7 +1287,7 @@ class Session:
             return self._ring_own(now)
         self.stage = "disclose" if taken else "call"
         self.floor.unfinished = looks_unfinished   # blocks matter from here on
-        self.call = Call(scenario_for(self.scenario_key, self.us), today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
+        self.call = self._new_call(scenario_for(self.scenario_key, self.us), today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
         out = self._keypad_first(now)
         if out:
             now += len(KEYPAD_PLAN.split()) / WORDS_PER_SECOND
@@ -1287,16 +1301,17 @@ class Session:
         self.just_wait, self.scenario_key = True, "just_wait"
         self._word_at, self._words, self._closed, self._longest = None, "", 0.0, (0.0, 0.0)
         self.stage = "call"
-        self.call = Call(scenario_for("pharmacy", self.us), today=self.today, us=self.us, keypad_ask=False, stage="dob")
+        self.call = self._new_call(scenario_for("pharmacy", self.us), today=self.today, us=self.us, keypad_ask=False, stage="dob")
         self.floor.collecting_digits = True
         self.floor.unfinished = self._call_unfinished()
         out = self._say(JUST_WAIT, now)
         return out + self._say(JUST_WAIT_ASK, now + len(JUST_WAIT.split()) / WORDS_PER_SECOND, "receptionist")
 
     def _time_words(self, words: str, last: bool, now: float) -> None:
-        """The stops inside the date, from the moments its words came."""
+        """The stops inside the date, from the moments its words came. The closed turn may be the
+        same words written another way ("the 3rd" for "the third"): nobody spoke again."""
         words = " ".join(tokens(words))
-        if words and words != self._words:
+        if words and words != self._words and not (last and self._words):
             if self._word_at is not None and now - self._word_at > self._longest[0]:
                 self._longest = (now - self._word_at, self._closed)
             self._word_at, self._words, self._closed = now, words, 0.0
@@ -1441,7 +1456,7 @@ class Session:
         self.own = scenario or self._own_nearest or own.GENERAL
         self.stage = "disclose" if self._disclose == "taken" else "call"
         self.floor.unfinished = looks_unfinished
-        self.call = Call(self.own, today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
+        self.call = self._new_call(self.own, today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
         return self._guarded(self._say(self.call.opening(), max(now, self._ring_end), "receptionist"))
 
     def _scenario(self) -> Scenario:
@@ -1528,7 +1543,7 @@ class Session:
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(self._scenario(), today=self.today, level=2, us=self.us, keypad_ask=not self.keypad_plan)
+        self.call = self._new_call(self._scenario(), today=self.today, level=2, us=self.us, keypad_ask=not self.keypad_plan)
         out = self._say(LEVEL_UP, now)
         out += self._say(self.call.opening(), now + len(LEVEL_UP.split()) / 2.4, "receptionist")
         return out
@@ -1538,7 +1553,7 @@ class Session:
         self.stage = "call"
         self.floor.unfinished = looks_unfinished
         self.floor.collecting_digits = False
-        self.call = Call(self._scenario(), today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
+        self.call = self._new_call(self._scenario(), today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
         out = self._say(SAME_AGAIN, now)
         out += self._say(self.call.opening(), now + len(SAME_AGAIN.split()) / 2.4, "receptionist")
         return out
@@ -1726,7 +1741,7 @@ class Session:
         return {k: v for k, v in self.summary().items() if k not in told}
 
     def summary(self) -> dict:
-        c = self.call
+        calls = self._calls                      # both practice calls of a session, not only the last
         extra = {"own_fallback": self.own_fallback} if self.scenario_key == "own" else {}
         return {**extra,
             "scenario": self.scenario_key,
@@ -1738,15 +1753,15 @@ class Session:
             "real_call": self.real_call,
             "after": self.afters[-1] if self.afters else None,
             "felt": self.felts[-1] if self.felts else None,
-            "keypad_id": bool(c and c.keypad_id),
-            "readback_corrections": c.readbacks if c else 0,
+            "keypad_id": any(c.keypad_id for c in calls),
+            "readback_corrections": sum(c.readbacks for c in calls),
             "slower": self.slower,              # the line gave this caller more time after each answer
             "halfway": self.halfway,
             "held_turns": sum(1 for e in self.floor.log if e.get("held")),
             "levels_done": self.levels_done,
             "stepped_out": self.stepped_out,
             "ended": self.ended,
-            "requests": len(c.requests) if c else 0,
+            "requests": sum(len(c.requests) for c in calls),
             "bridge": self.bridge or None,      # what came of the offer; never the number
         }
 
@@ -1873,7 +1888,7 @@ def _backchannel(said: str) -> bool:
 
 _THANKS = {"thanks", "thank", "you", "cheers", "very", "much", "so"}
 _REOPEN = re.compile(r"^(?:no |oh |sorry |wait |well |and |um |uh )*"
-                     r"(?:actually|also|one more thing|one other thing|something else|another thing|"
+                     r"(?:actually|also|one (?:more|other|last) (?:thing|question)|something else|another (?:thing|question)|"
                      r"(?:can|could|may|would|will|do|does|is) (?:i|you|it|they|that|there)\b)")
 
 
@@ -1933,7 +1948,7 @@ def _rating(said: str) -> Optional[int]:
         nxt = t[i + 1] if i + 1 < len(t) else ""
         if t[max(0, i - 2):i] == ["out", "of"]:
             continue
-        if w in ("oh", "o") or (w in ("one", "1") and nxt in ("of", "more", "thing", "bit", "time", "second", "moment")):
+        if w in ("oh", "o") or (w in ("one", "1") and nxt in ("of", "more", "other", "last", "thing", "question", "bit", "time", "second", "moment")):
             continue
         n = int(w) if w.isdigit() else UNITS.get(w)
         if n is not None and 0 <= n <= 10:

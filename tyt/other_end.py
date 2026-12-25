@@ -264,7 +264,7 @@ class OtherEnd:
         elif self.stage == "flip":
             if self._flip_from is None:
                 self._flip_from = now - 4.0
-            if _plain(t) != _plain(self._partial):
+            if _plain(t) != _plain(self._partial) and not (last and self._partial):   # the closed turn written another way is no new sound
                 only_final = last and not self._partial
                 heard = self._sound_at if self._sound_at and not self._partial else now
                 if only_final and self._last_word is not None:

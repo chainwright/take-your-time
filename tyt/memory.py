@@ -4,7 +4,9 @@ At the end of a practice call the line offers to remember how it went. Press 1 a
 one small record: which call; the worry named before it (one of three, or "other"), how sure
 the caller was of it, 0-10, and whether it happened (yes, no, partly); or, when the worry was
 skipped, the 0-10 rating after it; the kind of answer; the day; how many practices so far;
-and, once they have said yes to "Did you make the real call?" on a later call, how many times.
+and, once they have said yes to "Did you make the real call?" on a later call, how many times,
+with a mark that they have told us since this practice, so one real call is never asked about
+again and counted twice.
 Never the caller's words, never their number. A record written before the worry question
 (six fields, no worry) is still read, and recalled as it was then.
 
@@ -36,6 +38,7 @@ HAPPENED = {"yes", "no", "partly"}
 _OLD_FIELDS = {"scenario", "before", "after", "felt", "day", "practices"}
 _FIELDS = _OLD_FIELDS | {"worry", "sure", "happened"}
 _REAL_FIELDS = _FIELDS | {"reals"}   # how many times "yes" to "Did you make the real call?"; only a count
+_TOLD_FIELDS = _REAL_FIELDS | {"told"}   # and the last yes came after the practice in this record: not asked again
 SCENARIOS = {"pharmacy", "doctor", "bank", "own"}   # "own": only that it was their own call, never what it was
 _KEY = re.compile(r"[0-9a-f]{64}")
 # Twilio's From for a withheld number ("anonymous" and the digits it maps it to), browser
@@ -113,10 +116,12 @@ class FileStore:
 def valid(rec: object) -> bool:
     """Exactly the fields the line keeps, and nothing else: today's nine, or the six of a
     record kept before the worry question."""
-    if not isinstance(rec, dict) or set(rec) not in (_FIELDS, _OLD_FIELDS, _REAL_FIELDS):
+    if not isinstance(rec, dict) or set(rec) not in (_FIELDS, _OLD_FIELDS, _REAL_FIELDS, _TOLD_FIELDS):
         return False
     if "reals" in rec and not (isinstance(rec["reals"], int) and not isinstance(rec["reals"], bool)
                                and rec["reals"] >= 1):
+        return False
+    if "told" in rec and rec["told"] is not True:
         return False
     try:
         date.fromisoformat(rec["day"])
@@ -176,12 +181,13 @@ class Memory:
 
     def made_real_call(self, number: str, today: date) -> Optional[int]:
         """A "yes" to "Did you make the real call?" from a caller who asked to be remembered: one
-        more on the count in their record, and nothing else (no date, no which call). The record's
+        more on the count in their record, and the mark that this practice has had its answer; nothing
+        else (no date, no which call). A new practice, kept, starts without the mark. The record's
         day is not moved: it is the day of the practice. -> the new count, or None (no record)."""
         rec = self.recall(number, today)
         if rec is None:
             return None
-        rec = dict(rec, reals=rec.get("reals", 0) + 1)
+        rec = dict(rec, reals=rec.get("reals", 0) + 1, told=True)
         if not valid(rec):
             return None
         self.store.put(self.key(number), rec)
@@ -241,8 +247,9 @@ REAL_NOT_YET = "That's fine."
 
 
 def asks(rec: Optional[dict]) -> bool:
-    """A record kept since the worry question: the welcome-back asks about the real call."""
-    return bool(rec) and "happened" in rec
+    """A record kept since the worry question: the welcome-back asks about the real call, until
+    the caller says they have made it. Asked again after that, one real call became two."""
+    return bool(rec) and "happened" in rec and not rec.get("told")
 
 
 def _worry_back(rec: dict) -> str:

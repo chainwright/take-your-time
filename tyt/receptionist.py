@@ -175,6 +175,7 @@ class Call:
     dob_options: List = field(default_factory=list)
     dob: Optional[date] = None
     dob_raw: str = ""                # what was said for the date, kept in memory only until it is confirmed
+    refused: Optional[date] = None   # the date read back and turned down: never offered again unless it is said again
     readbacks: int = 0
     misses: int = 0                  # date turns not understood in a row
     got_dm: Optional[tuple] = None   # (month, day) heard while the year was not
@@ -242,6 +243,12 @@ class Call:
                 if not self.dob_options and self.got_dm and y:
                     self.dob_options = [DateReading(d, _readback(d, self.us))
                                         for d in _mk(y, self.got_dm[0], self.got_dm[1], self.today)]
+                if not self.dob_options and self.refused:
+                    # After "once more": only the part that was wrong ("eighty six", "the fourth").
+                    # "I said no" had the refused date read back to them again.
+                    fixed = self._amended(text, self.refused)
+                    if fixed and fixed != self.refused:
+                        self.dob_options = [DateReading(fixed, _readback(fixed, self.us))]
                 self.got_dm = day_and_month(turn, self.us) or self.got_dm
                 self.dob_raw = turn if day_and_month(turn, self.us) or not self.dob_raw else self.dob_raw
             if not self.dob_options:
@@ -280,6 +287,7 @@ class Call:
                 if self.dob_options:
                     return self._line("readback_again", date=self.dob_options[0].text)
                 self.stage = "dob"
+                self.refused, self.dob_raw, self.got_dm = shown, "", None
                 return self._line("once_more")
             if not _is_yes(text) and _date_words_only(tokens(text)) and _chunks(tokens(text)):
                 # Not yes, not no, and it is made of date words: the caller is still saying
@@ -450,11 +458,13 @@ def _as_request(text: str) -> str:
 
 _NO = {"no", "nope", "nah", "wrong", "not"}
 _YES = {"yes", "yeah", "yep", "yup", "correct", "right", "exactly", "mhm"}
+# "That's wrong.", "It isn't.", "That's not my birthday.": taken as a yes, they confirmed the wrong date.
+_REFUSES = re.compile(r"\b(?:wrong|incorrect|isn't|wasn't|(?:that's|that is|it's|it is|is|was) not)\b")
 
 
 def _is_no(text: str) -> bool:
     t = text.split()
-    return bool(t) and t[0] in _NO
+    return bool(t) and (t[0] in _NO or t[-1] == "no" or (t[0] not in _YES and bool(_REFUSES.search(text))))
 
 
 def _is_yes(text: str) -> bool:
@@ -465,6 +475,8 @@ def _is_yes(text: str) -> bool:
 def _after_no(text: str) -> str:
     """What follows the "no": "no, it's eighty five" -> "eighty five"."""
     t = text.split()
+    if t and t[0] in ("oh", "o"):
+        t = t[1:]                      # "Oh, it's wrong.": a sound, not the nought of a year
     while t and (t[0] in _NO or t[0] in DATE_LEAD_INS - {"yes", "yeah", "okay", "ok", "sure"}):
         t = t[1:]
     return " ".join(t)

@@ -466,7 +466,7 @@ def test_each_yes_to_the_real_call_adds_one_to_the_count_and_only_that(memory):
     (before,) = memory.store.data.values()
     assert said(s.handle(key("1"), 20)) == ["Good to hear. " + REST]
     (rec,) = memory.store.data.values()
-    assert rec == {**before, "reals": 1}                     # the practice's day is not moved
+    assert rec == {**before, "reals": 1, "told": True}       # the practice's day is not moved; told: not asked again about it
     practice(s, number=NUM)                                   # this call goes on; kept again at the end
     s.handle(key("1"), 110)
     (rec,) = memory.store.data.values()

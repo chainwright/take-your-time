@@ -570,7 +570,31 @@ def _restart(ch: List[_Chunk], today: date, us: bool = False) -> List[date]:
                 found = _dates(ch[cut:], today, us)
                 if found:
                     return found
+    # The block came inside the year, and the caller went back: "the third of March, nineteen… the
+    # third of March 1985", "…nineteen eighty… March nineteen eighty five". The year is written as
+    # one number or as two, and the word it broke off on ("eighty") may be the start of "eighty five".
+    for back in range(len(ch) - 2):
+        for cut in range(back + 1, len(ch) - 1):
+            if _broken_off(_year_as_two(ch[back:cut]), _year_as_two(ch[cut:])):
+                found = _dates(ch[:back] + ch[cut:], today, us)
+                if found:
+                    return found
     return []
+
+
+def _year_as_two(ch: List[_Chunk]) -> list:
+    out: list = []
+    for c in ch:
+        out += [c.value // 100, c.value % 100] if isinstance(c.value, int) and c.value >= 1000 else [c.value]
+    return out
+
+
+def _broken_off(start: list, again: list) -> bool:
+    """Is `start` what `again` begins with, down to a last word that may have been cut short?"""
+    if len(start) > len(again) or start == again or start[:-1] != again[:len(start) - 1]:
+        return False
+    a, b = start[-1], again[len(start) - 1]
+    return a == b or (isinstance(a, int) and isinstance(b, int) and 20 <= a < 100 and a % 10 == 0 and 0 < b - a < 10)
 
 
 def parse_date(text: str, today: Optional[date] = None, us: bool = False) -> List[DateReading]:

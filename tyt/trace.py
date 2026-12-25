@@ -33,7 +33,7 @@ from .floor import (FIRST_NUDGE_S, HOLD_ACK, NUDGE_1, NUDGE_2, NUDGE_2_TYPING, N
                     PARTIAL_FINAL_S, REASK_S, REPEAT_NUDGE_S, SECOND_NUDGE_S)
 from .normalize import (FILLERS, QUESTION_STARTS, TRAILING_INCOMPLETE, collapse, date_started, is_fragment, joined, parse_date, tokens,
                         year_repeat_at_end)
-from .session import (BARE_NO_S, CLOSE_S, FINISHED_S, HALFWAY_S, LEARNED_FINISHED_S, LEARNED_UNMARKED_S, UNMARKED_S,
+from .session import (BARE_NO_S, CLOSE_S, FINISHED_S, HALFWAY_S, LEARNED_FINISHED_S, LEARNED_UNMARKED_S, UNMARKED_S, YEAR_REPEAT_S,
                       _asks_again)
 
 log = logging.getLogger("tyt.trace")
@@ -45,6 +45,7 @@ TEXT_MAX = 300            # characters of one piece of text
 POLL_S = 0.2              # how often a viewer looks for new events
 STREAM_S = 4 * 3600.0     # one page connection at most this long (the browser reconnects)
 
+YEAR_TWICE = "the year's first word came twice, and the rest of the year may follow"
 NUDGES = {NUDGE_1, NUDGE_2, NUDGE_2_TYPING, NUDGE_REPEAT}
 
 # Parts of a call worth a heading on the page: (label, what happens there).
@@ -194,6 +195,8 @@ def settle_why(wait: Optional[float], whole: str, s, dob: bool = False) -> str:
         return "a bare \u201cno\u201d can still go on"
     if _asks_again(whole):
         return "asks to hear the question again"
+    if wait == YEAR_REPEAT_S:
+        return YEAR_TWICE
     if dob:
         return "a full date"
     if wait == HALFWAY_S:
@@ -210,7 +213,7 @@ def settle_why(wait: Optional[float], whole: str, s, dob: bool = False) -> str:
 def pending_why(whole: str, s) -> str:
     """Why a turn that is over for Relay still waits before it is answered (Session._linger)."""
     if s.stage == "call" and s.call is not None and s.call.stage == "dob" and year_repeat_at_end(whole):
-        return "the year's first word came twice, and the rest of the year may follow"
+        return YEAR_TWICE
     more = s._more_time(whole)
     if more:
         return settle_why(more, whole, s)
@@ -359,8 +362,8 @@ class Watcher:
         from when the line should have stopped talking: an estimate, marked so."""
         if p["partial"]:
             return _r(now - p["partial_at"]), False
-        if p["buffer"] and self.word_at is not None:
-            # a held turn goes on: the pause is the caller's own, from their last new word, and
+        if (p["buffer"] or p["pending"]) and self.word_at is not None:
+            # a held turn, or one the line was giving a moment more, goes on: the pause is the caller's own, from their last new word, and
             # whatever the line said into it ("I'm still here") is inside that pause
             return _r(now - self.word_at), False
         ref, est = (self.last_sound or -1e9), False
