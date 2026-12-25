@@ -313,4 +313,5 @@ def test_the_server_asks_and_the_line_waits(monkeypatch, takes, closes):
         time.sleep(2.6)                                             # past the line's own 2.5 s
         ws.send_text(json.dumps({"type": "dtmf", "digit": "*"}))    # nothing has been said until this key is answered
         assert ASK_NAME not in json.loads(ws.receive_text()).get("token", "")
-    assert voice.asked == [WORDS]
+    # asked once; the question goes out 0.30 to 0.55 s after the words, so at 0.5 the full stop may already be in it
+    assert [w.rstrip(".") for w in voice.asked] == [WORDS]
