@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable, Dict, Iterable, Optional
 
+log = logging.getLogger("tyt.memory")
 DAYS = 90
 FELTS = {"better", "same", "worse", "okay", "hard"}
 WORRIES = {"impatient", "name", "hang_up", "other"}   # "other": the caller's own words, never kept
@@ -89,8 +91,12 @@ class FileStore:
         self.root.mkdir(parents=True, exist_ok=True)
         p = self._path(key)
         tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps(rec))
-        os.replace(tmp, p)
+        try:
+            tmp.write_text(json.dumps(rec))
+            os.replace(tmp, p)
+        except OSError:
+            tmp.unlink(missing_ok=True)       # said not to be kept, so nothing of it may stay
+            raise
         self._wrote()
 
     def forget(self, key: str) -> None:
@@ -158,9 +164,26 @@ class Memory:
         if rec is None:
             return None
         if not valid(rec) or self._expired(rec, today):
-            self.store.forget(k)
+            self._drop(k)
             return None
         return rec
+
+    # A full or read-only disk must not end somebody's call, and must not be called a success.
+    def _put(self, k: str, rec: dict) -> bool:
+        try:
+            self.store.put(k, rec)
+            return True
+        except OSError as e:
+            log.warning("memory not written: %s", type(e).__name__)
+            return False
+
+    def _drop(self, k: str) -> bool:
+        try:
+            self.store.forget(k)
+            return True
+        except OSError as e:
+            log.warning("memory not removed: %s", type(e).__name__)
+            return False
 
     def keep(self, number: str, today: date, scenario: str, before: Optional[int], after: Optional[int],
              felt: Optional[str], practices: int, worry: Optional[str] = None, sure: Optional[int] = None,
@@ -175,7 +198,8 @@ class Memory:
             rec["reals"] = reals
         if not valid(rec):
             return None
-        self.store.put(k, rec)
+        if not self._put(k, rec):
+            return None
         self.sweep(today)
         return rec
 
@@ -187,16 +211,17 @@ class Memory:
         rec = self.recall(number, today)
         if rec is None:
             return None
+        if rec.get("told"):            # another call from this phone, at the same time, has already said it
+            return rec["reals"]
         rec = dict(rec, reals=rec.get("reals", 0) + 1, told=True)
-        if not valid(rec):
+        if not valid(rec) or not self._put(self.key(number), rec):
             return None
-        self.store.put(self.key(number), rec)
         return rec["reals"]
 
-    def forget(self, number: str) -> None:
+    def forget(self, number: str) -> bool:
+        """True when nothing is kept about this number any more."""
         k = self.key(number)
-        if k is not None:
-            self.store.forget(k)
+        return k is None or self._drop(k)
 
     def sweep(self, today: date) -> int:
         """Drop every record older than `days`, whoever it belongs to."""
@@ -204,8 +229,7 @@ class Memory:
         for k in list(self.store.keys()):
             rec = self.store.get(k)
             if rec is None or not valid(rec) or self._expired(rec, today):
-                self.store.forget(k)
-                gone += 1
+                gone += self._drop(k)
         return gone
 
     def _expired(self, rec: dict, today: date) -> bool:
@@ -218,7 +242,9 @@ OFFER = "Want me to remember how this went, and say it when this phone calls aga
 OFFER_KEYS = "Press 1 to keep it, or just hang up."
 KEPT = "Done. When you ring from this number again, I'll tell you how this one went. Bye for now."
 NOT_KEPT = "Okay. Bye for now."
+NOT_SAVED = "I couldn't save that just now, so I won't remember this one. Bye for now."
 FORGOTTEN = "Done, I've forgotten it."
+NOT_FORGOTTEN = "I couldn't forget it just now. Press 9 to try that again."
 FORGET_HINT = "Press 9 and I'll forget it."
 PLACES = {"pharmacy": "the pharmacy call", "doctor": "the doctor's call", "bank": "the bank call",
           "own": "your own call"}

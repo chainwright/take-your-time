@@ -958,9 +958,7 @@ class Session:
             return self._real_turn(said, keyed, now, at)
         if self.stage == "menu":
             if self.recalled and self.memory and (said == "[key] 9" or "forget" in tokens(collapse(said))):
-                self.memory.forget(self.caller)
-                self.recalled = None
-                return self._say(f"{mem.FORGOTTEN} {MENU_PROMPT}", now)
+                return self._say(f"{self._forget()} {MENU_PROMPT}", now)
             key = _menu_choice(said)
             if said == "[key] 0":
                 return self._just_wait(now)
@@ -1170,10 +1168,15 @@ class Session:
         return self._say(f"{lead} {mem.after_answer(INTRO)}".strip(), now)
 
     def _real_forget(self, now: float) -> List[dict]:
-        if self.memory:
-            self.memory.forget(self.caller)
-        self.recalled, self.stage = None, "menu"
-        return self._say(f"{mem.FORGOTTEN} {mem.after_answer(INTRO)}", now)
+        self.stage = "menu"
+        return self._say(f"{self._forget()} {mem.after_answer(INTRO)}", now)
+
+    def _forget(self) -> str:
+        """Forgets the caller, and says so only when it is true; if not, 9 still works at the menu."""
+        if self.memory and not self.memory.forget(self.caller):
+            return mem.NOT_FORGOTTEN
+        self.recalled = None
+        return mem.FORGOTTEN
 
     def _fear(self) -> str:
         """The worry, said back in the line's own words: never the caller's."""
@@ -1623,7 +1626,7 @@ class Session:
                                     worry=self.worry, sure=self.prediction if self.worry else None,
                                     happened=self.happeneds[-1] if self.worry and self.happeneds else None,
                                     reals=self.recalled.get("reals", 0) if self.recalled else 0)
-        return self._close(mem.KEPT if kept else mem.NOT_KEPT, now)
+        return self._close(mem.KEPT if kept else mem.NOT_SAVED if keep and self.memory else mem.NOT_KEPT, now)
 
     # the bridge to the real call (tyt/bridge.py) -------------------------------
     def _close(self, bye: str, now: float) -> List[dict]:

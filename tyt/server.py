@@ -309,8 +309,11 @@ def bench(event: dict) -> None:
                      for k, v in event.items()}
             if event.get("call"):              # Twilio's call id leads to the caller's number in its console
                 event["call"] = call_tag(event["call"])
-        with open(BENCH_LOG, "a") as f:
-            f.write(json.dumps(event) + "\n")
+        try:
+            with open(BENCH_LOG, "a") as f:
+                f.write(json.dumps(event) + "\n")
+        except OSError as e:                  # a full disk: the call matters, its timing doesn't
+            log.warning("timing log not written: %s", type(e).__name__)
 
 
 @app.get("/hush.wav")
