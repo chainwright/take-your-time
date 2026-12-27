@@ -41,7 +41,7 @@ SHORT_ANSWER_ENDINGS = {"is", "was", "can", "could", "would", "do", "did", "does
 QUESTION_STARTS = {"can", "could", "would", "will", "do", "did", "does", "should", "may"}
 
 WHOLE_BEFORE_THAT = {"was", "is", "repeat", "about", "do", "for", "mean", "what's", "whats", "spell", "catch",
-                     "before", "after", "like", "with", "of", "than", "all", "did", "see"}
+                     "before", "after", "like", "with", "of", "than", "all", "did", "see", "exactly"}
 
 # Words a sentence does not stop on, by kind (bench/half_sentences.py counts what gets past them).
 # "There's…", "I've…", "they'd…": the verb is still to come.
@@ -250,6 +250,8 @@ def _ends_open(toks: List[str], asked: bool) -> Optional[bool]:
     before = set(toks[:-2])
     if len(toks) >= 3 and last == "m" and prev in ("a", "p"):
         return False                                       # "at ten a.m."
+    if last == "so" and prev in ("think", "hope", "guess", "suppose", "believe") or last == "on" and prev in ("spot", "bang"):
+        return False                                       # "I think so.", "Spot on."
     if last in OPEN_CONTRACTIONS:
         return True
     if last == "about":
@@ -348,10 +350,11 @@ _BE = {"is", "are", "was", "were", "be", "it's", "he's", "she's", "they're", "is
 _BEFORE_A_NOUN = {"a", "an", "the", "my", "your", "our", "his", "her", "their", "this", "that", "any", "some", "no", "another", "one", "which", "what"}
 _SOMEONE = {"someone", "somebody", "anyone", "anybody", "nobody", "something", "anything", "nothing", "somewhere", "anywhere", "nowhere", "one", "people"}
 _LEADS_TO_WH = KNOWING | {"me", "us", "him", "her", "them", "see", "ask", "out", "check", "tell", "idea", "wondering", "wonder", "understand", "explain"}
-_GOES_IN = {"come", "comes", "coming", "go", "going", "get", "pop", "bring", "hand", "drop", "sign", "check", "let", "put", "send", "take", "book", "fill", "call"}
-_GOES_ON = {"put", "turn", "switch", "log", "sign", "leave", "keep", "hold", "try", "going"}
+_GOES_IN = {"listening", "listen", "come", "comes", "coming", "go", "going", "get", "pop", "bring", "hand", "drop", "sign", "check", "let", "put", "send", "take", "book", "fill", "call"}
+_HANDED = {"bought", "sold", "gave", "sent", "lent", "got", "rented", "borrowed", "ordered", "booked", "wrote", "paid"}
+_GOES_ON = {"get", "listening", "listen", "put", "turn", "switch", "log", "sign", "leave", "keep", "hold", "try", "going"}
 _SAID = {"said", "told", "says", "think", "know", "hope", "sure", "afraid", "sorry", "wondering", "because", "if", "when"}
-_TO_DO = {"need", "want", "like", "have", "trying", "tried", "going", "used", "able", "supposed", "just", "wanted", "hoping", "got", "possible", "love", "order"}
+_TO_DO = {"need", "needs", "wants", "has", "want", "like", "have", "trying", "tried", "going", "used", "able", "supposed", "just", "wanted", "hoping", "got", "possible", "love", "order"}
 _THINGS = {"it", "them", "him", "her", "this", "that", "one", "me", "these", "those"}
 
 
@@ -361,6 +364,8 @@ def may_be_whole(text: str) -> bool:
     "Can I speak to" cannot. "Who can I speak to" can, and "Is the doctor in": the line waited on them
     without end (26.12). They get the time of any half sentence, and then they are answered."""
     t = [w for w in tokens(text) if w not in FILLERS]
+    if len(t) == 2:
+        return t[0] in ("who", "what", "where") and t[1] in ("for", "with", "to", "from")      # "Who for?"
     if len(t) < 3:
         return False
     last, body = t[-1], t[:-1]
@@ -375,11 +380,18 @@ def may_be_whole(text: str) -> bool:
         return False
     if last in ("this", "that"):
         return body[0] in QUESTION_STARTS | _BE        # "Do I need this"
+    if body[-1] == "to" and body[-2] in ("who", "what", "where", "which", "when"):
+        return True                            # "I don't know who to call"
+    if last in ("be", "to") and ("than" in body or body.count("as") > 1):
+        return True                            # "More than I'd like it to be"
+    for i, w in enumerate(body[:-1]):          # "Being laughed at", "that I'll get hung up on"
+        if w in ("be", "being", "get", "getting") and i >= len(body) - 4 and last in ("at", "on", "of", "for") and (body[i + 1].endswith("ed") or body[i + 1] in ("hung", "made", "cut")):
+            return True
     if last not in _STRANDED or last == "to" and body[-1] in _TO_DO or last == "be" and body[-1] == "to" and not set(body) & {"have", "has", "need", "needs", "supposed"}:
         return False                           # "Who do I need to…", "What I'm trying to…"
     for i in asks:                             # "What is it for", "who to speak to", "How long is it for"
         w, rest = body[i], body[i + 1:]
-        if len(rest) < (1 if w in ("what's", "who's") or rest[:1] and rest[0].endswith("'s") else 2):
+        if len(rest) < (1 if w in ("what's", "who's") or rest[:1] and "'" in rest[0] else 2):
             continue
         if not i and w == "what" and (rest[0] in ("i", "i'm", "i've", "i'd", "we", "we're", "my", "happened")) or w == "how" and set(rest) & {"take", "takes", "charge"}:
             continue                           # "What I need is for…", "How long does it take for…"
@@ -388,11 +400,14 @@ def may_be_whole(text: str) -> bool:
             return True
     for i, w in enumerate(body):               # "someone I can talk to", "the room I need to go to", "no one to come with"
         if i and w in ("i", "you", "we", "they", "he", "she", "to", "i'm", "you're", "we're", "they're", "he's", "she's") and i < len(body) - 1:
-            if body[-1] in _BE or body[-2] in _BEFORE_A_NOUN:
+            if body[-1] in _BE or body[-2] in _BEFORE_A_NOUN and body[i + 1] not in _HANDED:
                 break                          # "the last payment I made was at…"
             j = i - 1 - (body[i - 1] in ("that", "who", "which") and i > 1)
             if body[j] in _SOMEONE or w != "to" and j and set(body[max(0, j - 2):j]) & _BEFORE_A_NOUN and body[j] not in _BEFORE_A_NOUN | _SAID:
                 return True
+    for i, w in enumerate(body):               # "the vet my cat goes to", "the hospital my dad is in"
+        if w in ("my", "our", "his", "her", "their") and 2 <= i <= len(body) - 3 and body[i - 2] in _BEFORE_A_NOUN and body[i - 1] not in _BEFORE_A_NOUN | _SAID:
+            return True
     if last in ("in", "on"):
         near, goes = body[-3:], _GOES_IN if last == "in" else _GOES_ON
         if near[-1] in _BE or near[-1] in goes:

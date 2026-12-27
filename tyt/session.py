@@ -666,8 +666,19 @@ class Session:
             return "turn"              # "Harper, H A R P" [block] "E R"
         if self._at_anything_else() and "?" not in said and tokens(collapse(said))[-1:] and tokens(collapse(said))[-1] in _CUT_REQUEST and not _request_unfinished(said):
             return "turn"              # "Can they ring me before" [block] "they come"
-        if self.stage == "call" and self.call.stage in ("reason", "detail", "done") and self.floor.unfinished(said) and may_be_whole(said):
-            return "turn"              # "Who do I speak to", "Is my prescription in": all of it, or cut
+        if self.stage == "call" and self.call.asks_back(said) == "no":
+            return "turn"              # "I don't know" [block] "if you have it"
+        if self.stage == "real_call" and len(tokens(said)) >= 3 and self.floor.unfinished(said):
+            return "turn"              # "I tried to."
+        if self.stage == "worry" and tokens(said)[-1:] == ["name"] and self.floor.unfinished(said) \
+                or self.stage != "call" and re.fullmatch(r"(?:but )?do i (?:really )?(?:have|need) to", " ".join(tokens(said))):
+            return "turn"              # "My own name."; "Do I have to?"
+        if self.stage == "call" and self.call.stage == "name" and re.fullmatch(r"(?:[A-Z][\w'-]+ )+[A-Z][\w'-]*[aeiouy][\w'-]*[.?!]?|(?:[A-Z][\w'-]+ )+(?:To|On|An|In|Be|So|My)[.?!]?", said.strip()) \
+                and self.floor.unfinished(said):
+            return "turn"              # "Mary To": a surname the rules take for a small word
+        if self.stage not in ("bridge_number", "stepped_out", "support", "urgent") and not (self.stage == "call" and self.call.stage in ("name", "dob", "confirm_dob")) \
+                and self.floor.unfinished(said) and may_be_whole(said):
+            return "turn"              # "Who do I speak to", "the hospital my dad is in": all of it, or cut
         if self.stage in ("offer_level", "remember", "bridge_offer") and _DONT_WANT_TO.search(" ".join(tokens(collapse(said)))):
             return "turn"              # a no, or "I don't want to" [block] "be here any more": the goodbye waits 6 s
         if self.stage == "stepped_out" and kind == "stop" and care.cant(said):
@@ -1220,6 +1231,8 @@ class Session:
         word for word, once."""
         if self._letters_on(said):
             return True                # "Harper, H A R P" … "E" … "R": as many blocks as it takes
+        if self.call.asks_back(said) and self.floor.question_out(at):
+            return False
         if self.call.stage == "name" and (letters_only(said) or spelled_span(tokens(as_letters(said)))):
             return False               # "Anna, A N N A" is the name, not the end of the request
         if said.startswith("[") or self._line[1] != "receptionist" or self._went_on_at == (self.calls_done, self.call.stage):
@@ -1757,11 +1770,11 @@ class Session:
         """While the date of birth is open, a date that has begun is a held turn too; after
         the read-back, "It is." answers it."""
         if self.call.stage == "name":
-            return lambda t: looks_unfinished(as_letters(t)) and not letters_only(t)
+            return lambda t: looks_unfinished(as_letters(t)) and not letters_only(t) and not self.call.asks_back(t)
         if self.call.stage == "confirm_dob":
             return _readback_unfinished
         whole = self._date_unfinished if self.call.stage == "dob" else _request_unfinished if self.call.stage == "done" else looks_unfinished
-        return lambda t: whole(t) and not self._letters_on(t)
+        return lambda t: whole(t) and not self._letters_on(t) and not self.call.asks_back(t)
 
     def _letters_on(self, said: str) -> bool:
         """The last letters of a name being spelled, said after a block that outlasted the next question."""
@@ -2363,6 +2376,8 @@ def _rings_unfinished(t: str) -> bool:
 def _felt_unfinished(t: str) -> bool:
     """"How badly did it go?" "It" [block] "went better than I thought"."""
     toks = tokens(collapse(t))
+    if re.fullmatch(r"(?:well |but |yes |yeah )*i (?:just |still )?(?:did|made|managed|got through|survived|finished) (?:it|that)|.+ (?:tried|did|enjoyed|hated|liked|loved|finished|over|through|with|about) it", " ".join(toks)):
+        return False                           # "I got through it." is how it went
     return _only_empty(t) or (_rating(t) is None and _felt(t) is None and bool(toks)
                               and (looks_unfinished(t) or toks[-1] in _CUT_FELT))
 
@@ -2376,7 +2391,7 @@ def _menu_unfinished(t: str) -> bool:
 def _number_unfinished(t: str) -> bool:
     """"About" [block] "seven", "I'd say" [block] "an eight"."""
     toks = tokens(collapse(t))
-    return _only_empty(t) or (_number(t) is None and bool(toks) and (looks_unfinished(t) or toks[-1] in ("say", "about", "maybe", "probably", "around", "think", "it's")))
+    return _only_empty(t) or (_number(t) is None and bool(toks) and (looks_unfinished(t) or toks[-1] == "say" and toks[-3:-1] != ["hard", "to"] and toks[-2:-1] not in (["can't"], ["couldn't"]) or toks[-1] in ("about", "maybe", "probably", "around", "think", "it's")))
 
 
 def _menu_choice(said: str) -> Optional[str]:

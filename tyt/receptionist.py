@@ -143,6 +143,12 @@ LINES = {
         "noted": "You asked: {req}. I've noted that, and it'll be checked for you.",
         "noted_all": "So you asked: {req}. I've noted all of that, and it'll be checked for you.",
         "go_ahead": "Sure, go ahead. What else do you need?",
+        "why_name": "It's just so I know who it's for. Can I take the name?",
+        "why_dob": "It's just to find the right record. You can say it, or type it on the keypad.",
+        "without": "That's fine, we can do without it.",
+        "type_it": "Of course. Type it on the keypad: day, month, year, then hash.",
+        "first_name": "Your first name is fine.",
+        "whose": "{whose}, please.",
         "bye": "No problem. Have a good day."},
     2: {"keypad": "Say it, or use the keypad: day, month, year, then hash.",
         "missed": "Sorry, missed part of that. Day, month and year?",
@@ -159,6 +165,12 @@ LINES = {
         "noted": "Noted: {req}. We'll check that.",
         "noted_all": "So you asked: {req}. We'll check that.",
         "go_ahead": "Go ahead.",
+        "why_name": "So I know who it's for. The name?",
+        "why_dob": "To find the right record. Say it, or type it on the keypad.",
+        "without": "That's fine, we'll do without it.",
+        "type_it": "Sure. On the keypad: day, month, year, then hash.",
+        "first_name": "First name's fine.",
+        "whose": "{whose}, please.",
         "bye": "Okay. Bye now."},
 }
 
@@ -166,6 +178,23 @@ LINES = {
 # "I told you." / "I just said that." / "I already said it": the caller has given the date and
 # the line did not hear it (our test call, 21.12: it got "Sorry, I missed part of that" again).
 _TOLD_YOU = re.compile(r"\bi (?:just |already )?(?:told|said|gave)(?: you| it| that| this)?\b")
+
+
+# What a caller asks back at "What's your name?" and "And your date of birth?". Until 26.12 "Why do you
+# need that?" was met with silence, and "I'd rather not say" was taken down as the name.
+_SO = r"(?:(?:sorry|oh|and|but|so|um|uh|er|well|hang on|wait|no|okay|ok) )*"
+_ASKS_BACK = [(kind, re.compile(_SO + "(?:" + rx + r")(?: please| though| sorry| then)?")) for kind, rx in (
+    ("why", r"why|what for|why(?: do| would| did)? (?:you|they)(?: \w+)? (?:need|want|ask|asking)(?: for)?(?: to know)?(?: that| it| this| my .+| the .+)?|"
+            r"what do you (?:need|want) (?:that|it|this|my .+|the .+) for|what(?:'s| is) (?:that|it|this) for|who wants to know|why(?: is|'s) that|why does (?:that|it) matter|"
+            r"is (?:that|it|this) (?:really )?(?:necessary|needed|required|important|something you need)|do i (?:really )?(?:have|need) to(?: say| give| tell| answer)?(?: .+)?|"
+            r"do you (?:really )?(?:need|want) (?:that|it|this|to know(?: that| it)?)"),
+    ("no", r"i(?:'d| would) (?:rather|prefer) not(?: to)?(?: say| give| tell| answer)?(?: you)?(?: (?:it|that|you that))?|i(?:'d| would) prefer not to(?: say)?|"
+           r"i (?:don't|do not) want to (?:say|tell you|give (?:it|that|you that)|answer(?: that)?)(?: (?:it|that))?|"
+           r"i (?:don't|do not|can't|cannot) (?:know|remember)(?: (?:it|that|his|hers|theirs|the date|the year))?|i(?:'m| am) not (?:telling you|saying)(?: that)?"),
+    ("type", r"(?:can|could|may|shall|should) i (?:just )?(?:type|key|enter|use the key|put it in|do it on the key)\w*(?: .+)?"),
+    ("first", r"(?:can|could|may|shall) i (?:just )?(?:give|use|say|tell)(?: you)? (?:you )?(?:just |only )?my first name(?: only)?|just (?:my|the) first name|is (?:just )?my first name (?:okay|ok|enough|fine|all right)"),
+    ("whose", r"(?:(?:do you (?:mean|want|need)|is (?:that|it)) )?(?:(?:for )?(?:mine|me|my (?:name|date of birth|own))|the patient's|my \w+'s) or .+|"
+              r"(?:do you (?:mean|want|need)|is (?:that|it)) (?:mine|my own|the patient's|my \w+'s)(?: name| date of birth)?|whose(?: name| date of birth| one| birthday)?(?: do you (?:want|need|mean))?"))]
 
 
 @dataclass
@@ -201,11 +230,37 @@ class Call:
             line = line.replace("day, month, year", "month, day, year").replace("day, month and year", "month, day and year").replace("then hash", "then pound")
         return line.format(**kw)
 
+    def asks_back(self, turn: str) -> Optional[str]:
+        """At the name or the date of birth: is this no answer but a question about it, or a "no"?"""
+        if self.stage not in ("name", "dob") or turn.startswith("["):
+            return None
+        t = " ".join(tokens(collapse(turn)))
+        kind = next((k for k, rx in _ASKS_BACK if rx.fullmatch(t)), None)
+        return None if kind == ("first" if self.stage == "dob" else "type") else kind
+
+    def _answer_back(self, kind: str) -> str:
+        if kind == "why":
+            return self._line("why_" + self.stage)
+        if kind == "whose":
+            theirs = "patient" in self.scenario.ask_name.lower()
+            return self._line("whose", whose="The patient's" if theirs else "Yours")
+        if kind == "no":                       # asked once and turned down: nobody has to say it
+            line = self._line("without") + " "
+            if self.stage == "dob" or not self.scenario.needs_dob:
+                self.dob_raw, self.got_dm = "", None
+                return line + self._after_id()
+            self.stage = "dob"
+            return line + self._slot("ask_dob")
+        return self._line({"type": "type_it", "first": "first_name"}[kind])
+
     def opening(self) -> str:
         return self._slot("greeting")
 
     def hear(self, turn: str) -> str:
         """Caller finished a turn (floor holder decided). Return what to say."""
+        back = self.asks_back(turn)
+        if back:
+            return self._answer_back(back)
         if self.stage == "name":
             turn = as_letters(turn)
         text = collapse(turn)
