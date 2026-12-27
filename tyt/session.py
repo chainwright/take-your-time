@@ -35,7 +35,7 @@ TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
 from .normalize import (collapse, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS)
-from .receptionist import SCENARIOS, Call, Scenario, scenario_for, _is_bare_closing, _is_done, check_wording, given_name
+from .receptionist import SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
 from . import bridge, care, own
 from . import memory as mem
@@ -1046,9 +1046,11 @@ class Session:
         went on with it and stopped the next question before it was asked. Those words belong
         to the answer before, not to a question they never heard: the question is said again,
         word for word, once."""
-        if said.startswith("[") or self._line[1] != "receptionist" or self._went_on_at == (self.calls_done, self.call.stage) \
-                or self.floor.question_out(at):
+        if said.startswith("[") or self._line[1] != "receptionist" or self._went_on_at == (self.calls_done, self.call.stage):
             return False
+        if self.floor.question_out(at):
+            # The block outlasted the question. "Because my knee still hurts." is no name.
+            return self.call.stage == "name" and _reason_goes_on(care.without_half(said))
         t = [w for w in tokens(collapse(said)) if w not in FILLERS]
         if not t:
             return False
@@ -1881,6 +1883,46 @@ _GOES_ON = {"and", "also", "plus", "or", "but", "because", "cause", "with", "for
             "thanks", "thank"}
 _NOT_A_NAME = _GOES_ON | {"yes", "yeah", "yep", "okay", "ok", "no", "right", "sure", "you", "it", "the", "a", "my",
                           "is", "can", "could", "would", "will", "do", "does", "so"}
+
+
+# Words a sentence is held together with. `_ONLY_ON`: no name starts with one of these.
+_ONLY_ON = {"because", "but", "since", "if", "when", "about", "on", "at", "with", "which", "who", "that", "until", "before", "after"}
+_JOINS = _ONLY_ON | {"to", "for", "from", "and", "or", "so", "in", "by", "as", "the", "a", "of", "is", "was", "were", "am", "are", "has",
+                     "have", "had", "my", "me", "i", "her", "his", "our", "their", "we", "they", "it", "this", "said", "still", "not"}
+_KIN = {"mum", "mom", "mother", "dad", "father", "son", "daughter", "wife", "husband", "partner", "sister", "brother", "nan",
+        "gran", "grandma", "grandad", "grandpa", "friend", "baby"}
+
+
+def _reason_goes_on(said: str) -> bool:
+    """Said after "What's your name?": the rest of the request, and plainly no name in it.
+    Being asked twice for a name just got out is worse than a wrong name in a practice call, so
+    anything that could hold one is left to be the name."""
+    whole = collapse(said)
+    t = [w for w in tokens(whole) if w not in FILLERS]
+    if len(t) < 2 or "name" in t or given_name(whole) or _BIRTH.search(whole) or any(w[0].isdigit() for w in t):
+        return False
+    for lead in (["it's"], ["its"], ["that's"], ["it", "is"], ["this", "is"], ["i'm"], ["i", "am"]):
+        if t[:len(lead)] == lead:
+            t = t[len(lead):]
+            if not t or t[0] not in _JOINS:
+                return False                   # "It's Sam Lee"
+            break
+    kin = [i for i, w in enumerate(t) if w in _KIN]
+    if kin and 1 <= len(t) - 1 - kin[-1] <= 3 and not set(t[kin[-1] + 1:]) & _JOINS:
+        return False                           # "for my mum, Mary Smith"
+    last = tokens(collapse(re.split(r"(?<=[.!?])\s+", said.strip())[-1]))
+    if 0 < len(last) < len(t) and len(last) <= 3 and not set(last) & _JOINS:
+        return False                           # "To see my mum. Sam Lee."
+    if t[0] in _ONLY_ON:
+        return len(t) > 1
+    joins = [i for i, w in enumerate(t) if w in _JOINS]
+    if len(t) >= 3 and (t[1] in ("who", "which", "because") or t[0] in ("can", "could", "would", "do", "does") and joins):
+        return True                            # "member who works there", "can it be delivered"
+    if t[0] in _JOINS:
+        return len(t) >= 4 and len(joins) >= 2
+    if joins and (joins[0] > 1 or t[1:2] == ["and"] and t[2:3] and t[2] in ("i", "i'm", "i'd", "it's", "it")):
+        return False                           # "Sam Lee and I need it today"
+    return len(t) >= 4 and len(joins) >= 2
 
 
 def _backchannel(said: str) -> bool:

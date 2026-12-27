@@ -149,9 +149,9 @@ def test_nothing_is_asked_for_a_block_in_the_middle_of_a_sentence():
 
 def test_words_that_moved_on_are_asked_again():
     s = in_call()
-    s.handle({"type": "prompt", "voicePrompt": "Can it be delivered", "last": False}, 40.0)
+    s.handle({"type": "prompt", "voicePrompt": "Daniel", "last": False}, 40.0)
     a = s.foresee(40.5)
-    s.handle({"type": "prompt", "voicePrompt": "Can it be delivered to my house?", "last": False}, 43.0)
+    s.handle({"type": "prompt", "voicePrompt": "Daniel Harper", "last": False}, 43.0)
     b = s.foresee(43.5)
     assert a and b and a["caller"] != b["caller"]
 
