@@ -17,7 +17,8 @@ from datetime import date
 from typing import Dict, List, Optional
 
 from .normalize import (DATE_LEAD_INS, DateReading, _chunks, _date_words_only, _mk, _ordinal_suffix, _readback, _year,
-                        collapse, day_and_month, parse_date, spelled_span, tokens, year_only)
+                        as_letters, collapse, day_and_month, letters_at_end, letters_only, parse_date,
+                        says_again, spelled_span, spelling_cut, tokens, year_only)
 
 BANNED = [
     r"\brelax\b", r"\bcalm down\b", r"\bdeep breath\b", r"\btake a breath\b",
@@ -201,6 +202,8 @@ class Call:
 
     def hear(self, turn: str) -> str:
         """Caller finished a turn (floor holder decided). Return what to say."""
+        if self.stage == "name":
+            turn = as_letters(turn)
         text = collapse(turn)
         s = self.scenario
         if self.stage in ("reason", "name"):
@@ -209,8 +212,8 @@ class Call:
             # what was said is taken wherever it was said. The date is read back either way.
             told = given_name(text)
             if told or self.stage == "name":
-                self.name_said = text
-            self.name = told or self.name or (_name_from(text) if self.stage == "name" else None)
+                self.name_said = " ".join(tokens(turn))      # not collapsed: "a n n" [block] "a" keeps both n's
+            self.name = told or self.name or ((letters_only(turn).title() or _name_from(text)) if self.stage == "name" else None)
             if s.needs_dob and not self.dob_options and (told or self.stage == "name" or _BIRTH.search(text)):
                 self.dob_options = parse_date(turn, self.today, self.us)
                 self.dob_raw = turn if self.dob_options else ""
@@ -331,14 +334,17 @@ class Call:
 
     def add_to_name(self, more: str) -> None:
         """The rest of the name, said after the line had gone on: "Daniel" … "Harper", "d a n" … "i e l"."""
-        more = collapse(more)
-        if f" {self.name.lower()}".endswith(f" {more}"):
+        more = as_letters(more)
+        letters = letters_at_end(tokens(more)) == 0
+        more = " ".join(tokens(more)) if letters else collapse(more)
+        if not letters and f" {self.name.lower()}".endswith(f" {more}"):
             return                       # the surname said again, not a second one
-        whole = f"{self.name_said} {more}".strip()
-        name = given_name(whole) or _name_from(whole)
-        spelled = all(len(w) == 1 for w in more.split())     # letters it already has are not a second name
+        said = f"{self.name_said} {more}".strip()
+        whole = collapse(said)
+        name = letters_only(said).title() or given_name(whole) or _name_from(whole)
+        spelled = letters                # letters it already has are not a second name
         self.name = name if name != self.name or spelled else f"{self.name} {more.title()}"
-        self.name_said = whole
+        self.name_said = said
 
     def _dm_text(self) -> str:
         """The day and month heard so far, as the receptionist says them: "3rd of March" / "March 3rd"."""
@@ -540,9 +546,14 @@ def spelled_name(text: str) -> str:
     toks = text.split()
     span = spelled_span(toks)
     if not span:
-        return text
+        return " ".join(toks[:letters_at_end(toks)]) if spelling_cut(toks) else text      # "lee l e"
     word = "".join(toks[span[0]:span[1]])
     before, after = toks[:span[0]], toks[span[1]:]
-    if before and before[-1][0] == word[0]:
+    if says_again(toks, *span):
+        return " ".join(before + after)                    # "sam lee s a m l e e", "o'brien o b r i e n"
+    first = before[-2] if len(before) > 1 else ""
+    if first and word.startswith(first) and word[len(first):][:1] == before[-1][0]:
+        before, word = before[:-1], word[len(first):]      # "daniel harpur d a n i e l h a r p e r"
+    elif before and before[-1][0] == word[0]:
         before = before[:-1]
     return " ".join(before + [word] + after)

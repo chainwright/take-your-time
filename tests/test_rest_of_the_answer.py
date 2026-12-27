@@ -66,8 +66,6 @@ def blocked_at(make, words, cut, gap):
     ("My name is Daniel, D A N I E L", "Daniel")])
 def test_the_rest_of_a_name_is_the_name_and_nothing_was_missed(words, name, gap):
     for cut in cuts(words):
-        if words.split()[cut:] == ["L"]:
-            continue                       # one last letter alone sounds like a word starting, and is waited on
         s, heard, on = blocked_at(at_name, words, cut, gap)
         assert not [h for h in heard if "missed" in h or "You asked" in h], (cut, heard)
         assert s.call.stage == "dob" and s.call.name.lower() == name.lower(), (cut, s.call.name)

@@ -33,7 +33,7 @@ from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor, _norm
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
-from .normalize import (collapse, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
+from .normalize import (as_letters, collapse, letters_at_end, letters_only, says_again, spelled_span, spelling_cut, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS, OBJECT_VERBS)
 from .receptionist import ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
@@ -661,6 +661,9 @@ class Session:
         kind = care.half(said)
         if kind == "low":
             return "act" if self._aside_kind(said) else None
+        if self.stage == "call" and self.call.stage in ("name", "dob", "done") and spelling_cut(tokens(as_letters(said))) \
+                and (self.call.stage == "name" or _more_name(said)):
+            return "turn"              # "Harper, H A R P" [block] "E R"
         if self.stage in ("offer_level", "remember", "bridge_offer") and _DONT_WANT_TO.search(" ".join(tokens(collapse(said)))):
             return "turn"              # a no, or "I don't want to" [block] "be here any more": the goodbye waits 6 s
         if self.stage == "stepped_out" and kind == "stop" and care.cant(said):
@@ -1151,7 +1154,8 @@ class Session:
             return self._call_turn(said, now, ring=False)
         if self.stage == "call":
             if self._went_on(said, at):
-                self._went_on_at = (self.calls_done, self.call.stage)
+                if not self._letters_on(said):
+                    self._went_on_at = (self.calls_done, self.call.stage)
                 if self.call.stage != "name" and self.call.name and _more_name(said):
                     self.call.add_to_name(said)      # "My name is Daniel." … "Harper."
                 if self.call.stage == "done":
@@ -1207,6 +1211,10 @@ class Session:
         went on with it and stopped the next question before it was asked. Those words belong
         to the answer before, not to a question they never heard: the question is said again,
         word for word, once."""
+        if self._letters_on(said):
+            return True                # "Harper, H A R P" … "E" … "R": as many blocks as it takes
+        if self.call.stage == "name" and (letters_only(said) or spelled_span(tokens(as_letters(said)))):
+            return False               # "Anna, A N N A" is the name, not the end of the request
         if said.startswith("[") or self._line[1] != "receptionist" or self._went_on_at == (self.calls_done, self.call.stage):
             return False
         c = self.call
@@ -1720,9 +1728,23 @@ class Session:
     def _call_unfinished(self):
         """While the date of birth is open, a date that has begun is a held turn too; after
         the read-back, "It is." answers it."""
-        if self.call.stage == "dob":
-            return self._date_unfinished
-        return _readback_unfinished if self.call.stage == "confirm_dob" else looks_unfinished
+        if self.call.stage == "name":
+            return lambda t: looks_unfinished(as_letters(t)) and not letters_only(t)
+        if self.call.stage == "confirm_dob":
+            return _readback_unfinished
+        whole = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
+        return lambda t: whole(t) and not self._letters_on(t)
+
+    def _letters_on(self, said: str) -> bool:
+        """The last letters of a name being spelled, said after a block that outlasted the next question."""
+        c = self.call
+        t = tokens(as_letters(said))
+        if not (self.stage == "call" and c and c.name and c.stage in ("dob", "detail", "done") and t and letters_at_end(t) == 0) \
+                or c.dob_raw or c.got_dm or c.dob or c.misses or c.requests:
+            return False
+        was = c.name_said.split()
+        return letters_at_end(was) < len(was) or says_again(was + t, len(was), len(was) + len(t)) > 0 \
+            or len(t) > 2 and spelling_cut(was + t)          # "Daniel Harper" … "H A R P E R"
 
     def _level_up(self, now: float) -> List[dict]:
         self.level, self.manner = 2, "busy"
@@ -2122,9 +2144,14 @@ _NO_SURNAME = _NOT_A_NAME | {"i", "i'd", "i'm", "i've", "i'll", "don't", "can't"
 
 def _more_name(said: str) -> bool:
     """Up to three words with nothing in them but a name, or letters spelled one by one."""
-    t = tokens(collapse(said))
+    t = tokens(collapse(as_letters(said)))
     if not t or "?" in said or any(w[0].isdigit() for w in t):
         return False
+    span = spelled_span(t)
+    if span:
+        t = t[:span[0]] + t[span[1]:] or t[:1]             # "Lloyd, L L O Y D" is one more name
+    elif spelling_cut(t):
+        t = t[:letters_at_end(t)]
     if all(len(w) == 1 for w in t):
         return True
     return len(t) <= 3 and not set(t) & _NO_SURNAME and not _chunks(t)

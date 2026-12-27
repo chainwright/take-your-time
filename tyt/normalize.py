@@ -114,12 +114,57 @@ def spelled_span(toks: Sequence[str]) -> Optional[Tuple[int, int]]:
             j = i
             while j < len(toks) and len(toks[j]) == 1 and toks[j].isalpha():
                 j += 1
-            if j - i >= SPELLED_MIN and len(set(toks[i:j])) >= SPELLED_MIN:
+            if j - i >= SPELLED_MIN and len(set(toks[i:j])) >= SPELLED_MIN or j - i > 1 and says_again(toks, i, j):
                 best = (i, j)
             i = j
         else:
             i += 1
     return best
+
+
+def says_again(toks: Sequence[str], i: int, j: int) -> int:
+    """How many words right before the letters toks[i:j] they spell: "lee l e e" 1, "sam lee s a m l e e" 2,
+    else 0. Two different letters are enough then: Lee, Anna and Bob have no more."""
+    word = "".join(toks[i:j])
+    return next((k for k in range(1, min(i, 4) + 1) if "".join(toks[i - k:i]).replace("'", "") == word), 0)
+
+
+def letters_at_end(toks: Sequence[str]) -> int:
+    """Where the run of single letters that ends the words begins (len(toks): there is none)."""
+    i = len(toks)
+    while i and len(toks[i - 1]) == 1 and toks[i - 1].isalpha():
+        i -= 1
+    return i
+
+
+def spelling_cut(toks: Sequence[str]) -> bool:
+    """The word was said and its spelling has only begun: "harper h a r p", "lee l"."""
+    i = letters_at_end(toks)
+    word = "".join(toks[i:])
+    return bool(word) and any(w != word and w.startswith(word) for w in
+                              ("".join(toks[i - k:i]).replace("'", "") for k in range(1, min(i, 4) + 1)))
+
+
+_DOUBLE = re.compile(r"\bdouble[ -]([a-z])\b", re.I)
+_AS_IN = re.compile(r"\b([a-z])[,.]? (?:for|as in|like) \1[a-z]+\b", re.I)
+
+
+def as_letters(text: str) -> str:
+    """The ways people spell a name out loud, as letters: "double L" -> "L L", "S for sugar" -> "S".
+    Only for an answer to "your name?": "vitamin D for diabetes" is no spelling."""
+    return _AS_IN.sub(r"\1", _DOUBLE.sub(r"\1 \1", text or ""))
+
+
+def letters_only(text: str) -> str:
+    """The name said as letters and nothing else: "A N N A" -> "anna"; "" for anything else. For an
+    answer to "your name?" only: elsewhere two letters said over and over are a stammer."""
+    toks = [t for t in tokens(as_letters(text)) if t not in FILLERS]
+    while toks and toks[0] in ("it's", "its", "it", "is", "that's"):
+        toks = toks[1:]
+    word = "".join(toks)
+    ok = len(toks) >= SPELLED_MIN and letters_at_end(toks) == 0 and len(set(toks)) > 1 and set(word) & set("aeiouy") \
+        and not (len(set(toks)) == 2 and toks[0] == "i")      # "I w… I"
+    return word if ok else ""
 
 
 def collapse(text: str) -> str:
@@ -217,6 +262,11 @@ SPOKEN_FOR = PRONOUN_SUBJECTS - {"that", "this"} | OPEN_CONTRACTIONS | {"i'm", "
 def looks_unfinished(text: str) -> bool:
     """True when a turn probably stopped inside a block, not at its end."""
     toks = [t for t in tokens(text) if t not in FILLERS]
+    # A name spelled out ends on a letter and is finished: "Harper, H A R P E R", and "Maria, M A R I A",
+    # whose last letter is also a word that ends no sentence.
+    span = spelled_span(toks)
+    if span and span[1] == len(toks):
+        return False
     # A word said twice is said once: "I need to to move" (our test call, 21.12) is "I need to move".
     toks = [t for k, t in enumerate(toks) if k == 0 or t != toks[k - 1]]
     if not toks:
@@ -260,9 +310,7 @@ def looks_unfinished(text: str) -> bool:
     # out letter by letter ("the t h."). Anywhere at the end of a turn, not only
     # when it is the whole turn (live call 14.12).
     if is_fragment(last):
-        # A name spelled out ends on a letter and is finished: "Harper, H A R P E R."
-        span = spelled_span(toks)
-        return not (span and span[1] == len(toks))
+        return True
     # Not caught on purpose: a cut-off with a vowel ("ro", "sep"). Too close to
     # short real names (Li, Wu, Bo), and a held turn waits for the caller to speak
     # again, so a false hold would leave a finished caller waiting.
