@@ -29,7 +29,7 @@ from collections import OrderedDict, deque
 from typing import Awaitable, Callable, Optional
 
 from . import care
-from .floor import (FIRST_NUDGE_S, HOLD_ACK, NUDGE_1, NUDGE_2, NUDGE_2_TYPING, NUDGE_REPEAT,
+from .floor import (ALL_OF_IT, FIRST_NUDGE_S, HOLD_ACK, NUDGE_1, NUDGE_2, NUDGE_2_ALL, NUDGE_2_TYPING, NUDGE_REPEAT,
                     PARTIAL_FINAL_S, REASK_S, REPEAT_NUDGE_S, SECOND_NUDGE_S)
 from .normalize import (FILLERS, QUESTION_STARTS, TRAILING_INCOMPLETE, collapse, date_started, is_fragment, joined, parse_date, tokens,
                         year_repeat_at_end)
@@ -46,7 +46,7 @@ POLL_S = 0.2              # how often a viewer looks for new events
 STREAM_S = 4 * 3600.0     # one page connection at most this long (the browser reconnects)
 
 YEAR_TWICE = "the year's first word came twice, and the rest of the year may follow"
-NUDGES = {NUDGE_1, NUDGE_2, NUDGE_2_TYPING, NUDGE_REPEAT}
+NUDGES = {NUDGE_1, NUDGE_2, NUDGE_2_ALL, NUDGE_2_TYPING, NUDGE_REPEAT, ALL_OF_IT}
 
 # Parts of a call worth a heading on the page: (label, what happens there).
 STAGES = {

@@ -27,9 +27,14 @@ Do you know how long the wait is?|Who is it from?|Is my prescription in?|Is ther
 How long will it be?|What is it called?|What does it look like?|What's it for?|Is Doctor Shah in?|What time are you open until?|Is there a waiting list I can go on?|Can you turn the heating on?
 I'd like to know where the pharmacy is.|I don't know what the tablets are for.|I just want to know what it's for.|I don't know who to speak to.|I need to know what time to come in.|I have no one to come with.
 I'd like someone to talk to.|I'd like to know what day it is on.|I'm not sure who to ask for.|Is that the one you're thinking of?|I'd like to know who it's from.""")
+# Yes-or-no questions that end on a small word: 25 of 60 were still held without end on 27.12.
+WHOLE += lines("""Is it far to walk to?|Is it easy to get to?|Is it hard to find a way in?|Is there a number to ring on?|Have you got a room to wait in?|Is there a chair to sit on?|Are they easy to deal with?
+Are you the person to speak to?|Is there a queue to stand in?|Is it worth waiting for?|Is it being dealt with?|Has it been paid for?|Has my form been handed in?|Was my call listened to?|Can I bring someone in?
+Can I just walk in?|Can I log in?|Do I need to stay in?|Do I need to ring in?|Can I hang on?|Do I just carry on?|Is this the right number to call on?""")
 CUT = lines("""Can you tell me where the|Do you know if the doctor is|What I need is|The problem is|I'm calling because my son is|I need an appointment for|Can I speak to|Can I bring it to|I need to come in for
 Can they ring me on|Could you send it to|I have a problem with|I was told to go to|The letter I got is|My appointment is with|I live at|Can you put me through to|I've been waiting for|Is it possible to|I left my bag in
-Can I get it from|I hurt my leg on|The person who works there is|Can I pay for|I live in|Is there a|Who do I need to|What I'm trying to|What I'm after is a repeat order of|How long does it usually take for|The last payment I made was at|I got a letter from""")
+Can I get it from|I hurt my leg on|The person who works there is|Can I pay for|I live in|Is there a|Who do I need to|What I'm trying to|What I'm after is a repeat order of|How long does it usually take for|The last payment I made was at|I got a letter from
+Is it possible to speak to|Is it okay to come with|Has it been sent to|Has it been booked for|Has it been moved to|Is there a way to pay with|Is there any chance to talk to|Am I supposed to go to|Was it sent to|Did you want me to|Do I need to speak to|Is he going to be with""")
 
 
 @pytest.mark.parametrize("words", WHOLE)

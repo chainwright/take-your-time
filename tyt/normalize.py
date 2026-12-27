@@ -350,12 +350,42 @@ _BE = {"is", "are", "was", "were", "be", "it's", "he's", "she's", "they're", "is
 _BEFORE_A_NOUN = {"a", "an", "the", "my", "your", "our", "his", "her", "their", "this", "that", "any", "some", "no", "another", "one", "which", "what"}
 _SOMEONE = {"someone", "somebody", "anyone", "anybody", "nobody", "something", "anything", "nothing", "somewhere", "anywhere", "nowhere", "one", "people"}
 _LEADS_TO_WH = KNOWING | {"me", "us", "him", "her", "them", "see", "ask", "out", "check", "tell", "idea", "wondering", "wonder", "understand", "explain"}
-_GOES_IN = {"listening", "listen", "come", "comes", "coming", "go", "going", "get", "pop", "bring", "hand", "drop", "sign", "check", "let", "put", "send", "take", "book", "fill", "call"}
+_GOES_IN = {"listening", "listen", "come", "comes", "coming", "go", "going", "get", "pop", "bring", "hand", "drop", "sign", "check", "let", "put", "send", "take", "book", "fill", "call",
+            "walk", "log", "ring", "phone", "stay", "stand", "move", "clock", "dial", "squeeze", "turn"}
 _HANDED = {"bought", "sold", "gave", "sent", "lent", "got", "rented", "borrowed", "ordered", "booked", "wrote", "paid"}
-_GOES_ON = {"get", "listening", "listen", "put", "turn", "switch", "log", "sign", "leave", "keep", "hold", "try", "going"}
+_GOES_ON = {"get", "listening", "listen", "put", "turn", "switch", "log", "sign", "leave", "keep", "hold", "try", "going", "carry", "hang", "move", "stay", "go", "pass", "send"}
 _SAID = {"said", "told", "says", "think", "know", "hope", "sure", "afraid", "sorry", "wondering", "because", "if", "when"}
 _TO_DO = {"need", "needs", "wants", "has", "want", "like", "have", "trying", "tried", "going", "used", "able", "supposed", "just", "wanted", "hoping", "got", "possible", "love", "order"}
 _THINGS = {"it", "them", "him", "her", "this", "that", "one", "me", "these", "those"}
+
+
+# "Has it been paid for", "Is it being dealt with": said of something already named, nothing follows.
+# Not "sent to", "booked for", "moved to": where, when and who are still to come.
+_DONE_TO = {"with": {"dealt", "finished", "done"}, "for": {"paid", "signed", "asked", "accounted", "cared", "looked", "called"},
+            "to": {"listened", "seen", "spoken", "attended", "replied"}, "at": {"looked"}, "into": {"looked"}, "after": {"looked"},
+            "in": {"handed", "filled", "sent", "booked", "put", "called", "signed", "checked", "let", "turned"},
+            "on": {"passed", "sent", "turned", "switched", "put", "acted", "signed"}}
+# "Is it far to walk to", "Are you the person to speak to". Not "Is it possible to speak to", "Is there a way to pay with".
+_OPENS = {"possible", "okay", "ok", "alright", "right", "able", "best", "better", "going", "supposed", "allowed", "fine", "late", "early",
+          "way", "chance", "need", "time", "reason", "possibility", "have", "has", "want", "wants", "wanted", "like", "meant", "due", "about", "free"}
+
+
+def _asked_of(t: list) -> bool:
+    """A yes-or-no question that ends on a small word because what it belongs to came first."""
+    if not (t[0] in _BE | {"is", "has", "have", "had", "do", "does", "did", "was", "are"}) or len(t) < 4:
+        return False
+    last, body = t[-1], t[:-1]
+    if body[-1] in _DONE_TO.get(last, ()) and set(body[:-1]) & (_BE | {"been", "being"}):
+        return True                            # "Has my form been handed in"
+    if last not in ("to", "for", "with", "on", "in", "from", "at"):
+        return False
+    if len(body) >= 3 and body[-2] == "worth" and body[-1].endswith("ing"):
+        return True                            # "Is it worth waiting for"
+    ats = [i for i, w in enumerate(body) if w == "to" and i < len(body) - 1]
+    if not ats or ats[0] < 2 or len(body) - ats[0] > 5:
+        return False
+    named = body[ats[0] - 1]                   # what comes before "to walk"
+    return named not in _OPENS | _BEFORE_A_NOUN | _THINGS | {"you", "i", "we", "they", "he", "she", "not"} and not body[-1] in _BEFORE_A_NOUN
 
 
 def may_be_whole(text: str) -> bool:
@@ -408,11 +438,13 @@ def may_be_whole(text: str) -> bool:
     for i, w in enumerate(body):               # "the vet my cat goes to", "the hospital my dad is in"
         if w in ("my", "our", "his", "her", "their") and 2 <= i <= len(body) - 3 and body[i - 2] in _BEFORE_A_NOUN and body[i - 1] not in _BEFORE_A_NOUN | _SAID:
             return True
+    if _asked_of(t):
+        return True
     if last in ("in", "on"):
         near, goes = body[-3:], _GOES_IN if last == "in" else _GOES_ON
         if near[-1] in _BE or near[-1] in goes:
             return True                        # "my results are in", "Can I come in"
-        if near[-1] in _THINGS and near[-2] in goes or any(a in goes and b in _BEFORE_A_NOUN for a, b in zip(body[-4:], body[-3:-1])):
+        if near[-1] in _THINGS | _SOMEONE and near[-2] in goes or any(a in goes and b in _BEFORE_A_NOUN for a, b in zip(body[-4:], body[-3:-1])):
             return True                        # "Can I hand it in", "turn the heating on"
         be = [i for i, w in enumerate(body) if w in ("is", "are", "was", "were", "will") and (not i or body[i - 1] in ("hi", "hello", "and", "but", "so", "yes", "no"))]
         if be and 1 <= len(body) - 1 - be[-1] <= 4:

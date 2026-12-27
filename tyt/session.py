@@ -357,7 +357,15 @@ class Session:
         self.floor.half = self._half
         self.floor.grave = self._is_grave
         self.floor.held_line = lambda whole: care.HALF_LINE
+        self.floor.closes = _closes
+        self.floor.can_close = self._can_close
         self.floor.answer_in = self._read_back
+
+    def _can_close(self) -> bool:
+        """A question answered in one's own words, where the line can take a whole sentence for half of one."""
+        held = joined(self.floor.buffer)
+        return (self.stage in ("describe", "worry") or self.stage == "call" and self.call is not None and self.call.stage in ("reason", "done")) \
+            and not self._half(held) and not self._aside_kind(held)
 
     def _read_back(self, text: str) -> bool:
         """One of the answers the line has just read out, and nothing more of its line: people
@@ -2105,6 +2113,24 @@ _AGAIN = re.compile(_AGAIN_LEAD + r"(?:what|pardon|come again|say again|what was
     r"i (?:didn't|didnt|did not|don't|dont) understand(?: that| the question)?)")
 # With a question mark these ask for the question again; without one they are a sound (see _HOLLOW).
 _AGAIN_MARKED = re.compile(r"(?:oh )?(?:sorry|i'm sorry|im sorry|hello|hi|excuse me|pardon me|huh)(?: (?:sorry|hello))*")
+
+
+_ALL_SAID = re.compile(r"(?:(?:yes|yeah|yep|no|okay|ok|sorry|oh|well|um|uh) )*(?:(?:and )?(?:that's|thats|that is|that was) (?:it|all|everything|the question|my question|the whole question|"
+                       r"all of it|the end|all i (?:said|asked|wanted)|what i (?:said|asked|wanted to (?:know|ask)))|i'm (?:done|finished)|i've finished|i have finished|end of (?:the )?question)"
+                       r"(?: (?:really|yes|yeah|thanks|thank you|please|now))*")
+_THERE = re.compile(r"(?:(?:sorry|um|uh|oh|so|well|and) )*(?:hello(?: hello)*|(?:hello )?(?:are you|is anyone|is anybody|is someone) (?:still )?there|(?:hello )?(?:can|could) you (?:hear|understand) me|"
+                    r"(?:hello )?did you (?:hear|get|catch|understand) (?:me|that|it|what i said)|you still there)(?: (?:hello|please|sorry|at all|okay|ok))*")
+_YES_ALL = {"yes", "yeah", "yep", "yup", "yes please", "it was", "yes it was", "it is", "yes it is", "correct", "right", "that's right", "okay", "ok"}
+_NOT_ALL = {"no", "nope", "not yet", "no not yet", "no it wasn't", "it wasn't", "wait", "no wait", "hang on", "no hang on"}
+
+
+def _closes(said: str) -> Optional[str]:
+    """Words said into a held sentence that are about it, not more of it (Floor.closes).
+    "Well…", "So…" and an unasked "Yes" may be a sound on the way to the next word: "sound"."""
+    t = " ".join(tokens(said))
+    if _ALL_SAID.fullmatch(t):
+        return "all"
+    return "there" if _THERE.fullmatch(t) else "yes" if t in _YES_ALL else "no" if t in _NOT_ALL else "sound" if t in ("so", "well") else None
 
 
 def _asks_again(said: str) -> bool:

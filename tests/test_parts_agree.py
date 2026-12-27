@@ -298,7 +298,8 @@ def test_a_call_the_line_ended_for_time_is_not_logged_as_hung_up(monkeypatch):
 
 TURNS = ["I'd like to order my", "repeat prescription", "Sam Lee", "The third of March, nineteen", "eighty five", "Yes",
          "No, it's 1986", "Can it be delivered", "No, that's all, thank you", "Sorry, what was that?", "Hold on a second",
-         "I can't do this", "Um", "partly", "it was fine", "about a three", "My name is", "the 3rd of March 1985", "No"]
+         "I can't do this", "Um", "partly", "it was fine", "about a three", "My name is", "the 3rd of March 1985", "No",
+         "Has the gas man been in?", "Hello?", "That's it.", "Are you there?", "Is it far to walk to?", "I need an appointment for"]
 KEYS = list("0123456789#*") + list("1112#")
 
 
@@ -317,7 +318,7 @@ def wander(monkeypatch, seed):
             words = {"reason": "I'd like to order my repeat prescription", "name": "Sam Lee",
                      "dob": rnd.choice(["The third of March 1985", "The third of March, nineteen"]),
                      "confirm_dob": rnd.choice(["Yes", "No, it's 1986"]),
-                     "done": rnd.choice(["No, that's all, thank you", "Can it be delivered"])}.get(c.s.call.stage, "Thursday")
+                     "done": rnd.choice(["No, that's all, thank you", "Can it be delivered", "Has the gas man been in?"])}.get(c.s.call.stage, "Thursday")
             c.says(words, after=rnd.uniform(0.3, 9), relay=rnd.uniform(0.7, 5))
         else:
             c.says(rnd.choice(TURNS), after=rnd.uniform(0.3, 18), relay=rnd.uniform(0.7, 5))
@@ -337,7 +338,7 @@ def test_four_accounts_of_a_wandering_call(monkeypatch, seed):
     assert sum(e["k"] == "decide" and e["verdict"] == "held" for e in ev) == log["held_turns"]
     # requests noted, as heard (a line asked for again is the same request)
     noted = sum(t.startswith(("You asked: ", "Noted: ")) for t in lines)
-    repeated = any("what was that" in e.get("caller", "") for e in s.transcript) or s.stepped_out or s._went_on_at
+    repeated = any("what was that" in e.get("caller", "") or "Hello?" in e.get("caller", "") for e in s.transcript) or s.stepped_out or s._went_on_at
     assert noted == log["requests"] or (repeated and noted > log["requests"])
     # finished practice calls, as announced
     ends = sum(t.startswith("That's the end of the") for t in lines)

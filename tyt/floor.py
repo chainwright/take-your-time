@@ -71,6 +71,12 @@ NUDGE_2 = ("If you'd like me to keep waiting, press two. "
 # "press two" would collide with them, so this nudge offers no key.
 NUDGE_2_TYPING = "Carry on whenever you're ready."
 NUDGE_REPEAT = "Still here, whenever you're ready."
+# A sentence the line took for unfinished can have been all of it ("Has the gas man been in?"), and no list
+# of rules hears every one: of 120 the rules had not seen, 31 were held. So the caller can say that it was.
+# Said when they ask if anyone is there; in place of "I'm still here" once they have said the same words
+# again; and after 45 s.
+ALL_OF_IT = "I'm here. If that was everything, say: that's it."
+NUDGE_2_ALL = "If that was everything, say: that's it. Or just carry on whenever you're ready."
 HOLD_ACK = "Of course. I'll wait."
 
 
@@ -121,6 +127,13 @@ class Floor:
     # ordinary answer; "act", an aside; anything else, a kind the session has words for (held_line).
     half: Callable[[str], Optional[str]] = field(default=lambda t: None)
     held_line: Callable[[str], Optional[str]] = field(default=lambda t: None)   # said instead of NUDGE_1
+    # What words said into a held sentence are about it, not more of it: "all" ("That's it."), "there"
+    # ("Hello?"), "yes" and "no", which only mean something once ALL_OF_IT was said, "sound" ("Well…").
+    # None: more words.
+    closes: Callable[[str], Optional[str]] = field(default=lambda t: None)
+    can_close: Callable[[], bool] = field(default=lambda: False)   # is this a question where that can be asked?
+    all_asked: bool = False
+    said_again: bool = False          # the held words were said once more, and nothing else
     half_asked: bool = False          # that line has been said: the same words again are meant
     # A block can fall inside words the line must not miss: "I wish I" is answered after 4 s, and then
     # comes "was dead". The turn before is read together with this one, for those words only.
@@ -158,6 +171,7 @@ class Floor:
             self.maybe = ()
             self.asked, self.asked_at, self.asked_until = text, now, now + dur
             self.cut_at, self.reasked, self.half_asked = None, False, False
+            self.all_asked = self.said_again = False
             self.stopped_at, self.played = None, ""
         self.log.append({"t": now, "agent": text})
 
@@ -273,6 +287,24 @@ class Floor:
             self.buffer.clear()
             self.log.append({"t": now, "caller": spans, "held": False, "aside": True})
             return [self._act("aside", spans, now, from_partial)]
+        if text and self.buffer and self.can_close():
+            held, what = joined(self.buffer), self.closes(text)
+            if what == "all" or what == "yes" and self.all_asked:
+                self.buffer.clear()
+                self.log.append({"t": now, "caller": text, "held": False, "all_of_it": True})
+                return [self._act("reply", held, now, from_partial)]
+            if what == "there":        # they are asking us: the one time to speak into a held sentence
+                self.log.append({"t": now, "caller": text, "held": True})
+                self.all_asked = True
+                self.agent_said(ALL_OF_IT, now, nudge=True)
+                return [Action("say", ALL_OF_IT)]
+            if what == "no" and self.all_asked or what == "sound" or _norm(text) in ("yes", "yeah") or _norm(text) == _norm(held):
+                # Not everything; or a sound on the way to a word; or a stammered restart, which may also be
+                # "you didn't hear me". Nothing is said into it: the next "I'm still here" asks instead.
+                self.said_again = self.said_again or what != "no"
+                self.log.append({"t": now, "caller": text, "held": True})
+                return []
+            self.all_asked = self.said_again = False
         so_far = joined(self.buffer + [text]) if text and self.buffer else text
         if text and (self.half(text) or self.half(so_far)) and not self.half_asked:
             self.buffer.append(text)
@@ -500,7 +532,7 @@ class Floor:
         if self.nudges_given == 0 and quiet >= self.first_nudge_s():
             due = NUDGE_1
         elif self.nudges_given == 1 and quiet >= SECOND_NUDGE_S:
-            due = NUDGE_2_TYPING if self.collecting_digits or self.keys_taken else NUDGE_2
+            due = NUDGE_2_ALL if self.buffer and self.can_close() else NUDGE_2_TYPING if self.collecting_digits or self.keys_taken else NUDGE_2
         elif self.nudges_given >= 2 and quiet >= SECOND_NUDGE_S + REPEAT_NUDGE_S * (self.nudges_given - 1):
             due = NUDGE_REPEAT
         if due is None:
@@ -514,6 +546,9 @@ class Floor:
             line = self.held_line(whole) if kind else None
             if line:
                 due, self.half_asked = line, True
+            elif self.said_again and not kind:
+                due = ALL_OF_IT
+        self.all_asked = self.all_asked or due in (ALL_OF_IT, NUDGE_2_ALL)
         n = self.nudges_given + 1
         start = self.silence_started
         self.agent_said(due, now, nudge=True)
