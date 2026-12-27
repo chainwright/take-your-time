@@ -145,6 +145,30 @@ def spelling_cut(toks: Sequence[str]) -> bool:
                               ("".join(toks[i - k:i]).replace("'", "") for k in range(1, min(i, 4) + 1)))
 
 
+# A letter said alone after a block is written as the word it sounds like: "A" came back as "Hey." on a real
+# call (26.12). Taken as the letter only when it is the very letter the name has next.
+_SOUNDS = {"a": "ay eh hey hay", "b": "be bee", "c": "see sea", "d": "dee", "e": "ee he", "f": "ef if", "g": "gee", "h": "age each aitch",
+           "i": "eye hi aye", "j": "jay", "k": "kay okay ok", "l": "el ell hell", "m": "em am", "n": "en and an in end", "o": "oh owe",
+           "p": "pee pea", "q": "queue cue", "r": "are our ar", "s": "es ess", "t": "tea tee", "u": "you", "v": "vee we", "x": "ex",
+           "y": "why", "z": "zee zed"}
+
+
+def next_letters(name_said: str, text: str) -> str:
+    """`text` as the letters that finish the spelling begun in `name_said`: "maria m a r i" + "Hey." -> "a".
+    "" when it is not that."""
+    was, got = tokens(as_letters(name_said)), tokens(as_letters(text))
+    if not got or not spelling_cut(was):
+        return ""
+    i = letters_at_end(was)
+    begun = "".join(was[i:])
+    for k in range(1, min(i, 4) + 1):
+        word = "".join(was[i - k:i]).replace("'", "")
+        rest = word[len(begun):] if word.startswith(begun) else ""
+        if len(got) <= len(rest) and all(g == x or g in _SOUNDS.get(x, "").split() for g, x in zip(got, rest)):
+            return " ".join(rest[:len(got)])
+    return ""
+
+
 _DOUBLE = re.compile(r"\bdouble[ -]([a-z])\b", re.I)
 _AS_IN = re.compile(r"\b([a-z])[,.]? (?:for|as in|like) \1[a-z]+\b", re.I)
 

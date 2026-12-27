@@ -11,7 +11,7 @@ from test_care import texts
 from test_half import at_name
 from test_loop import p, said
 from test_rest_of_the_answer import at_dob, at_landlord_name, blocked_at, cuts
-from tyt.normalize import as_letters, letters_only, looks_unfinished
+from tyt.normalize import as_letters, letters_only, looks_unfinished, next_letters
 from tyt.receptionist import spelled_name
 
 NAMES = [("Maria M A R I A", "Maria"), ("M A R I A", "Maria"), ("Emma E M M A", "Emma"), ("Naomi N A O M I", "Naomi"),
@@ -86,3 +86,31 @@ def test_a_request_with_letters_in_it_keeps_its_words():
     s = at_landlord_name()
     s.handle(p("Sam Lee, L E E."), 40)
     assert s.call.name == "Sam Lee" and "vitamin d for diabetes" in said(s.handle(p("Can I get vitamin D for diabetes?"), 60))[0]
+
+
+# What Deepgram wrote on a real phone call to a test copy, 26.12 (scripts of the call are ours, the caller is Polly).
+CALLED = [("Sam Lee. L e e.", "Sam Lee"), ("A. N n. A", "Anna"), ("Lloyd. Double l, o y d", "Lloyd"), ("Diaz. D as in David, I a, z.", "Diaz")]
+
+
+@pytest.mark.parametrize("words, name", CALLED)
+def test_a_name_as_the_phone_recogniser_wrote_it(words, name):
+    s, out = run([{"t": 40, "in": "prompt", "text": words, "last": True}], until=47, session=at_name())
+    assert (s.call.stage, s.call.name) == ("dob", name), texts(out)
+
+
+@pytest.mark.parametrize("gap", [3.0, 11.6, 30.0])
+def test_a_last_letter_heard_as_a_word_is_that_letter(gap):
+    """The real call: "Maria. M a r. I" [9 s] "Hey." """
+    s, out = run([{"t": 40, "in": "prompt", "text": "Maria. M a r. I", "last": True}, {"t": 40 + gap, "in": "prompt", "text": "Hey.", "last": True}],
+                 until=60 + gap, session=at_name())
+    assert (s.call.stage, s.call.name) == ("dob", "Maria"), texts(out)
+    assert "1985" in said(s.handle(p("The 03/03/1985."), 80 + gap))[0]
+
+
+def test_only_the_letter_that_comes_next():
+    assert next_letters("harper h a r p e", "Are.") == "r" and next_letters("harper h a r p", "E are.") == "e r"
+    assert next_letters("maria m a r i", "Hi.") == next_letters("maria", "Hey.") == next_letters("maria m a r i a", "Hey.") == ""
+    assert next_letters("i need an appointment", "Hey.") == next_letters("", "Hey.") == ""
+    s = at_dob()
+    s, _ = run([{"t": 50, "in": "prompt", "text": "Hey.", "last": True}], until=55, session=s)
+    assert s.call.name == "Sam Lee" and s.call.stage == "dob"

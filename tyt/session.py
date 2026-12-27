@@ -33,7 +33,7 @@ from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor, _norm
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
-from .normalize import (as_letters, collapse, letters_at_end, letters_only, says_again, spelled_span, spelling_cut, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
+from .normalize import (as_letters, collapse, letters_at_end, letters_only, next_letters, says_again, spelled_span, spelling_cut, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS, OBJECT_VERBS)
 from .receptionist import REQUEST_WORDS, ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
@@ -783,6 +783,9 @@ class Session:
         return out
 
     def _heard(self, said: str, last: bool, now: float) -> List[Action]:
+        if self.stage == "call" and self.call.stage in ("name", "dob", "detail", "done"):
+            begun = joined(self.floor.buffer) if self.call.stage == "name" else "" if self.call.requests else self.call.name_said
+            said = next_letters(begun, said) or said       # "Maria, M A R I" [block] "Hey.": the last A
         if self.stage == "call" and not self.slower:
             before = self.floor.went_on
             self.slower = stammered(said) and not self.floor.echo(said, now)
