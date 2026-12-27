@@ -433,6 +433,29 @@ _SWAP = {"i": "you", "i'm": "you're", "im": "you're", "me": "you", "my": "your",
          "myself": "yourself", "i've": "you've", "i'd": "you'd", "i'll": "you'll", "am": "are"}
 
 
+# With both in one request, "can you ring me" was said back as "can you ring you" (26.12): the caller's
+# "you" is the place, so it becomes "we", "us", "our". Alone it stays: "what time do you close".
+_PLACE = {"your": "our", "yours": "ours", "yourself": "ourselves", "you're": "we're", "you've": "we've", "you'd": "we'd", "you'll": "we'll"}
+_AUX = {"can", "could", "would", "will", "do", "did", "does", "are", "were", "have", "had", "should", "may", "might", "must", "don't", "didn't",
+        "can't", "couldn't", "won't", "aren't", "haven't", "need", "want"}
+_THEN_WE = _AUX | {"if", "when", "what", "where", "which", "who", "how", "why", "because", "that", "and", "so", "but", "or", "until", "whether", "while", "as",
+                   "before", "since", "unless", "than", "once"}
+_YOU_DID = {"gave", "sent", "said", "told", "asked", "rang", "called", "wrote", "got", "made", "took", "put", "booked", "ordered", "changed", "use", "open", "close"}
+
+
+def _swapped(t: list) -> list:
+    """The caller's words in the receptionist's mouth: I -> you, and you -> we or us."""
+    if not set(t) & set(_SWAP):
+        return t
+    out = []
+    for i, w in enumerate(t):
+        prev, nxt = t[i - 1] if i else "", t[i + 1] if i + 1 < len(t) else ""
+        if w == "you" and prev != "thank":
+            w = "we" if not prev or prev in _THEN_WE - {"need", "want"} or nxt in _AUX | _YOU_DID else "us"
+        out.append(_SWAP.get(w) or _PLACE.get(w) or w)
+    return out
+
+
 def _is_done(text: str) -> bool:
     """The caller has nothing else: "no", "no thanks", "that's all", "thanks, bye"."""
     t, seen = text.strip(), False
@@ -506,7 +529,7 @@ def _as_request(text: str) -> str:
     if not t:
         return ""
     t = _THEN_BYE.sub("", " ".join(t)).split() or t
-    words = [_SWAP.get(w, w) for w in t[:REQUEST_WORDS]]
+    words = _swapped(t[:REQUEST_WORDS])
     req = re.sub(r"\byou (was|am)\b", lambda m: "you were" if m.group(1) == "was" else "you are", " ".join(words))
     return req if not check_wording(req) else "something you need"
 

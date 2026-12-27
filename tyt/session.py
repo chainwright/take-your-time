@@ -33,7 +33,7 @@ from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor, _norm
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
-from .normalize import (as_letters, collapse, letters_at_end, letters_only, next_letters, says_again, spelled_span, spelling_cut, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
+from .normalize import (as_letters, collapse, letters_at_end, letters_only, next_letters, says_again, spelled_span, spelling_cut, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, may_be_whole, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS, OBJECT_VERBS)
 from .receptionist import REQUEST_WORDS, ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
@@ -666,6 +666,8 @@ class Session:
             return "turn"              # "Harper, H A R P" [block] "E R"
         if self._at_anything_else() and "?" not in said and tokens(collapse(said))[-1:] and tokens(collapse(said))[-1] in _CUT_REQUEST and not _request_unfinished(said):
             return "turn"              # "Can they ring me before" [block] "they come"
+        if self.stage == "call" and self.call.stage in ("reason", "detail", "done") and self.floor.unfinished(said) and may_be_whole(said):
+            return "turn"              # "Who do I speak to", "Is my prescription in": all of it, or cut
         if self.stage in ("offer_level", "remember", "bridge_offer") and _DONT_WANT_TO.search(" ".join(tokens(collapse(said)))):
             return "turn"              # a no, or "I don't want to" [block] "be here any more": the goodbye waits 6 s
         if self.stage == "stepped_out" and kind == "stop" and care.cant(said):
@@ -1670,6 +1672,8 @@ class Session:
             return False
         was = tokens(collapse(c.request_said))[-1]
         new = t[1:] if t[0] in ("and", "or", "also", "but") and len(t) > 1 else t
+        if _clause_waits(tokens(collapse(c.request_said)), new):
+            return True                # "Can you check if the clinic" … "is open"
         if new[0] in _NEW_QUESTION:
             return False
         if was in _CUT_REQUEST or was in OBJECT_VERBS:
@@ -2158,6 +2162,34 @@ _HOW_MUCH = {"time", "day", "days", "date", "number", "address", "long", "much",
 _ASKS_ABOUT = {"it", "they", "he", "she", "there", "this", "that", "someone", "somebody", "anyone"}
 
 
+_VERB_NEXT = {"is", "are", "was", "were", "am", "will", "can", "could", "would", "should", "may", "might", "do", "does", "did", "has", "have", "had",
+              "isn't", "aren't", "wasn't", "won't", "can't", "couldn't", "doesn't", "don't", "didn't", "hasn't", "haven't"}
+_ITS_SUBJECT = {"i", "you", "we", "they", "he", "she", "it", "there", "this", "that", "the", "a", "my", "your", "someone", "somebody", "anyone", "anybody"}
+_NOUN_STARTS = {"the", "my", "your", "a", "an", "his", "her", "our", "their", "this", "that", "any", "some", "someone", "somebody", "anyone", "anybody", "everything"}
+
+
+def _clause_waits(was: list, new: list) -> bool:
+    """Did a request stop between a clause's subject and its verb, and is this the verb?
+    "Can you check if the clinic" … "is open on Saturday". "Is there parking?" puts a subject after its
+    verb and is a new question."""
+    if new[0] in ("what", "where", "who", "how", "when", "which", "why", "whether", "if"):
+        return (was[-1] == "know" or was[-2:] in (["tell", "me"], ["find", "out"])) and not (was[-3:] == ["let", "me", "know"] and set(new[1:4]) & _NEW_QUESTION)
+    if new[0] not in _VERB_NEXT or new[1:2] and new[1] in _ITS_SUBJECT and not (new[0] in ("has", "have", "had") and new[1] != "you"):
+        return False
+    who = {"i", "we", "they", "he", "she", "it"}
+    for i in range(len(was) - 1, 0, -1):
+        w, np = was[i], was[i + 1:]
+        if w in ("how", "what", "which") and np[:1] and np[0] in _HOW_MUCH:
+            np = np[1:]
+        if w in ("if", "whether", "because", "while", "when", "where", "why", "what", "which", "who", "how", "before", "after", "until", "since"):
+            if not np or len(np) > 3 or set(np) & _VERB_NEXT:
+                return False
+            if np[0] in who:
+                return len(np) == 1
+            return w in ("if", "whether", "because", "while", "where", "why") or w in ("when", "what", "which", "who", "how") and np[0] in _NOUN_STARTS
+    return False
+
+
 def _request_unfinished(t: str) -> bool:
     """At "Anything else?": "Can they", "What time", "Is there", "I also" have only begun."""
     w = tokens(collapse(t))
@@ -2223,6 +2255,22 @@ _KIN = {"mum", "mom", "mother", "dad", "father", "son", "daughter", "wife", "hus
 _RUNG_FOR = {"prescription", "prescriptions", "appointment", "inhaler", "inhalers", "medication", "medicine", "tablets", "checkup", "referral"}
 
 
+_SAYS_A_NAME = {"it's", "its", "that's", "it", "i'm", "i", "yes", "yeah", "no", "sorry", "oh", "so", "okay", "well"}
+_DAYS = {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+_WHEN = _DAYS | {"today", "tomorrow", "tonight", "morning", "afternoon", "evening", "week", "weeks", "month", "months", "weekend"}
+_NEVER_IN_A_NAME = _WHEN | {"the", "a", "an", "his", "her", "their", "somebody", "someone", "something", "anyone", "some", "these", "those", "this", "my"}
+
+
+def _no_name_in(said: str, t: list) -> bool:
+    """"this afternoon", "for his jab", "the waiting list": words no name is made of, and nothing the
+    recogniser wrote with a capital after the first word, as it writes "for Sam Lee"."""
+    if t and set(t) <= _WHEN:
+        return True
+    names = [w for w in said.split()[1:] if w[:1].isupper() and tokens(w) and tokens(w)[0] not in _DAYS and tokens(w)[0].split("'")[0] != "i"]
+    return len(t) >= 2 and not names and bool(set(t) & _NEVER_IN_A_NAME) and not set(t) & (_KIN | {"patient", "patient's"}) \
+        and t[:2] != ["this", "is"] and t[0] in (_JOINS | _NEVER_IN_A_NAME | _GOES_ON | {"next", "last", "early", "late"}) - _SAYS_A_NAME
+
+
 def _reason_goes_on(said: str) -> bool:
     """Said after "What's your name?": the rest of the request, and plainly no name in it.
     Being asked twice for a name just got out is worse than a wrong name in a practice call, so
@@ -2231,8 +2279,12 @@ def _reason_goes_on(said: str) -> bool:
     t = [w for w in tokens(whole) if w not in FILLERS]
     if t and set(t) <= _RUNG_FOR | {"please", "and", "refill", "today"} and set(t) & _RUNG_FOR:
         return True                            # "I need my repeat" … "prescription"
-    if len(t) < 2 or "name" in t or given_name(whole) or _BIRTH.search(whole) or any(w[0].isdigit() for w in t):
+    if set(t) <= _WHEN and t:
+        return True                            # "Can I come in" … "tomorrow morning"
+    if len(t) < 2 or set(t) & {"name", "patient"} or given_name(whole) or _BIRTH.search(whole) or any(w[0].isdigit() for w in t):
         return False
+    if _no_name_in(said, t):
+        return True
     for lead in (["it's"], ["its"], ["that's"], ["it", "is"], ["this", "is"], ["i'm"], ["i", "am"]):
         if t[:len(lead)] == lead:
             t = t[len(lead):]

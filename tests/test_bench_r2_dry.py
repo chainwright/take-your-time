@@ -70,11 +70,10 @@ def test_the_cost_on_fluent_speech_is_measured(full):
     c = s["cells"]
     assert c["F/B"]["gap_median_s"] < c["F/C"]["gap_median_s"]          # patience costs seconds
     assert abs(c["F/C"]["gap_median_s"] - c["F/D"]["gap_median_s"]) < 0.2
-    # "... I'm not sure who it's for" ends on a function word: D holds a finished answer
-    held = [r for r in rows if r["set"] == "F" and r["false_hold"]]
-    assert {r["arm"] for r in held} == {"D"} and {r["clip"][:4] for r in held} == {"F-07"}
-    assert s["cost"]["d_holds_where_c_replied"] == 2
-    assert {w["why"] for r in held for w in r["lost"]} == {"transcribed, not answered by us"}
+    # "... I'm not sure who it's for" ends on a function word and is all of it. Until 26.12 D held it
+    # without end, and this test said so; now it is answered after the time of a half sentence.
+    assert not [r for r in rows if r["set"] == "F" and r["false_hold"]]
+    assert s["cost"]["d_holds_where_c_replied"] == 0
 
 
 def test_report_reads_as_a_table(full):
