@@ -456,12 +456,13 @@ def test_a_date_said_over_the_date_question_is_the_date():
     assert said(s.handle(p("The third of March nineteen eighty five."), 46.0)) == ["Thank you. That's the 3rd of March, 1985?"]
 
 
-def test_words_after_the_whole_date_question_are_weighed_as_before():
+def test_the_surname_after_the_whole_date_question_is_not_a_missed_date():
+    """Until 26.12 both got "Sorry, I missed part of that": a block on the surname outlasts the question."""
     s, _ = at("name")
-    s.handle(p("Daniel Harper."), 40.0)
-    out = said(s.handle(p("Harper."), 55.0))                # nothing stopped the question: it was heard
-    assert out == ["Sorry, I missed part of that. Could you give me the day, month and year again?"]
+    asked = said(s.handle(p("Daniel Harper."), 40.0))
+    assert said(s.handle(p("Harper."), 55.0)) == asked and s.call.name == "Daniel Harper"
+    assert said(s.handle(p("Harper."), 70.0)) == ["Sorry, I missed part of that. Could you give me the day, month and year again?"]
     s, _ = at("name")
     s.handle(p("Daniel Harper."), 40.0)
     cut(s, 43.0, "Thanks. And your date of birth? Say it, or")        # the question was out, the keypad offer was not
-    assert said(s.handle(p("Harper."), 45.0)) == ["Sorry, I missed part of that. Could you give me the day, month and year again?"]
+    assert said(s.handle(p("Harper."), 45.0)) == asked and s.call.name == "Daniel Harper"

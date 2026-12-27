@@ -172,6 +172,7 @@ class Call:
     level: int = 1                   # 2 = the busier receptionist (only ever on the caller's say-so)
     stage: str = "reason"            # reason -> name -> dob -> confirm_dob -> [detail] -> done
     name: Optional[str] = None
+    name_said: str = ""              # the words the name came from: a surname can follow a block
     dob_options: List = field(default_factory=list)
     dob: Optional[date] = None
     dob_raw: str = ""                # what was said for the date, kept in memory only until it is confirmed
@@ -207,6 +208,8 @@ class Call:
             # name they have just got out is the worst thing this line could do to them, so
             # what was said is taken wherever it was said. The date is read back either way.
             told = given_name(text)
+            if told or self.stage == "name":
+                self.name_said = text
             self.name = told or self.name or (_name_from(text) if self.stage == "name" else None)
             if s.needs_dob and not self.dob_options and (told or self.stage == "name" or _BIRTH.search(text)):
                 self.dob_options = parse_date(turn, self.today, self.us)
@@ -282,6 +285,9 @@ class Call:
                 self.readbacks += 1
                 if fixed and fixed != shown:
                     self.dob_options = [DateReading(fixed, _readback(fixed, self.us))]
+                    if (fixed.month, fixed.day) == (shown.month, shown.day):
+                        # A new year may still be on its way: "No, nineteen eighty" … "six" was 2006.
+                        self.dob_raw = f"{fixed.strftime('%B')} {fixed.day}{_ordinal_suffix(fixed.day)} {_after_no(text)}"
                     return self._line("readback_again", date=self.dob_options[0].text)
                 self.dob_options = self.dob_options[1:]
                 if self.dob_options:
@@ -314,12 +320,25 @@ class Call:
             if _is_done(text):
                 self.stage = "over"
                 return self._line("bye")
+            if _late_tail(text):
+                return self._line("anything_else")
             req = _as_request(text)
             if not req:
                 return self._line("go_ahead")
             self.requests.append(req)
             return self._line("noted", req=req) + " " + self._line("anything_else")
         return ""
+
+    def add_to_name(self, more: str) -> None:
+        """The rest of the name, said after the line had gone on: "Daniel" … "Harper", "d a n" … "i e l"."""
+        more = collapse(more)
+        if f" {self.name.lower()}".endswith(f" {more}"):
+            return                       # the surname said again, not a second one
+        whole = f"{self.name_said} {more}".strip()
+        name = given_name(whole) or _name_from(whole)
+        spelled = all(len(w) == 1 for w in more.split())     # letters it already has are not a second name
+        self.name = name if name != self.name or spelled else f"{self.name} {more.title()}"
+        self.name_said = whole
 
     def _dm_text(self) -> str:
         """The day and month heard so far, as the receptionist says them: "3rd of March" / "March 3rd"."""
@@ -384,6 +403,7 @@ _CLOSERS = sorted((
     "that is all i need", "all good", "all done", "i'm good", "i am good", "im good", "i'm fine",
     "i am fine", "i'm done", "we're done", "for now", "for today", "thank you very much",
     "thank you so much", "thanks very much", "thanks a lot", "thank you", "thanks", "cheers",
+    "all", "everything", "thank", "very", "very much",   # "that's" … "all, thank you"; "thank you very" … "much"
     "bye", "goodbye", "bye bye", "ok", "okay", "great", "lovely", "perfect",
 ), key=len, reverse=True)
 _CLOSER = re.compile(r"(?:%s)(?:\s+|$)" % "|".join(re.escape(c) for c in _CLOSERS))
@@ -401,7 +421,7 @@ def _is_done(text: str) -> bool:
     t, seen = text.strip(), False
     while t:
         m = _CLOSER.match(t)
-        if m:
+        if m and not t.startswith("all right"):     # "All right" [block] "can I ask…" has not said goodbye
             seen, t = True, t[m.end():]
             continue
         m = _FILLER.match(t)
@@ -434,6 +454,19 @@ _OPENER_THEN = re.compile(
     r"^(?:(?:there is|there's|there was|i have|i've got|i had|just)\s+)?"
     r"(?:one more thing|one other thing|one more question|one thing|something else|another thing|"
     r"another question|a quick question|a question)\s+")
+
+
+_COURTESY = {"please", "thanks", "thank", "you", "very", "much", "so"}
+
+
+def _late_tail(text: str) -> bool:
+    """The end of an answer already taken: "please", "you", "that's right, thank you". It asks for
+    nothing, and read back as a request it tells the caller their thanks was noted."""
+    t = text.split()
+    n = len(t)
+    while t and t[-1] in _COURTESY:
+        t = t[:-1]
+    return not t or (len(t) < n and (t in (["is"], ["was"]) or bool(_CONFIRM_ONLY.match(" ".join(t)))))
 
 
 def _as_request(text: str) -> str:

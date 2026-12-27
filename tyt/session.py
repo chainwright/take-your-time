@@ -35,7 +35,7 @@ TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
 from .normalize import (collapse, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS)
-from .receptionist import SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
+from .receptionist import ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
 from . import bridge, care, own
 from . import memory as mem
@@ -996,9 +996,10 @@ class Session:
         if self.stage == "call":
             if self._went_on(said, at):
                 self._went_on_at = (self.calls_done, self.call.stage)
-                rest = tokens(collapse(said))
-                if self.call.stage == "dob" and self.call.name and len(rest) <= 3 and not set(rest) & _NOT_A_NAME:
-                    self.call.name += " " + " ".join(rest).title()      # "My name is Daniel." … "Harper."
+                if self.call.stage != "name" and self.call.name and _more_name(said):
+                    self.call.add_to_name(said)      # "My name is Daniel." … "Harper."
+                if self.call.stage == "done":
+                    return self._say(ANYTHING_ELSE, now, "receptionist", ring=False)
                 return self._say(self._line[0], now, "receptionist", ring=False)
             return self._call_turn(said, now)
         if self.stage == "debrief":
@@ -1048,9 +1049,19 @@ class Session:
         word for word, once."""
         if said.startswith("[") or self._line[1] != "receptionist" or self._went_on_at == (self.calls_done, self.call.stage):
             return False
+        c = self.call
+        if c.stage == "done":
+            # No date asked for here: the surname lands on "Anything else?" and was read back as a request.
+            return not c.scenario.needs_dob and not c.scenario.ask_detail and not c.requests \
+                and bool(c.name) and (" " not in c.name or c.name.split()[-1].lower() in _NAME_LINKS) and _more_name(said)
         if self.floor.question_out(at):
             # The block outlasted the question. "Because my knee still hurts." is no name.
-            return self.call.stage == "name" and _reason_goes_on(care.without_half(said))
+            if c.stage == "name":
+                return _reason_goes_on(care.without_half(said))
+            # "Daniel" … "Harper." is no date, and nothing was missed: the surname is the word
+            # people who stammer block on most.
+            return c.stage == "dob" and bool(c.name) and not (c.dob_raw or c.got_dm or c.misses or c.refused) \
+                and (_more_name(said) or _more_reason(said))
         t = [w for w in tokens(collapse(said)) if w not in FILLERS]
         if not t:
             return False
@@ -1883,6 +1894,32 @@ _GOES_ON = {"and", "also", "plus", "or", "but", "because", "cause", "with", "for
             "thanks", "thank"}
 _NOT_A_NAME = _GOES_ON | {"yes", "yeah", "yep", "okay", "ok", "no", "right", "sure", "you", "it", "the", "a", "my",
                           "is", "can", "could", "would", "will", "do", "does", "so"}
+
+
+_NAME_LINKS = {"de", "da", "di", "del", "della", "la", "le", "al", "el", "van", "von", "der", "den", "bin", "ibn", "st", "san", "o"}
+_NO_SURNAME = _NOT_A_NAME | {"i", "i'd", "i'm", "i've", "i'll", "don't", "can't", "not", "never", "none", "know", "remember", "rather", "say",
+                             "why", "what", "when", "who", "how", "where", "next", "question", "skip", "pass", "sorry", "wait",
+                             "hello", "hi", "hang", "hold", "one", "moment", "second", "nope", "nah", "it's", "that's", "of", "me", "we",
+                             "pardon", "repeat", "again", "private", "forgot", "forgotten", "forget", "later", "early", "help", "stop",
+                             "agent", "operator", "human", "continue", "refuse", "same", "louder", "slowly", "speak", "monday",
+                             "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "morning", "afternoon", "anytime"}
+
+
+def _more_name(said: str) -> bool:
+    """Up to three words with nothing in them but a name, or letters spelled one by one."""
+    t = tokens(collapse(said))
+    if not t or "?" in said or any(w[0].isdigit() for w in t):
+        return False
+    if all(len(w) == 1 for w in t):
+        return True
+    return len(t) <= 3 and not set(t) & _NO_SURNAME and not _chunks(t)
+
+
+def _more_reason(said: str) -> bool:
+    """After the name: "and I need it today". No part of a date, and not a word about not having one."""
+    t = tokens(collapse(said))
+    return len(t) >= 3 and "?" not in said and t[0] in ("and", "but", "because", "so") and not _chunks(t) \
+        and not set(t) & {"know", "remember", "say", "birth", "birthday", "date"}
 
 
 # Words a sentence is held together with. `_ONLY_ON`: no name starts with one of these.
