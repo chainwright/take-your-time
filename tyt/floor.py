@@ -57,6 +57,9 @@ ECHO_TAIL_S = 1.0
 SPAN_WORDS = 12
 SPAN_S = 40.0      # a block, the line's answer into it, and the rest of the sentence
 ECHO_MIN_WORDS = 3
+# "They'll hang up." is what the line has just read out and also the caller's answer. The line's own
+# voice would go on ("Or pound to skip"); an answer is followed by quiet. This long of it is an answer.
+ECHO_ANSWER_S = 1.2
 WORDS_PER_SECOND = 2.4    # estimate of our TTS speed, to know when we stopped
 
 NUDGE_1 = "I'm still here. Take all the time you need."
@@ -138,6 +141,8 @@ class Floor:
     played: str = ""                  # what Relay says had been played by then
     turn_from: Optional[float] = None  # first transcript of the caller's open turn
     over_line: int = 0                # turns that ended while the line was still talking
+    answer_in: Callable[[str], bool] = lambda text: False    # are these words of the line's own also an answer to it?
+    maybe: tuple = ()                 # (words dropped as an echo that would be an answer, when, was the turn over)
     echoes: int = 0                   # phrases dropped as the line's own words
     repeats: int = 0                  # finals dropped as one phrase reported twice
 
@@ -150,6 +155,7 @@ class Floor:
         self.nudges_given = 0
         self.saying = (self.saying + [text])[-3:]
         if not nudge:
+            self.maybe = ()
             self.asked, self.asked_at, self.asked_until = text, now, now + dur
             self.cut_at, self.reasked, self.half_asked = None, False, False
             self.stopped_at, self.played = None, ""
@@ -228,7 +234,11 @@ class Floor:
             return []                  # one phrase (or its tail), reported twice
         if text and self.echo(text, now):
             self.echoes += 1 if last else 0
+            self.maybe = (text, now if not self.maybe or _norm(self.maybe[0]) != _norm(text) else self.maybe[1], last) \
+                if self.answer_in(text) else ()
             return []                  # the line's own words: not a sound from the caller
+        if text:
+            self.maybe = ()
         hollow = bool(text) and self.hollow(text)
         if text and self.buffer and self.log and self.log[-1].get("held") and not self.log[-1].get("went_on"):
             self.log[-1]["went_on"] = True      # a block, and then the rest of the sentence
@@ -454,6 +464,11 @@ class Floor:
         if self.pending and now >= self.pending[1]:
             whole, self.pending = self.pending[0], None
             return [self._act("reply", whole, now)]
+        if self.maybe and not self.partial and now >= max(self.maybe[1], self.agent_speaking_until) + ECHO_ANSWER_S:
+            (text, _, last), self.maybe = self.maybe, ()
+            if not last:
+                self.taken, self.answered_partial = text, True
+            return self._turn_end(text, now, None, from_partial=not last)
         if self.partial:
             wait = self.settle(" ".join(self.buffer + [self.partial]))
             if now - self.partial_at >= (PARTIAL_FINAL_S if wait is None else wait):

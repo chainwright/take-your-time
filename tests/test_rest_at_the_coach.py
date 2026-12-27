@@ -72,8 +72,6 @@ def test_a_choice_that_has_only_begun_is_waited_for(words, scenario, gap):
                                           ("They will get impatient with me", "impatient")])
 def test_the_rest_of_the_worry_is_not_the_number(words, worry, gap):
     for cut in cuts(words):
-        if gap == 3.0 and " ".join(words.split()[cut:]) in ("get my name out", "my name out"):
-            continue                       # the line's own words, said seconds after it: taken for its echo
         s, heard, _, on = go(at_worry, words, cut, gap)
         assert s.stage == "predict" and s.worry == worry, (cut, s.stage, s.worry, heard)
         s.handle(p("seven"), on + 10)
@@ -141,3 +139,43 @@ def test_whether_they_said_it_is_still_heard(words, felt):
     s.handle(p("No."), 60)
     s.handle(p(words), 75)
     assert s.stage == "offer_level" and s.felts[-1] == felt, (s.stage, s.felts)
+
+
+@pytest.mark.parametrize("words, worry", [("They'll get impatient", "impatient"), ("I won't get my name out", "name"), ("They'll hang up", "hang_up")])
+@pytest.mark.parametrize("after", [-2.0, -0.5, 0.0, 0.3, 0.9, 2.0])
+@pytest.mark.parametrize("partials", [True, False])
+def test_an_answer_in_the_words_just_read_out_is_an_answer(words, worry, after, partials):
+    """Until 26.12, said within a second of the question, it was dropped as the line's own echo and
+    the line stood silent (our signed talk with the live line)."""
+    s = at_worry()
+    t = s.floor.agent_speaking_until + after
+    evs = [{"t": t, "in": "prompt", "text": words, "last": False}] if partials else []
+    evs += [{"t": t + 0.9, "in": "prompt", "text": words + ".", "last": True}]
+    s, out = run(evs, until=t + 7, session=s)
+    assert s.stage == "predict" and s.worry == worry and texts(out) == [ASK_SURE], (s.stage, texts(out))
+
+
+def test_the_lines_own_voice_coming_back_is_still_not_an_answer():
+    s = at_worry()
+    t = s.floor.agent_speaking_until
+    evs = [{"t": t - 4, "in": "prompt", "text": "Three they'll hang up", "last": False},
+           {"t": t - 1, "in": "prompt", "text": "Three they'll hang up. Or pound to skip", "last": False},
+           {"t": t + 0.5, "in": "prompt", "text": "They'll hang up. Or pound to skip.", "last": True}]
+    s, out = run(evs, until=t + 10, session=s)
+    assert s.stage == "worry" and texts(out) == []
+    s = at_worry()
+    evs = [{"t": t - 2, "in": "prompt", "text": "they'll hang up", "last": False}, {"t": t - 0.2, "in": "prompt", "text": "they'll hang up or pound to skip", "last": True}]
+    s, out = run(evs, until=t + 10, session=s)
+    assert s.stage == "worry" and texts(out) == []
+
+
+@pytest.mark.parametrize("after", [-0.5, 0.4, 2.0])
+def test_the_offered_sentence_said_at_once_is_taken(after, monkeypatch):
+    monkeypatch.setenv("TYT_DISCLOSE", "1")
+    s = at_worry()
+    s.handle(key("1"), 25)
+    s.handle(key("7"), 30)
+    assert s.stage == "disclose_offer"
+    t = s.floor.agent_speaking_until + after
+    run([{"t": t, "in": "prompt", "text": "I stutter, so I may take a little longer.", "last": True}], until=t + 3, session=s)
+    assert s._disclose == "taken", (s.stage, s._disclose)

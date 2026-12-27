@@ -356,6 +356,16 @@ class Session:
         self.floor.half = self._half
         self.floor.grave = self._is_grave
         self.floor.held_line = lambda whole: care.HALF_LINE
+        self.floor.answer_in = self._read_back
+
+    def _read_back(self, text: str) -> bool:
+        """One of the answers the line has just read out, and nothing more of its line: people
+        answer "What are you most worried will happen?" in the words they were offered."""
+        t = tokens(collapse(text))
+        if self.stage == "worry" or self.stage == "predict" and self._before[:1] == ("worry",):
+            return not set(t) & {"one", "two", "three", "or", "press", "pound", "hash", "skip", "worried"} \
+                and _worry(text) in ("impatient", "name", "hang_up")
+        return self.stage == "disclose_offer" and bool(_DISCLOSES.search(" ".join(t))) and not set(t) & {"some", "want", "press"}
 
     # Relay messages ----------------------------------------------------
     def handle(self, msg: dict, now: float) -> List[dict]:
