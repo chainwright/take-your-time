@@ -29,7 +29,7 @@ def test_one_request_with_a_block_in_it_is_one_request(words, req, gap):
         s, heard, _ = blocked_at(at_anything_else, words, cut, gap)
         assert len(s.call.requests) == 1, (cut, s.call.requests)
         assert req is None or s.call.requests == [req], (cut, s.call.requests)
-        assert heard[-1].startswith((f"You asked: {s.call.requests[0]}.", f"Got it: {s.call.requests[0]}.")), (cut, heard)
+        assert heard[-1].startswith((f"You asked: {s.call.requests[0]}.", f"So you asked: {s.call.requests[0]}.")), (cut, heard)
         assert len([h for h in heard if "You asked" in h]) <= 1
 
 

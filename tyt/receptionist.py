@@ -141,7 +141,7 @@ LINES = {
         "once_more": "My mistake. Could you give me the date of birth once more, whenever you're ready?",
         "anything_else": "Anything else?",
         "noted": "You asked: {req}. I've noted that, and it'll be checked for you.",
-        "noted_all": "Got it: {req}. I've noted all of that.",
+        "noted_all": "So you asked: {req}. I've noted all of that, and it'll be checked for you.",
         "go_ahead": "Sure, go ahead. What else do you need?",
         "bye": "No problem. Have a good day."},
     2: {"keypad": "Say it, or use the keypad: day, month, year, then hash.",
@@ -157,7 +157,7 @@ LINES = {
         "once_more": "My mistake. The date of birth once more?",
         "anything_else": "Anything else?",
         "noted": "Noted: {req}. We'll check that.",
-        "noted_all": "Got it: {req}. We'll check all of that.",
+        "noted_all": "So you asked: {req}. We'll check that.",
         "go_ahead": "Go ahead.",
         "bye": "Okay. Bye now."},
 }
