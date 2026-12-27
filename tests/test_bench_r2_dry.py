@@ -86,13 +86,13 @@ def test_report_reads_as_a_table(full):
 def test_clip_in_the_menu_gives_no_verdict():
     rows, s = dry.run(12, 4, mutate="clip-in-menu")
     assert all(not r["valid"] and "4" in gates(r) for r in rows)
-    assert all(r["held"] == 0 for r in rows)                  # exactly v1: the layer never ran
     assert s["verdict"] == "no verdict"
     assert all(c["valid"] == 0 and c["dropped_by_gate"]["4"] == c["rows"] for c in s["cells"].values())
     # second lock: even with every gate ignored, a run where the layer never held a turn gets no claim
+    # (since 26.12 the menu holds an unfinished sentence, so "never held" is set here by hand)
     forced = copy.deepcopy(rows)
     for r in forced:
-        r["valid"], r["drop"] = True, []
+        r["valid"], r["drop"], r["held"], r["exercised"] = True, [], 0, False
     assert summarise(forced)["verdict"] == "not tested"
 
 

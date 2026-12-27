@@ -554,8 +554,11 @@ async def relay(ws: WebSocket) -> None:
     own = {"fill": None, "tasks": []}         # your own call: the model's scenario, and the wait for it
 
     def start_fill(said: str) -> None:
-        """The caller's words go to the model here, once. They are not logged."""
-        if filler is not None and own["fill"] is None:
+        """The caller's words go to the model here. They are not logged. A second time only when the
+        rest of them came after a block: the call written from half a request is dropped."""
+        if filler is not None:
+            if own["fill"] is not None:
+                own["fill"].cancel()
             own["fill"] = asyncio.create_task(filler.fill(said, base.us))
             own["fill"].add_done_callback(lambda t: t.cancelled() or t.exception())
 

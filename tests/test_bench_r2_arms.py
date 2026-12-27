@@ -88,7 +88,7 @@ def test_without_the_key_presses_the_call_sits_in_the_menu_like_v1():
     assert call.session.stage == "menu" and not call.started_in_call
     call.on_message({"type": "prompt", "voicePrompt": UNFINISHED, "last": True}, 12.0)
     assert [e for e in log if e.get("in") == "prompt"][0]["stage"] == "menu"
-    assert all(e["held"] == 0 for e in log)                            # the layer never took part
+    # since 26.12 the menu waits for an unfinished sentence too: the row is dropped for its stage, not for "held"
 
 
 def test_nudge_is_logged_as_a_tick_not_a_reply():

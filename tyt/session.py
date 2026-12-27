@@ -34,7 +34,7 @@ from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor, _norm
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
 from .normalize import (collapse, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
-                        PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS)
+                        PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS, OBJECT_VERBS)
 from .receptionist import ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
 from . import bridge, care, own
@@ -252,7 +252,7 @@ class Session:
     stage: str = "menu"          # real_call, menu, describe, urgent, worry, predict, disclose_offer, ringing, disclose, call,
                                  # happened, said_it, debrief, offer_level, remember, bridge_offer, bridge_number, over
     call: Optional[Call] = None
-    floor: Floor = field(default_factory=lambda: Floor(unfinished=_only_empty))
+    floor: Floor = field(default_factory=lambda: Floor(unfinished=_menu_unfinished))
     worry: Optional[str] = None  # impatient / name / hang_up / other: never the caller's words
     prediction: Optional[int] = None   # how sure of the worry, 0-10 (None: skipped or not a number)
     happeneds: List[Optional[str]] = field(default_factory=list)   # did the worry happen, per call: yes / no / partly
@@ -272,6 +272,7 @@ class Session:
     _calls: List[Call] = field(default_factory=list)   # every practice call begun: the log counts all of them
     afters: List[Optional[int]] = field(default_factory=list)   # the rating after each call, if a number
     felts: List[Optional[str]] = field(default_factory=list)    # better / same / worse than the guess, or okay / hard
+    _before: tuple = ()              # (the coach's question just answered aloud, the answer): the rest may follow a block
     _went_on_at: tuple = ()          # the question said again after the caller went on: once per question
     just_wait: bool = False      # key 0: only the date of birth, and then how long the caller stopped
     _word_at: Optional[float] = None    # key 0: when the last new word of the date came
@@ -915,7 +916,57 @@ class Session:
         return []
 
     def _turn(self, said: str, now: float, at: Optional[float] = None) -> List[dict]:
+        """One finished turn. The rest of the answer before, said after a block that outlasted the
+        next question, is not an answer to that question."""
         at = now if at is None else at
+        before, self._before = self._before, ()
+        if before and not said.startswith("["):
+            out = self._rest_of(before[0], before[1], said, now, at)
+            if out is not None:
+                return out
+        stage = self.stage
+        out = self._answer(said, now, at)
+        if stage in ("menu", "describe", "worry", "predict", "happened") and self.stage != stage and not said.startswith("["):
+            self._before = (stage, said)
+        return out
+
+    def _rest_of(self, asked: str, first: str, said: str, now: float, at: float) -> Optional[List[dict]]:
+        """`said`, taken as the end of `first`, the answer to the question at `asked`; None when it
+        is an answer to the question on the table now."""
+        t = [w for w in tokens(collapse(said)) if w not in FILLERS]
+        was = tokens(collapse(first))
+        if not t or care.signal(said) or _asks_again(said):
+            return None
+        whole = f"{first.rstrip(' .,!?')} {said}"
+        if set(t) <= _COURTESY and self.stage in ("worry", "predict"):
+            return [] if self.floor.question_out(at) else self._pick_up(now)      # "The doctor" … "please."
+        if asked == "describe" and self.stage == "worry" and _worry(said) in (None, "other") \
+                and (t[0] in _OF_THE_REQUEST or was[-1] in OBJECT_VERBS):
+            # "My landlord" … "about the boiler": the model is asked again with all of it.
+            if own.urgent(whole):
+                return self._urgent(whole, now)
+            self._own_nearest = own.nearest(whole, self.us)
+            out = self._say(self._ask_worry_line(), now)
+            out[-1]["_fill"] = whole
+            return out
+        if asked == "worry" and self.stage == "predict" and _number(said) is None and not set(t) & _HOW_SURE and not _WORRY_SKIP.fullmatch(" ".join(t)):
+            w = _worry(whole)
+            self.worry = w if w not in (None, "skip", "other") else self.worry       # "They'll hang" … "up on me"
+            return self._say(ASK_SURE, now)
+        if asked in ("worry", "predict") and self.stage in ("call", "disclose_offer") \
+                and (self.stage != "call" or self.call.stage == "reason") \
+                and (t[0] in ("or", "out", "of", "and") or was[-1] in ("or", "out", "of") if asked == "predict" else t[0] in ("really", "much", "at")) \
+                and all(w in _OF_THE_NUMBER or w in UNITS or w in TENS or w.isdigit() for w in t):
+            if self.stage == "call":
+                return self._say(self._line[0], now, "receptionist", ring=False)
+            return [] if self.floor.question_out(at) else self._pick_up(now)
+        if asked == "happened" and self.stage == "said_it" and t[0] not in ("yes", "no", "i") \
+                and (t[0] in _THEM or was[-1] in _THEM | {"were", "was"} or was[-1] in _CUT_BEFORE and _said_it(said) is None):
+            # "No" … "it didn't", "No, they were" … "really nice": about them, not about what the caller said.
+            return self._say(self._ask_said_it(), now)
+        return None
+
+    def _answer(self, said: str, now: float, at: float) -> List[dict]:
         keyed = said.startswith("[key]")
         if self.stage in ("bridge_offer", "bridge_number"):
             return self._bridge_turn(said, now)
@@ -971,7 +1022,7 @@ class Session:
             self.scenario_key = key
             if key == "own":
                 self.stage = "describe"
-                self.floor.unfinished = looks_unfinished   # a block in "the d… dentist" is held
+                self.floor.unfinished = _rings_unfinished  # a block in "the d… dentist" is held
                 return self._say(OWN_ASK, now)
             return self._ask_worry(now)
         if self.stage == "describe":
@@ -1136,7 +1187,7 @@ class Session:
             self.worry = self.prediction = None
             return self._predicted(now)
         self.worry, self.stage = w, "predict"
-        self.floor.unfinished = _only_empty        # one key or one number
+        self.floor.unfinished = _number_unfinished  # "About" [block] "seven"
         return self._say(ASK_SURE, now)
 
     def _predicted(self, now: float) -> List[dict]:
@@ -1998,6 +2049,33 @@ def _only_empty(t: str) -> bool:
     return not t.strip()
 
 
+_COURTESY = {"please", "thanks", "thank", "you"}
+_OF_THE_REQUEST = {"about", "to", "for", "because", "and", "with", "at", "from", "regarding"}
+_HOW_SURE = {"sure", "certain", "very", "quite", "pretty", "fairly", "totally", "completely", "extremely", "definitely", "really",
+             "lot", "bit", "much", "all", "idea", "know", "pass", "skip", "maybe", "no", "yes", "not"}
+_OF_THE_NUMBER = {"or", "out", "of", "and", "a", "half", "maybe", "even", "really", "much", "at", "all"}
+_THEM = {"it", "they", "she", "he"}
+_CUT_BEFORE = {"really", "so", "very", "a", "bit", "just", "the"}
+
+
+def _rings_unfinished(t: str) -> bool:
+    """"I need to ring" [block] "my landlord": who, is still to come."""
+    toks = tokens(collapse(t))
+    return looks_unfinished(t) or (len(toks) >= 2 and toks[-1] in ("ring", "call", "phone") and toks[-2] in ("to", "i'll", "should"))
+
+
+def _menu_unfinished(t: str) -> bool:
+    """At the menu a choice that has only begun is waited for: "The" [block] "doctor" got the
+    whole menu read out again after 5 s, on the first words of the call."""
+    return _only_empty(t) or (_menu_choice(t) is None and _rings_unfinished(t))
+
+
+def _number_unfinished(t: str) -> bool:
+    """"About" [block] "seven", "I'd say" [block] "an eight"."""
+    toks = tokens(collapse(t))
+    return _only_empty(t) or (_number(t) is None and bool(toks) and (looks_unfinished(t) or toks[-1] in ("say", "about", "maybe", "probably", "around", "think", "it's")))
+
+
 def _menu_choice(said: str) -> Optional[str]:
     m = re.match(r"\[key\] (\d)", said)
     if m:
@@ -2121,7 +2199,7 @@ def _worry(said: str) -> Optional[str]:
 # "Hardly." also stands in for "Partly.": the recogniser heard one as the other on a live call (21.12)
 _PARTLY = re.compile(r"\b(?:partly|partially|part of it|a bit|a little(?: bit)?|sort of|kind of|kinda|somewhat|"
                      r"slightly|hardly|barely|half|a touch|some of it|in a way|mostly|most of it|not quite|not exactly|"
-                     r"not completely|not fully|not all of it)\b")
+                     r"not completely|not fully|not all of it|not all$)\b")
 _NO_LEAD = re.compile(r"(?:(?:well|actually|so|oh|hmm|um|uh) )*(?:no|nope|nah|never|not at all|not really|"
                       r"i don't think so|i dont think so|not yet)\b")
 _DIDNT_LEAD = re.compile(r"(?:(?:well|actually|so|oh|hmm|um|uh) )*(?:they didn't|it didn't|i didn't|didn't|didnt)\b")
