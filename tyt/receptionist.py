@@ -141,6 +141,7 @@ LINES = {
         "once_more": "My mistake. Could you give me the date of birth once more, whenever you're ready?",
         "anything_else": "Anything else?",
         "noted": "You asked: {req}. I've noted that, and it'll be checked for you.",
+        "noted_all": "Got it: {req}. I've noted all of that.",
         "go_ahead": "Sure, go ahead. What else do you need?",
         "bye": "No problem. Have a good day."},
     2: {"keypad": "Say it, or use the keypad: day, month, year, then hash.",
@@ -156,6 +157,7 @@ LINES = {
         "once_more": "My mistake. The date of birth once more?",
         "anything_else": "Anything else?",
         "noted": "Noted: {req}. We'll check that.",
+        "noted_all": "Got it: {req}. We'll check all of that.",
         "go_ahead": "Go ahead.",
         "bye": "Okay. Bye now."},
 }
@@ -186,6 +188,8 @@ class Call:
     keypad_ask: bool = True          # the keypad offered in the question; False: the coach said it before the ring
     us: bool = False                 # a +1 caller: month before day, said and typed
     requests: List[str] = field(default_factory=list)   # asked after "Anything else?"
+    request_said: str = ""           # the caller's own words of the last one, in memory only: a block can fall inside it
+    request_asked: bool = False      # the recogniser ended it with "?"
 
     def _slot(self, name: str) -> str:
         """A scenario line at this call's level."""
@@ -329,8 +333,15 @@ class Call:
             if not req:
                 return self._line("go_ahead")
             self.requests.append(req)
+            self.request_said, self.request_asked = " ".join(tokens(turn)), turn.rstrip().endswith("?")
             return self._line("noted", req=req) + " " + self._line("anything_else")
         return ""
+
+    def add_to_request(self, more: str) -> str:
+        """The rest of the last request, said after it had been read back: "Can they ring me before" … "they come"."""
+        self.request_said, self.request_asked = f"{self.request_said} {' '.join(tokens(more))}", more.rstrip().endswith("?")
+        self.requests[-1] = _as_request(collapse(self.request_said)) or self.requests[-1]
+        return self._line("noted_all", req=self.requests[-1]) + " " + self._line("anything_else")
 
     def add_to_name(self, more: str) -> None:
         """The rest of the name, said after the line had gone on: "Daniel" … "Harper", "d a n" … "i e l"."""
@@ -475,6 +486,10 @@ def _late_tail(text: str) -> bool:
     return not t or (len(t) < n and (t in (["is"], ["was"]) or bool(_CONFIRM_ONLY.match(" ".join(t)))))
 
 
+REQUEST_WORDS = 16               # as much of a request as is read back
+_THEN_BYE = re.compile(r"\s+no(?: (?:that's|that is) (?:all|everything|it)| (?:thanks|thank you))\b.*$")   # "…delivered? No, that's all."
+
+
 def _as_request(text: str) -> str:
     """The caller's request in the receptionist's mouth: "can I have it delivered to my
     flat" -> "can you have it delivered to your flat". "" when no request has been made
@@ -490,8 +505,9 @@ def _as_request(text: str) -> str:
         t = t[1:]
     if not t:
         return ""
-    words = [_SWAP.get(w, w) for w in t[:16]]
-    req = " ".join(words)
+    t = _THEN_BYE.sub("", " ".join(t)).split() or t
+    words = [_SWAP.get(w, w) for w in t[:REQUEST_WORDS]]
+    req = re.sub(r"\byou (was|am)\b", lambda m: "you were" if m.group(1) == "was" else "you are", " ".join(words))
     return req if not check_wording(req) else "something you need"
 
 

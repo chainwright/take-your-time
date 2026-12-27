@@ -35,7 +35,7 @@ TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
 from .normalize import (as_letters, collapse, letters_at_end, letters_only, says_again, spelled_span, spelling_cut, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS, OBJECT_VERBS)
-from .receptionist import ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
+from .receptionist import REQUEST_WORDS, ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
 from . import bridge, care, own
 from . import memory as mem
@@ -664,6 +664,8 @@ class Session:
         if self.stage == "call" and self.call.stage in ("name", "dob", "done") and spelling_cut(tokens(as_letters(said))) \
                 and (self.call.stage == "name" or _more_name(said)):
             return "turn"              # "Harper, H A R P" [block] "E R"
+        if self._at_anything_else() and "?" not in said and tokens(collapse(said))[-1:] and tokens(collapse(said))[-1] in _CUT_REQUEST and not _request_unfinished(said):
+            return "turn"              # "Can they ring me before" [block] "they come"
         if self.stage in ("offer_level", "remember", "bridge_offer") and _DONT_WANT_TO.search(" ".join(tokens(collapse(said)))):
             return "turn"              # a no, or "I don't want to" [block] "be here any more": the goodbye waits 6 s
         if self.stage == "stepped_out" and kind == "stop" and care.cant(said):
@@ -1165,7 +1167,7 @@ class Session:
                     and not _REQUEST.search(collapse(said)) and not _after_disclosure(said):
                 self._before = ("disclose", said)
                 return self._say(DISCLOSE_ACK, now, "receptionist", keep=False)     # said without being offered it
-            return self._call_turn(said, now)
+            return self._call_turn(said, now, more=self._request_goes_on(said, at))
         if self.stage == "debrief":
             words = set(tokens(collapse(said)))
             if words and words <= _THANKS:
@@ -1656,9 +1658,28 @@ class Session:
     def _scenario(self) -> Scenario:
         return self.own if self.scenario_key == "own" and self.own else scenario_for(self.scenario_key, self.us)
 
-    def _call_turn(self, said: str, now: float, ring: bool = True) -> List[dict]:
+    def _request_goes_on(self, said: str, at: float) -> bool:
+        """After "You asked: …": is this the end of that request, and not another one?"""
+        c = self.call
+        t = tokens(collapse(said))
+        if c.stage != "done" or not c.requests or not c.request_said or said.startswith("[") or not t or _is_done(" ".join(t)) or set(t) <= _COURTESY \
+                or len(tokens(c.request_said)) + len(t) > REQUEST_WORDS:
+            return False
+        was = tokens(collapse(c.request_said))[-1]
+        new = t[1:] if t[0] in ("and", "or", "also", "but") and len(t) > 1 else t
+        if new[0] in _NEW_QUESTION:
+            return False
+        if was in _CUT_REQUEST or was in OBJECT_VERBS:
+            return True                # "Can they ring me before" … "they come"
+        if new[0] in _NEW_REQUEST or t[0] in ("and", "also"):
+            return False               # "And can they ring first?"
+        # "Will the doctor see" … "my son", "copy of my test" … "results". After a question the
+        # recogniser closed with "?", words that carry nothing on are the next one: "Window locks."
+        return t[0] in _REQUEST_ON or not c.request_asked or not self.floor.question_out(at)
+
+    def _call_turn(self, said: str, now: float, ring: bool = True, more: bool = False) -> List[dict]:
         answering = self.call.stage == "detail"     # the open question: its answer is never said back
-        reply = self.call.hear(care.without_half(said) if self.call.stage == "name" else said)
+        reply = self.call.add_to_request(said) if more else self.call.hear(care.without_half(said) if self.call.stage == "name" else said)
         if self.just_wait and self.call.stage not in ("dob", "confirm_dob"):
             return self._waited(now)
         self.floor.collecting_digits = self.call.stage == "dob"
@@ -1732,7 +1753,7 @@ class Session:
             return lambda t: looks_unfinished(as_letters(t)) and not letters_only(t)
         if self.call.stage == "confirm_dob":
             return _readback_unfinished
-        whole = self._date_unfinished if self.call.stage == "dob" else looks_unfinished
+        whole = self._date_unfinished if self.call.stage == "dob" else _request_unfinished if self.call.stage == "done" else looks_unfinished
         return lambda t: whole(t) and not self._letters_on(t)
 
     def _letters_on(self, said: str) -> bool:
@@ -2116,6 +2137,30 @@ def _after_disclosure(said: str) -> str:
     if _MAY_TAKE.match(" ".join(tokens(collapse(rest)))):
         return ""                      # "so I may take" [block] "a little longer"
     return rest if len([w for w in tokens(collapse(rest)) if w not in _JOINERS]) >= 3 else ""
+
+
+# A request read back too soon ("Anything else?"): words it does not end on, words that carry it on, and
+# words that begin another one.
+_CUT_REQUEST = {"they", "he", "she", "before", "after", "near", "until", "when", "if", "while", "because", "which", "whether", "with", "for",
+                "send", "bring", "leave", "put", "repeat", "also", "just", "still", "be", "my", "your", "next", "every"}
+_REQUEST_ON = {"to", "for", "on", "at", "in", "near", "by", "with", "without", "from", "before", "after", "because", "until", "instead", "of", "about",
+               "around", "between", "through", "into", "next", "when", "if", "while", "or", "as", "since", "during", "every", "than", "rather",
+               "me", "us", "him", "them", "street", "road", "avenue", "lane", "drive"}
+_NEW_QUESTION = {"can", "could", "would", "will", "do", "does", "did", "is", "are", "am", "may", "should", "what", "what's", "where", "where's", "how", "why"}
+_NEW_REQUEST = _NEW_QUESTION | {"have", "has", "i", "i'm", "i'd", "i've", "i'll",
+                "when's", "who", "which", "no", "yes", "yeah", "one", "another", "please", "sorry",
+                "actually", "we", "let", "there's", "it's",
+                               "and", "also"}
+_HOW_MUCH = {"time", "day", "days", "date", "number", "address", "long", "much", "many", "far", "soon", "often", "early", "late"}
+_ASKS_ABOUT = {"it", "they", "he", "she", "there", "this", "that", "someone", "somebody", "anyone"}
+
+
+def _request_unfinished(t: str) -> bool:
+    """At "Anything else?": "Can they", "What time", "Is there", "I also" have only begun."""
+    w = tokens(collapse(t))
+    return looks_unfinished(t) or "?" not in t and (len(w) == 1 and w[0] in _NEW_QUESTION or len(w) == 2 and w[0] in ("what", "how") and w[1] in _HOW_MUCH) \
+        or len(w) == 2 and (w[0] in ("can", "could", "would", "will", "do", "does", "is", "are") and w[1] in _ASKS_ABOUT
+                            or w[0] == "i" and w[1] in ("also", "just", "still"))
 
 
 def _offer_unfinished(t: str) -> bool:
