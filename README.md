@@ -94,7 +94,7 @@ It is off unless `TYT_TRACE_KEY` is set. Then `https://your.host/trace?k=<key>&c
 
 ## Run it
 ```
-uv venv -p 3.12 .venv && uv pip install -p .venv fastapi "uvicorn[standard]" python-multipart twilio anthropic pytest httpx
+uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt pytest httpx
 TWILIO_AUTH_TOKEN=... PUBLIC_HOST=your.host .venv/bin/uvicorn tyt.server:app --port 8080
 ```
 Point the number's voice webhook at `https://your.host/voice`.
@@ -105,7 +105,7 @@ modal secret create tyt-line PUBLIC_HOST=<workspace>--tyt.modal.run TWILIO_AUTH_
 modal secret create tyt-memory TYT_MEMORY_KEY=<a long random string>
 modal deploy deploy/modal_app.py
 ```
-To switch the turn trace on, add `TYT_TRACE_KEY=<a long random string>` to the `tyt-line` secret and deploy again; remove it and deploy to switch it off. Locally: `TYT_DEV=1 TYT_TRACE_KEY=test uvicorn tyt.server:app`, then open `http://127.0.0.1:8000/trace?k=test&call=latest`.
+To switch the turn trace on, add `TYT_TRACE_KEY=<a long random string>` to the `tyt-line` secret and deploy again; remove it and deploy to switch it off. Locally: `TYT_DEV=1 TYT_TRACE_KEY=test .venv/bin/uvicorn tyt.server:app`, then open `http://127.0.0.1:8000/trace?k=test&call=latest`.
 
 `TYT_MEMORY_KEY` lets the line remember callers who ask; the records are small files in `TYT_MEMORY_DIR`. On Modal that is a Volume named `tyt-memory`. Create `tyt-memory` with `TYT_MEMORY_KEY=` (empty) and the feature is off.
 
