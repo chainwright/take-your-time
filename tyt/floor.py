@@ -456,7 +456,12 @@ class Floor:
             v = self.held_nudge(" ".join(self.buffer))
             if v is not None:
                 start = max(self.silence_started or 0.0, self.hold_until)
-                return max(NUDGE_AFTER_CLOSE_S, v - (start - self.partial_at))
+                # A short "No." can arrive with no partial before it: then its last word is only known to
+                # be before the close, and `partial_at` is from some earlier turn.
+                # (A date held mid-year is long enough to have had partials, and is asked about soon: test_take4.)
+                stale = self.turn_from is not None and self.partial_at < self.turn_from
+                word = start if stale and (self.half(joined(self.buffer)) or self.half(self.buffer[-1])) else self.partial_at
+                return max(NUDGE_AFTER_CLOSE_S, v - (start - word))
         return FIRST_NUDGE_S
 
     def tick(self, now: float) -> List[Action]:

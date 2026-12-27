@@ -271,3 +271,13 @@ def test_unclear_words_at_the_offer_still_get_the_two_keys(words, monkeypatch):
     s = at_level(monkeypatch)
     out = s.handle(p(words), 90)
     assert [m["token"] for m in out if m["type"] == "text"] == [OFFER_KEYS]
+
+
+@pytest.mark.parametrize("make, words", [(at_stopped, "I can't."), (at_stopped, "No."), (at_reason, "I can't.")])
+def test_a_turn_that_came_with_no_partial_gets_its_six_seconds_too(make, words, monkeypatch):
+    """The wait was counted from the last partial, which belonged to a turn long gone: 1.2 s, not 6 (our signed talk)."""
+    s = make(monkeypatch)
+    t = max(80.0, s.floor.agent_speaking_until + 5)
+    s, out = run([{"t": t, "in": "prompt", "text": words, "last": True}], until=t + 8, session=s)
+    when = [x - t for x, m in out if m.get("type") == "text"]
+    assert len(when) == 1 and 5.9 <= when[0] <= 6.6, when
