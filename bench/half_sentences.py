@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tyt.normalize import looks_unfinished  # noqa: E402
+from tyt.normalize import looks_unfinished, may_be_whole  # noqa: E402
 
 SENTENCES = """I'm calling about my repeat prescription
 I'm ringing about a letter I got from you
@@ -138,6 +138,7 @@ async def with_claude(n=120):
     rules = [not looks_unfinished(c + ".") for c in cut]
     both = [r and not y for r, y in zip(rules, yes)]
     print(f"{n} unseen open cuts, answered too soon: rules {sum(rules)}, rules and Claude {sum(both)}")
+    print(f"held, but only for six seconds, because they may be whole: {sum(looks_unfinished(c + '.') and may_be_whole(c + '.') for c in cut)}")
     print(f"{len(whole)} finished sentences, given 12 s for nothing: {[w for w, y in zip(whole, yes[n:]) if y and not looks_unfinished(w)]}")
     took.sort()
     print(f"Claude's answer: median {took[len(took) // 2]:.2f} s, 95 % within {took[int(.95 * len(took))]:.2f} s")
@@ -152,7 +153,8 @@ def main(verbose=False):
     print(f"cuts that say more is coming: {len(rows)}; taken for finished: {len(bad)} ({100 * len(bad) / len(rows):.0f} %)")
     print(f"finished sentences and answers: {n}; held for nothing: {len(held)}")
     seen, late = unseen()
-    print(f"unseen open cuts: {len(seen)}; taken for finished by the rules: {len(late)} ({100 * len(late) / len(seen):.0f} %)")
+    print(f"unseen open cuts: {len(seen)}; taken for finished by the rules: {len(late)} ({100 * len(late) / len(seen):.0f} %); "
+          f"held, but only for six seconds: {sum(looks_unfinished(c + '.') and may_be_whole(c + '.') for c in seen)}")
     if verbose:
         for s, c in bad:
             print("  answered too soon:", c, "…")
