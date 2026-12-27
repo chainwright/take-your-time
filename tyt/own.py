@@ -90,17 +90,40 @@ _URGENT = re.compile(
     r"\b(?:999|911|nine nine nine|nine one one|ambulance|paramedics?|"
     rf"emergency services|emergency number|an emergency\b{_NOT_THAT}|(?:it's|it is|this is) emergency\b{_NOT_THAT}|"
     r"police(?! (?:check|certificate|clearance|report|reference))|fire brigade|fire service|fire department|on fire|a fire\b(?! (?:alarm|door|extinguisher|safety|risk))|"
-    r"not breathing|(?:can't|cant|cannot|can not) breathe|heart attack|unconscious|overdosed?|choking|"
+    r"not breathing|(?:can't|cant|cannot|can not) breathe|heart attack|unconscious|overdos(?:e|ed|es|ing)|o ?d'?e?'d|choking|"
     # before, these went to the front desk, "Someone will get back to you today"
     r"gas (?:leak|smell)|smell(?:s|ing)? (?:of )?gas|carbon monoxide|co alarm|chest pains?|"
     rf"(?:having|has had|just had|is having) a stroke|signs of a stroke|seizure|(?:having|had) a fit|{_KIN}(?:'s| is)? fitting|"
     rf"(?:fell|fallen|has fallen) (?:\w+ )?and (?:hit|banged|cut) (?:his|her|my|their) head|"
     r"(?:someone|somebody|a man|a woman|someone's|somebody's) (?:is )?(?:in|inside|breaking into) (?:my|the|our) (?:house|flat|home)|"
-    rf"{_KIN}(?:'s)? (?:is |has |has been |been |was |got )?(?:badly |seriously )?(?:hurt|injured|collapsed)|"
+    rf"{_KIN}(?:'s)? (?:is |has |has been |been |was |got )?(?:badly |seriously )?(?:hurt|injured|collapsed)\b|"
+    r"(?:won't|can't|not|isn't|cannot) (?:wake|waking)(?: (?:him|her|them|my \w+))? up\b|(?:took|taken|had) an? o ?d\b|double ?dosed|poisoned|"
     r"(?:badly|seriously) (?:hurt|injured)|bleeding (?:badly|heavily|a lot)|won't stop bleeding|"
     r"suicid\w*|kill(?:ing)? (?:my|him|her|them)sel(?:f|ves)|self harm\w*|"
     r"(?:hurt|harm|cut)(?:ing)? (?:my|him|her|them)sel(?:f|ves)|"
     r"(?:end|take) (?:my|his|her|their) (?:own )?life)")
+# Too many tablets, or all of them (27.12): "I've taken all my tablets" went to the pharmacy's "Can I take your
+# name, please?". Three things are looked for, in any order and near each other: that it was swallowed, that it
+# was too much or all of it, and a medicine. Who took it does not matter. A caller who meant something else presses one.
+_DRUG = re.compile(r"\b(?:tablets?|pills?|medications?|medicines?|meds|paracetamols?|ibuprofen|aspirins?|tylenol|advil|codeine|co codamol|pain ?killers?|capsules?|"
+                   r"antidepressants?|insulin|drugs?|dose|doses|sleepers|prescription|packet|packets|pack|bottle|bottles|box|boxes|strip|strips|sertraline|morphine|tramadol|melatonin)\b")
+_BY_MOUTH = r"swallowed|necked|downed|popped|guzzled|od'd"
+_ATE = re.compile(rf"\b(?:taken|took|eaten|ate|drunk|drank|finished off|polished off|kept taking|got through|gone through|gone down|{_BY_MOUTH})\b")
+_MANY = r"(?:\d{2,3}|ten|eleven|twelve|fifteen|sixteen|eighteen|twenty|thirty|forty|fifty|sixty|a hundred)(?: or so| odd)?"
+_TOO_MUCH = re.compile(rf"\btimes what (?:i|he|she|they)\b|\bover the limit\b|\b(?:month|week|fortnight|year)(?:'s|s)? worth\b|\bmore of (?:\w+ ){{1,4}}than (?:he|she|they|i|you)(?:'s|'m|'re)? (?:\w+ )?(?:should|meant|supposed)\b|"
+                       rf"\btoo (?:many|much)\b|\b(?:way|far|much|a lot|loads) more than\b|\bmore (?:\w+ )?than (?:i|he|she|they|you|we) (?:should|meant|was|were|am|is|are|can count|could count)\b|\b(?:handfuls?|double|triple)\b|"
+                       rf"\b(?:all )?(?:at once|in one go|at the same time|in one sitting)\b|\b(?:loads|lots|a load|a lot|a bunch|so many) of\b|\b{_MANY} (?:of )?(?:\w+ ){{0,3}}(?:tablets|pills|paracetamols?|capsules|painkillers|ibuprofen|aspirins?|sleepers|doses|them)\b|"
+                       r"\b(?:whole|entire|full) (?:\w+ )?(?:bottle|box|packet|pack|strip|week|month)|\b(?:three|four|five|six|several) (?:times|doses)\b(?! (?:a|per|every) )|\b(?:two|three|four|five) (?:whole |full )?(?:packets|packs|boxes|bottles|strips)\b")
+_ALL_OF_IT = re.compile(r"\b(?:all|every|everything|the rest|the (?:whole )?lot|whole|entire|none left|empty)\b")
+_CHILD = r"(?:boy|girl|baby|toddler|child|kid|kids|son|daughter|grandson|granddaughter|niece|nephew|year old|he's|she's|he|she)"
+_CHILD_ATE = re.compile(rf"\b{_CHILD}\b.*\b(?:eaten|ate|swallowed|drank|drunk|got into|got hold of|been at|in (?:his|her|their) mouth|gone)\b")
+_NEAR = 10           # words between the three
+_HAS_NOT = re.compile(rf"\b(?:not|never|\w+n't|without)(?: \w+){{0,2}} (?:{_ATE.pattern[2:-2]}|had)\b")
+_NOT_SWALLOWED = re.compile(r"\b(?:delivered|sent|given me|gave me|left over|prescribed me|mg|milligrams?|times (?:a|per) (?:day|week))\b|\btook (?:\w+ ){0,5}(?:off|away|back|out)\b|\btaken (?:\w+ ){0,5}(?:off|away|back)\b")
+# "I've taken all my tablets and I need some more" is why people ring a pharmacy.
+_NEXT_LOT = re.compile(r"\b(?:need|want|like|order|get|collect|pick up|request|have|send|got) (?:\w+ ){0,3}(?:more|another|refill|new|repeat|prescription|next)\b|"
+                       r"\b(?:refill|run out|ran out|renew|reorder|course|as (?:prescribed|directed|instructed)|(?:doctor|nurse|gp|pharmacist) (?:told|said|gave))\b")
+_JUST_ALL = re.compile(r"(?:.* )?(?:(?:taken|took) a (?:month|week|fortnight)'?s worth|how many is too many .*had loads|(?:taken|took) (?:the (?:whole )?lot|everything|them all|all of (?:them|it)|it all)(?: (?:now|today|tonight|just now|at once|sorry|please))*)")
 # The police's own non-emergency number is a call people dread too, and a fine one to rehearse.
 _NOT_URGENT = re.compile(r"\b(?:101|one oh one|non emergency)\b")
 
@@ -111,9 +134,28 @@ _ONLY_IN_ASKING = re.compile(r"999|911|nine nine nine|nine one one|police|suicid
                              r"(?:hurt|harm|cut|kill)(?:ing)? \w+sel(?:f|ves)|(?:end|take) my (?:own )?life")
 
 
+def took_too_much(said: str) -> bool:
+    """"I've taken all my tablets", "she's swallowed a whole bottle of pills"."""
+    t = " ".join(tokens(collapse(said or "")))
+    if _HAS_NOT.search(t) or _NOT_SWALLOWED.search(t):
+        return False
+    drug = bool(_DRUG.search(t))
+
+    def near(eaten, much) -> bool:
+        spans = [(len(t[:m.start()].split()), m.group(0)) for m in eaten.finditer(t)]
+        return any(abs(i - len(t[:m.start()].split())) <= _NEAR and (drug or re.fullmatch(_BY_MOUTH, w)) for i, w in spans for m in much.finditer(t))
+
+    if drug and _CHILD_ATE.search(t) or near(_ATE, _TOO_MUCH) or drug and near(re.compile(r"\b(?:had|gave (?:him|her|them|the|my)|been given)\b"), _TOO_MUCH) \
+            or drug and re.search(r"\bhad all (?:of )?(?:my|his|her|their|the) ", t) and not _NEXT_LOT.search(t):
+        return True
+    return (near(_ATE, _ALL_OF_IT) or bool(_JUST_ALL.fullmatch(t))) and not _NEXT_LOT.search(t)
+
+
 def urgent(said: str, called: bool = True) -> bool:
     """Words about an emergency: the line does not rehearse, it says to call for help now.
     `called`: the words answer "who do you need to ring?"; False inside one of the practice calls."""
+    if took_too_much(said):
+        return True
     t = " ".join(tokens(collapse(said or "")))
     hits = [m.group(0) for m in _URGENT.finditer(t)]
     if not called:

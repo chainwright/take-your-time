@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Dict, List, Optional
 
+from .care import mentions_harm
 from .normalize import (DATE_LEAD_INS, DateReading, _chunks, _date_words_only, _mk, _ordinal_suffix, _readback, _year,
                         as_letters, collapse, day_and_month, letters_at_end, letters_only, parse_date,
                         says_again, spelled_span, spelling_cut, tokens, year_only)
@@ -142,6 +143,7 @@ LINES = {
         "anything_else": "Anything else?",
         "noted": "You asked: {req}. I've noted that, and it'll be checked for you.",
         "noted_all": "So you asked: {req}. I've noted all of that, and it'll be checked for you.",
+        "noted_private": "Of course. I've noted that, and it'll be checked for you.",
         "go_ahead": "Sure, go ahead. What else do you need?",
         "why_name": "It's just so I know who it's for. Can I take the name?",
         "why_dob": "It's just to find the right record. You can say it, or type it on the keypad.",
@@ -164,6 +166,7 @@ LINES = {
         "anything_else": "Anything else?",
         "noted": "Noted: {req}. We'll check that.",
         "noted_all": "So you asked: {req}. We'll check that.",
+        "noted_private": "Of course. Noted, we'll check that.",
         "go_ahead": "Go ahead.",
         "why_name": "So I know who it's for. The name?",
         "why_dob": "To find the right record. Say it, or type it on the keypad.",
@@ -213,12 +216,14 @@ class Call:
     misses: int = 0                  # date turns not understood in a row
     got_dm: Optional[tuple] = None   # (month, day) heard while the year was not
     quick_nudged: bool = False       # "I'm still here" already came early once inside this date
+    year_asked: bool = False         # "Is that the whole year?" has been asked: once per date
     keypad_id: bool = False          # the caller typed the date of birth
     keypad_ask: bool = True          # the keypad offered in the question; False: the coach said it before the ring
     us: bool = False                 # a +1 caller: month before day, said and typed
     requests: List[str] = field(default_factory=list)   # asked after "Anything else?"
     request_said: str = ""           # the caller's own words of the last one, in memory only: a block can fall inside it
     request_asked: bool = False      # the recogniser ended it with "?"
+    quiet: bool = False              # the support numbers have come up: no words of the caller's are said back from then on
 
     def _slot(self, name: str) -> str:
         """A scenario line at this call's level."""
@@ -389,14 +394,20 @@ class Call:
                 return self._line("go_ahead")
             self.requests.append(req)
             self.request_said, self.request_asked = " ".join(tokens(turn)), turn.rstrip().endswith("?")
-            return self._line("noted", req=req) + " " + self._line("anything_else")
+            return self._noted("noted", req)
         return ""
 
     def add_to_request(self, more: str) -> str:
         """The rest of the last request, said after it had been read back: "Can they ring me before" … "they come"."""
         self.request_said, self.request_asked = f"{self.request_said} {' '.join(tokens(more))}", more.rstrip().endswith("?")
         self.requests[-1] = _as_request(collapse(self.request_said)) or self.requests[-1]
-        return self._line("noted_all", req=self.requests[-1]) + " " + self._line("anything_else")
+        return self._noted("noted_all", self.requests[-1])
+
+    def _noted(self, line: str, req: str) -> str:
+        """The request, said back. Never words about self-harm, and nothing at all once the support numbers
+        have come up: no list hears every way of saying it, and "You asked: …" must not be the answer to one."""
+        private = self.quiet or mentions_harm(self.request_said) or _is_statement(self.request_said) and not self.request_asked
+        return self._line("noted_private" if private else line, req=req) + " " + self._line("anything_else")
 
     def add_to_name(self, more: str) -> None:
         """The rest of the name, said after the line had gone on: "Daniel" … "Harper", "d a n" … "i e l"."""
@@ -554,6 +565,18 @@ _OPENER_THEN = re.compile(
 _COURTESY = {"please", "thanks", "thank", "you", "very", "much", "so"}
 
 
+# "I also have a cough", "I'm on my own": told, not asked, so it is not said back as "You asked: …". Whatever the
+# lists in care.py miss is among these, and a person's own trouble is never read out to them as a request.
+_STATES = re.compile(r"(?:(?:and|also|so|but|well|look|sorry|yes|yeah|no|oh|actually|honestly) )*"
+                     r"(?:i'm|i've|i'll|im|ive|my|they'd|they'll|everyone|nobody|nothing's|i (?:am|feel|think|can't|won't|will|might|wish|hate|keep|took|tried)) ")
+_ASKS = re.compile(r"\b(?:i need|i want|i wanted|i'd like|i would like|i'd love|i was (?:hoping|wondering)|i'm (?:hoping|wondering|calling|ringing|looking|trying|after|just calling|just ringing|due)|i have a question|"
+                   r"can|could|would|will you|do you|does|is there|are there|please|order|book|cancel|change|collect|deliver\w*|refill|prescription|appointment|check|send|ask)\b")
+
+
+def _is_statement(text: str) -> bool:
+    return bool(_STATES.match(text)) and not _ASKS.search(text)
+
+
 def _late_tail(text: str) -> bool:
     """The end of an answer already taken: "please", "you", "that's right, thank you". It asks for
     nothing, and read back as a request it tells the caller their thanks was noted."""
@@ -629,7 +652,8 @@ def given_name(text: str) -> Optional[str]:
 
 
 def _name_from(text: str) -> str:
-    t = re.sub(r"^((um|uh|er)\s+)*(it's|it is|my name is|my name's|my names|i'm|i am|this is|name's)\s+", "", text)
+    t = re.sub(r"^(?:(?:um|uh|er|yes|yeah|yep|sure|okay|ok|hi|hello|sorry|oh|so|well)\s+)*(?:(?:it's|it is|(?:my|the) (?:full |last |first )?(?:name|surname)(?:'s| is|s)|i'm|i am|this is|name's|surname's)\s+)", "", text)
+    t = re.sub(r"(?: (?:speaking|please|here|thanks|thank you|mate|love))+$", "", t)
     return spelled_name(t.strip()).title()
 
 

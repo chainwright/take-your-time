@@ -97,7 +97,7 @@ def test_a_block_after_an_unfinished_word_is_held_however_long_it_lasts():
 def test_a_block_in_the_middle_of_a_sentence_that_reads_finished_keeps_its_time():
     """"Can it be delivered", 3.5 s block, "to my house?": no full stop yet, so the line waits
     UNMARKED_S, not FINISHED_S, and hears the sentence whole."""
-    s, t = in_call(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"])
+    s, t = in_call(["repeat prescription", "Sam Lee", "the first of May 1991", "yes"])
     evs = partials(t, "Can it", "Can it be delivered")
     evs += partials(t + 0.3 + 3.5, "Can it be delivered to my", "Can it be delivered to my house?")
     evs.append({"t": t + 6.3, "in": "prompt", "text": "Can it be delivered to my house?", "last": True})
@@ -141,7 +141,7 @@ def test_nothing_unfinished_is_answered_early(lines, partial):
 
 
 def test_yes_no_questions_are_left_to_relay_which_ends_them_in_about_a_second():
-    s, t = in_call(["repeat prescription", "Sam Lee", "the first of May 1990"])
+    s, t = in_call(["repeat prescription", "Sam Lee", "the first of May 1991"])
     assert s.patience == "quick" and s._settle("Yes. It is.") is None
 
 

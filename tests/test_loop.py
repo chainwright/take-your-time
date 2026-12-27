@@ -29,7 +29,7 @@ def said(out):
 
 
 def call_through(s, t):
-    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991", "yes"]):
         s.handle(p(line), t + 10 + 10 * i)
     return s.handle(p("no that's all thanks"), t + 50)
 
@@ -387,7 +387,7 @@ def _second_call(worry="1"):
     s.handle(p("Yes."), t + 3)
     s.handle(key("1"), t + 5)                             # yes to the busier receptionist
     assert s.level == 2 and s.stage == "call"
-    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991", "yes"]):
         s.handle(p(line), t + 20 + 10 * i)
     return s, said(s.handle(p("no that's all"), t + 60))[-1], t + 70
 
@@ -423,7 +423,7 @@ from tyt.receptionist import SCENARIOS, Call
 from tyt.session import PATIENCE
 
 TURNS = ["I need my repeat prescription", "Sam Lee", "sorry what", "the first of May 1991",
-         "no, the first of May 1990", "no", "the first of May 1990", "yes", "can it be delivered", "yes",
+         "no, the first of May 1991", "no", "the first of May 1991", "yes", "can it be delivered", "yes",
          "no that's all"]
 
 
@@ -460,8 +460,8 @@ def test_busier_receptionist_is_spoken_through_the_session_and_patience_is_uncha
     assert out == [SCENARIOS["pharmacy"].busy["ask_name"]]
     out = s.handle(p("Sam Lee"), t + 50)
     assert "keypad" in said(out)[0] and out[-1]["_voice"]["must_keep"] == "keypad"
-    out = s.handle(p("the first of May 1990"), t + 60)
-    assert out[-1]["_voice"]["must_keep"] == "the 1st of May, 1990" and out[-1]["_voice"]["manner"] == "busy"
+    out = s.handle(p("the first of May 1991"), t + 60)
+    assert out[-1]["_voice"]["must_keep"] == "the 1st of May, 1991" and out[-1]["_voice"]["manner"] == "busy"
 
 
 @pytest.mark.parametrize("answer", ["Hardly.", "Barely, to be honest.", "Hardly at all."])

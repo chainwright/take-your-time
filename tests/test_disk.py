@@ -107,7 +107,7 @@ def test_the_new_lines_pass_the_same_check():
 
 SAY = ["yes", "no", "partly", "seven", "skip", "forget me", "one", "two", "repeat prescription please", "my d d date of birth is",
        "the third of March nineteen eighty five", "James Okafor", "actually it's Jane", "sorry?", "that's all thanks", "stop",
-       "I have chest pain", "it was awful", "", "   ", "31 February 1990"]
+       "I have chest pain", "it was awful", "", "   ", "31 February 1991"]
 
 
 @pytest.mark.parametrize("seed", range(40))

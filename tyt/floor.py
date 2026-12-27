@@ -132,6 +132,9 @@ class Floor:
     # None: more words.
     closes: Callable[[str], Optional[str]] = field(default=lambda t: None)
     can_close: Callable[[], bool] = field(default=lambda: False)   # is this a question where that can be asked?
+    # A question to ask in place of the first "I'm still here", for held words that may be all of it. The answer
+    # to it is read by `closes`: a yes makes them the turn.
+    ask_whole: Callable[[str], Optional[str]] = field(default=lambda t: None)
     all_asked: bool = False
     said_again: bool = False          # the held words were said once more, and nothing else
     half_asked: bool = False          # that line has been said: the same words again are meant
@@ -458,6 +461,8 @@ class Floor:
             if digit == "#":
                 typed = "".join(self.keypad_digits)
                 self.keypad_digits.clear()
+                if typed:
+                    self.buffer.clear()        # half a date said before it was typed is not part of the next answer
                 return [Action("reply", f"[keypad] {typed}")] if typed else []
             if digit.isdigit():
                 self.keypad_digits.append(digit)
@@ -528,7 +533,7 @@ class Floor:
         if now < self.hold_until:
             return []
         quiet = now - max(self.silence_started, self.hold_until)
-        due = None
+        due, asks = None, False
         if self.nudges_given == 0 and quiet >= self.first_nudge_s():
             due = NUDGE_1
         elif self.nudges_given == 1 and quiet >= SECOND_NUDGE_S:
@@ -548,7 +553,9 @@ class Floor:
                 due, self.half_asked = line, True
             elif self.said_again and not kind:
                 due = ALL_OF_IT
-        self.all_asked = self.all_asked or due in (ALL_OF_IT, NUDGE_2_ALL)
+            elif not kind and self.ask_whole(whole):
+                due, asks = self.ask_whole(whole), True
+        self.all_asked = self.all_asked or asks or due in (ALL_OF_IT, NUDGE_2_ALL)
         n = self.nudges_given + 1
         start = self.silence_started
         self.agent_said(due, now, nudge=True)
@@ -570,14 +577,11 @@ def _after(text: str, taken: str) -> Optional[str]:
     """What `text` adds to `taken`, if it starts with the same words ("" = nothing new).
     None when it is a different transcript. Punctuation and case are the recogniser's."""
     have, words = _norm(taken).split(), text.split()
-    seen = [_norm(w) for w in words]
     i = j = 0
     while i < len(words) and j < len(have):
-        if not seen[i]:
-            i += 1
-            continue
-        if seen[i] != have[j]:
+        seen = _norm(words[i]).split()       # "check-up" is two words here: read as one, it was a new sentence, answered twice
+        if have[j:j + len(seen)] != seen:
             return None
         i += 1
-        j += 1
+        j += len(seen)
     return " ".join(words[i:]).strip() if j == len(have) else ""

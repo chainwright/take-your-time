@@ -31,9 +31,8 @@ from typing import Awaitable, Callable, Optional
 from . import care
 from .floor import (ALL_OF_IT, FIRST_NUDGE_S, HOLD_ACK, NUDGE_1, NUDGE_2, NUDGE_2_ALL, NUDGE_2_TYPING, NUDGE_REPEAT,
                     PARTIAL_FINAL_S, REASK_S, REPEAT_NUDGE_S, SECOND_NUDGE_S)
-from .normalize import (FILLERS, QUESTION_STARTS, TRAILING_INCOMPLETE, collapse, date_started, is_fragment, joined, parse_date, tokens,
-                        year_repeat_at_end)
-from .session import (BARE_NO_S, CLOSE_S, FINISHED_S, HALFWAY_S, LEARNED_FINISHED_S, LEARNED_UNMARKED_S, UNMARKED_S, YEAR_REPEAT_S,
+from .normalize import (FILLERS, QUESTION_STARTS, TRAILING_INCOMPLETE, collapse, date_started, is_fragment, joined, parse_date, tokens)
+from .session import (BARE_NO_S, CLOSE_S, FINISHED_S, HALFWAY_S, LEARNED_FINISHED_S, LEARNED_UNMARKED_S, UNMARKED_S, YEAR_ASK,
                       _asks_again)
 
 log = logging.getLogger("tyt.trace")
@@ -45,8 +44,8 @@ TEXT_MAX = 300            # characters of one piece of text
 POLL_S = 0.2              # how often a viewer looks for new events
 STREAM_S = 4 * 3600.0     # one page connection at most this long (the browser reconnects)
 
-YEAR_TWICE = "the year's first word came twice, and the rest of the year may follow"
-NUDGES = {NUDGE_1, NUDGE_2, NUDGE_2_ALL, NUDGE_2_TYPING, NUDGE_REPEAT, ALL_OF_IT}
+YEAR_OPEN = "the year may be whole or only begun, so the line asks before it reads one back"
+NUDGES = {NUDGE_1, NUDGE_2, NUDGE_2_ALL, NUDGE_2_TYPING, NUDGE_REPEAT, ALL_OF_IT, YEAR_ASK}
 
 # Parts of a call worth a heading on the page: (label, what happens there).
 STAGES = {
@@ -165,6 +164,8 @@ def held_why(whole: str, s) -> str:
         return "only a filler sound so far"
     if s.stage == "call" and s.call is not None and s.call.stage == "dob" and date_started(whole, s.today, s.us):
         return "a date of birth has begun but isn't finished"
+    if s.stage == "call" and s._open_year(whole):
+        return YEAR_OPEN
     last = toks[-1]
     if last in TRAILING_INCOMPLETE:
         return f"it stops on {_q(last)}, so the sentence isn't over"
@@ -195,8 +196,6 @@ def settle_why(wait: Optional[float], whole: str, s, dob: bool = False) -> str:
         return "a bare \u201cno\u201d can still go on"
     if _asks_again(whole):
         return "asks to hear the question again"
-    if wait == YEAR_REPEAT_S:
-        return YEAR_TWICE
     if dob:
         return "a full date"
     if wait == HALFWAY_S:
@@ -212,8 +211,6 @@ def settle_why(wait: Optional[float], whole: str, s, dob: bool = False) -> str:
 
 def pending_why(whole: str, s) -> str:
     """Why a turn that is over for Relay still waits before it is answered (Session._linger)."""
-    if s.stage == "call" and s.call is not None and s.call.stage == "dob" and year_repeat_at_end(whole):
-        return YEAR_TWICE
     more = s._more_time(whole)
     if more:
         return settle_why(more, whole, s)

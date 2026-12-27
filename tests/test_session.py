@@ -63,7 +63,7 @@ def test_busier_level_only_on_consent_and_switches_voice(monkeypatch):
     s.handle({"type": "setup"}, 0)
     for d in "125":                                    # pharmacy, the worry "my name", 5 sure
         s.handle({"type": "dtmf", "digit": d}, 1)
-    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes", "no thanks", "No.", "Yes."]):
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991", "yes", "no thanks", "No.", "Yes."]):
         s.handle(p(line), 10 + t * 10)
     assert s.stage == "offer_level"
     out = s.handle({"type": "dtmf", "digit": "1"}, 90)
@@ -84,10 +84,10 @@ def test_keypad_offered_at_the_dob_question_and_star_stops():
     assert "keypad" not in out[0]                     # not before the question that needs it
     out = said(s.handle(p("Sam Lee"), 20))
     assert "date of birth" in out[0] and "keypad" in out[0]
-    for d in "21031990":
+    for d in "21031991":
         s.handle({"type": "dtmf", "digit": d}, 25)
     out = said(s.handle({"type": "dtmf", "digit": "#"}, 26))
-    assert out == ["Thank you. That's the 21st of March, 1990?"]
+    assert out == ["Thank you. That's the 21st of March, 1991?"]
     assert s.summary()["keypad_id"] is True
     out = s.handle({"type": "dtmf", "digit": "*"}, 30)
     assert out[-1]["type"] == "end"
@@ -100,7 +100,7 @@ def test_wrong_readback_offers_next_reading():
     s.handle(p("Skip."), 3)
     s.handle(p("I lost my card"), 10)
     s.handle(p("Ana Silva"), 20)
-    first = said(s.handle(p("one one one one ninety"), 30))[0]
+    first = said(s.handle(p("one one one one ninety one"), 30))[0]
     second = said(s.handle(p("no"), 40))[0]
     assert first != second and "repeat" not in (first + second).lower()
 
@@ -171,7 +171,7 @@ def test_receptionist_has_its_own_voice_and_a_ring_by_default(monkeypatch):
     greeting = said(out)[0]
     assert abs(s.floor.silence_started - (2 + RING_S + len(greeting.split()) / WORDS_PER_SECOND)) < 1e-6
     # back to the coach voice for the debrief, without a ring
-    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991", "yes"]):
         s.handle(p(line), 10 + t * 10)
     out = s.handle(p("no thanks"), 60)
     coach = {"type": "config", "language": {"voice": COACH_VOICE}}
@@ -219,7 +219,7 @@ def test_patience_is_short_for_yes_no_and_long_for_open_questions(monkeypatch):
     assert _patience(s.handle(p("repeat prescription"), 10)) == []   # name: long
     out = s.handle(p("Sam Lee"), 20)
     assert _patience(out) == []                                  # date of birth: long
-    out = s.handle(p("the first of May 1990"), 30)               # read-back waits for yes/no
+    out = s.handle(p("the first of May 1991"), 30)               # read-back waits for yes/no
     assert _patience(out) == [PATIENCE["quick"]]
     assert out.index({"type": "config", "session": PATIENCE["quick"]}) < len(out) - 1   # before the question
     out = s.handle(p("Yes, it is."), 40)                         # "Anything else?" is open again
@@ -233,7 +233,7 @@ def test_patience_is_short_for_yes_no_and_long_for_open_questions(monkeypatch):
 def test_quick_patience_still_holds_a_cut_off_yes():
     s = Session(today=TODAY)
     _to_receptionist(s)
-    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990"]):
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991"]):
         s.handle(p(line), 10 + t * 10)
     assert s.patience == "quick"
     assert s.handle(p("y"), 45) == []                            # Relay ended the turn early: we hold
@@ -255,7 +255,7 @@ def test_bench_baseline_sends_no_patience_changes(monkeypatch):
     s = Session(today=TODAY)
     _to_receptionist(s)
     outs = []
-    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991", "yes"]):
         outs += s.handle(p(line), 10 + t * 10)
     assert _patience(outs) == []
 
@@ -265,7 +265,7 @@ def test_bench_baseline_sends_no_patience_changes(monkeypatch):
 def test_anything_else_keeps_going_until_no_and_says_back_the_request():
     s = Session(today=TODAY)
     _to_receptionist(s)
-    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990"]):
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991"]):
         s.handle(p(line), 10 + t * 10)
     assert "Anything else?" in said(s.handle(p("yes"), 40))[0]
     out = said(s.handle(p("can I have it de de delivered to my new flat"), 50))

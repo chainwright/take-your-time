@@ -101,7 +101,7 @@ def second_call_done(worry="#"):
         s.handle(p("Yes."), t + 10)                   # and they said what they rang for
     assert s.stage == "offer_level"
     s.handle(key("1"), t + 30)
-    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991", "yes"]):
         s.handle(p(line), t + 40 + 10 * i)
     s.handle(p("no that's all"), t + 80)
     assert s.stage == ("debrief" if worry == "#" else "happened") and s.calls_done == 2
@@ -347,9 +347,9 @@ def test_two_two_and_then_nothing_at_the_date_of_birth_is_the_request_for_more_t
     for i in range(1, 30 * 4):
         out += said(s.tick(t + 0.4 + i * 0.25))
     assert out == [HOLD_ACK]                         # and no "I'm still here" for the two minutes asked for
-    for d in "01051990":
+    for d in "01051991":
         s.handle(key(d), t + 40)
-    assert said(s.handle(key("#"), t + 41)) == ["Thank you. That's the 1st of May, 1990?"]
+    assert said(s.handle(key("#"), t + 41)) == ["Thank you. That's the 1st of May, 1991?"]
 
 
 def test_a_date_that_starts_with_twenty_two_typed_slowly_is_still_that_date():
@@ -358,15 +358,15 @@ def test_a_date_that_starts_with_twenty_two_typed_slowly_is_still_that_date():
         s.handle(key(d), t + 0.4 * i)
     for i in range(1, 5 * 4):
         s.tick(t + 0.4 + i * 0.25)
-    for d in "051990":
+    for d in "051991":
         s.handle(key(d), t + 6)
-    assert said(s.handle(key("#"), t + 7)) == ["Thank you. That's the 22nd of May, 1990?"]
+    assert said(s.handle(key("#"), t + 7)) == ["Thank you. That's the 22nd of May, 1991?"]
 
 
 def test_two_two_typed_straight_into_a_date_gets_no_wait_message():
     s, t = at("dob")
     out = []
-    for i, d in enumerate("22051990"):
+    for i, d in enumerate("22051991"):
         out += said(s.handle(key(d), t + 0.5 * i))
         out += said(s.tick(t + 0.5 * i + 0.25))
     assert out == []

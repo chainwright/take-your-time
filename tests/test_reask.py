@@ -113,7 +113,7 @@ def test_two_two_holds_the_repeat_as_well():
     assert out_text(out) == []
 
 
-CALL = ["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]
+CALL = ["repeat prescription", "Sam Lee", "the first of May 1991", "yes"]
 STAGES = {
     "worry": [],
     "predict": ["[key] 1"],
@@ -128,7 +128,7 @@ STAGES = {
     "offer": ["[key] #"] + CALL + ["no thanks", "about a three"],
 }
 EXPECT = {"worry": "most worried", "predict": "zero to ten", "reason": "how I can help", "name": "your name",
-          "dob": "date of birth", "confirm": "the 1st of May, 1990", "anything else": "anything else",
+          "dob": "date of birth", "confirm": "the 1st of May, 1991", "anything else": "anything else",
           "happened": "if that happened", "said_it": "if you said what you rang for",
           "after the call": "how badly", "offer": "Press one"}
 

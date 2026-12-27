@@ -284,7 +284,7 @@ def test_um_at_the_offer_gets_the_usual_patience_not_the_ring():
 def test_not_offered_again_on_the_busier_call():
     s, out = taken(worry="#")                                 # the worry skipped: the after question of before
     s.handle(p(SAID_IT), 30.0)
-    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991", "yes"]):
         s.handle(p(line), 40.0 + 10 * i)
     s.handle(p("no that's all thanks"), 80.0)
     assert s.stage == "debrief"
@@ -300,7 +300,7 @@ def test_nothing_about_it_is_kept_or_logged():
     s, _ = offered(memory=Memory(store, "k"))
     s.handle(key("1"), 13.0)
     s.handle(p(SAID_IT), 30.0)
-    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991", "yes"]):
         s.handle(p(line), 40.0 + 10 * i)
     s.handle(p("no that's all thanks"), 80.0)
     assert s.stage == "happened"

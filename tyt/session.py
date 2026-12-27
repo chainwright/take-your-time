@@ -33,9 +33,9 @@ from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor, _norm
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
-from .normalize import (as_letters, collapse, letters_at_end, letters_only, next_letters, says_again, spelled_span, spelling_cut, parse_date, stammered, date_started, joined, year_repeat_at_end, looks_unfinished, may_be_whole, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
-                        PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS, OBJECT_VERBS)
-from .receptionist import REQUEST_WORDS, ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
+from .normalize import (as_letters, collapse, letters_at_end, letters_only, next_letters, says_again, spelled_span, spelling_cut, parse_date, stammered, date_started, joined, year_open, looks_unfinished, may_be_whole, vowelless_name, is_fragment, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
+                        PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS, OBJECT_VERBS, _date_words_only, _ordinal_suffix)
+from .receptionist import _after_no, REQUEST_WORDS, ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
 from . import bridge, care, own
 from . import memory as mem
@@ -146,15 +146,14 @@ LEARNED_UNMARKED_S = 6.0
 # (23.12: by 0.18 s, and the line spoke into the block), so a turn whose question is still out waits for it,
 # never past FINISHED_S from the last word. A "no" releases it at once; a failure is a "no".
 HALFWAY_S = 12.0
-# "nineteen… nineteen" at the end of a date of birth: a repeat of the year's first word is
-# how a block sounds as often as it is 1919 (our test call 21.12). Wait this long after the
-# caller's last word for the rest of the year before reading 1919 back; under the 15 s nudge.
-YEAR_REPEAT_S = 10.0
 # A date of birth held mid-year ("the third of March, nineteen…"): "I'm still here" comes 6 s after
 # the last word (Relay closes the turn 2 to 5 s in; counted from the close it came anywhere from
 # 3 s, too soon for someone in a block), not after STAMMA's 15 s. Test call 21.12: 17 s on the year felt far too
 # long, as a caller and in the film. Only the date: everywhere else the 15 s stand.
 DATE_HOLD_NUDGE_S = 6.0
+# The year may be whole or half ("nineteen eighty", normalize.year_open): after the same 6 s this is asked, once,
+# instead of "I'm still here". It names no year: a wrong one said into a block is what it is there to prevent.
+YEAR_ASK = "I'm still here. Is that the whole year? If there's more, take all the time you need."
 HUSH_TAIL_S = 2.0   # our clock of when the line stops talking is an estimate: speech may run a little longer
 REOPEN_S = 15.0     # after the goodbye, "actually, one more thing" still belongs to the practice call
 # The bridge (tyt/bridge.py, off unless TYT_BRIDGE=1): after a practice call that did not go
@@ -316,6 +315,7 @@ class Session:
     _aside_said: str = ""        # the words that brought them, if they may be the call itself ("my GP, about self-harm")
     _numbers_given: bool = False # the caller has heard the numbers and chosen to carry on
     _not_now: bool = False       # the caller has said the emergency is not happening now
+    _not_these: bool = False     # and it was about tablets: another emergency's "not now" does not cover them
     _late: Optional[Scenario] = None   # the model's scenario, come while the caller had stepped out
     _closed_at: float = -1e9     # when the receptionist last said goodbye
     own: Optional[Scenario] = None           # your own call: the scenario it is played with
@@ -357,13 +357,16 @@ class Session:
         self.floor.half = self._half
         self.floor.grave = self._is_grave
         self.floor.held_line = lambda whole: care.HALF_LINE
-        self.floor.closes = _closes
+        self.floor.closes = self._closes
+        self.floor.ask_whole = self._ask_whole
         self.floor.can_close = self._can_close
         self.floor.answer_in = self._read_back
 
     def _can_close(self) -> bool:
         """A question answered in one's own words, where the line can take a whole sentence for half of one."""
         held = joined(self.floor.buffer)
+        if self._open_year(held) or self._cut_name(held):
+            return True
         return (self.stage in ("describe", "worry") or self.stage == "call" and self.call is not None and self.call.stage in ("reason", "done")) \
             and not self._half(held) and not self._aside_kind(held)
 
@@ -430,8 +433,10 @@ class Session:
                 self._real_asked = now + len(ahead.split()) / WORDS_PER_SECOND
             return []          # the intro goes out as welcomeGreeting in TwiML
         if kind == "prompt":
-            if self.just_wait and self.stage == "call" and self.call.stage == "dob":
+            if self.just_wait and self.stage == "call" and self.call.stage in ("dob", "confirm_dob"):
                 said, last = msg.get("voicePrompt", ""), bool(msg.get("last", True))
+                if self._open_year(joined(self.floor.buffer)) and not _chunks(tokens(said)):
+                    said = ""          # "Yes" to "Is that the whole year?" ends no stop
                 # Relay closing a turn the line has already answered brings no new words
                 self._time_words(said if self.floor.more(said, now, last) else "", last, now)
             acts = self._heard(msg.get("voicePrompt", ""), msg.get("last", True), now)
@@ -559,6 +564,8 @@ class Session:
         # "press two" only where two reaches the floor (see _handle): elsewhere it is a menu choice or a number
         self.floor.keys_taken = self.stage not in ("describe", "disclose", "call")
         acts = self.floor.tick(now)
+        if any(a.kind == "say" and a.text == YEAR_ASK for a in acts):
+            self.call.year_asked = True
         if self.call is not None and any(a.kind == "say" and a.text == NUDGE_1 for a in acts) \
                 and self._held_nudge(" ".join(self.floor.buffer)) is not None:
             self.call.quick_nudged = True       # once per date: a second block waits the full 15 s
@@ -637,6 +644,8 @@ class Session:
         if self.stage in ("over", "support"):
             return None
         kind = care.signal(said)
+        if kind is None and self._numbers_given and self.stage in ("describe", "disclose", "call") and care.wider(said):
+            return "crisis"
         if kind == "stop" and self._before[:1] == ("offer_level",) and self.stage == "call" and self.call.stage == "reason" \
                 and tokens(self._before[1])[-1:] == ["to"]:
             return None                # "I'd like to" [block] "stop": see _rest_of
@@ -657,12 +666,20 @@ class Session:
             return kind
         if self.stage not in ("menu", "describe", "worry", "predict", "disclose_offer", "disclose", "call"):
             return None                # after the call "it was too much" is the answer to "how did it go?"
+        if kind is None and self.stage == "call" and self.call.stage in ("name", "dob", "confirm_dob", "done") and self._told(said) == "":
+            return "told"              # "I stammer": nothing in it is an answer, and the question stays open
         if kind == "help?" and (self.stage == "disclose" or self.stage == "call" and self.call.stage in ("reason", "detail", "done")):
             return None                # "can you help me…" is how a request starts
         return "help" if kind == "help?" else kind
 
     def _is_grave(self, said: str) -> bool:
-        return self._aside_kind(said) in ("crisis", "low")
+        return self._aside_kind(said) in ("crisis", "low") or self._is_urgent(said)
+
+    def _is_urgent(self, said: str) -> bool:
+        """Words about an emergency inside a call, unless the caller has said that it is not happening now."""
+        if self.stage not in ("menu", "disclose", "call") or said.startswith("["):
+            return False
+        return (not self._not_now or not self._not_these and own.took_too_much(said)) and own.urgent(said, called=False)
 
     def _half(self, said: str) -> Optional[str]:
         """May these words be the first half of a sentence? (Floor.half)"""
@@ -676,6 +693,10 @@ class Session:
             return "turn"              # "Can they ring me before" [block] "they come"
         if self.stage == "call" and self.call.asks_back(said) == "no":
             return "turn"              # "I don't know" [block] "if you have it"
+        if self._is_urgent(said) and self.floor.unfinished(said):
+            return "turn"              # "Is it dangerous, because I have": never held for good
+        if self.stage == "call" and self.call.stage == "name" and _may_be_a_name(said):
+            return "turn"              # "Ng.", "J P": a name on its own, or a sound on the way to one
         if self.stage == "real_call" and len(tokens(said)) >= 3 and self.floor.unfinished(said):
             return "turn"              # "I tried to."
         if self.stage == "worry" and tokens(said)[-1:] == ["name"] and self.floor.unfinished(said) \
@@ -712,7 +733,7 @@ class Session:
 
     def _aside(self, said: str, now: float) -> List[dict]:
         kind = self._aside_kind(said)
-        self._aside_said = said if kind in ("crisis", "low") and care.about_the_call(said, also=True) else ""
+        self._aside_said = said if kind in ("crisis", "low") and care.an_answer_too(said) else ""
         if kind == "crisis":
             return self._support(now)
         if kind == "pause":            # the spoken twin of two-two: whoever is speaking waits
@@ -722,7 +743,26 @@ class Session:
             return [text(HOLD_ACK)]
         if kind in ("stop", "help", "low"):
             return self._step_out(kind, now)
+        if kind == "told":
+            return self._say(DISCLOSE_ACK, now, "receptionist", keep=False)
         return self._turn(said, now)
+
+    def _told(self, said: str) -> Optional[str]:
+        """The answer in a turn that also says the caller stammers: "" when it holds none, and that is the usual
+        case: people wrap "I stammer" in all kinds of words, so what is left is an answer only when it is plainly a
+        name, a date or a request. None: the turn does not say so, or says it inside a request."""
+        at = self.call.stage
+        if not _says_stammer(said, open_words=at in ("name", "dob")):
+            return None
+        if at == "name":
+            return _name_beside(said)
+        if at == "dob":
+            if self.floor.buffer and any(isinstance(c.value, int) and c.value > 1 for c in _chunks(tokens(collapse(said)))):
+                return None            # "Sorry, I got stuck, eighty one": the rest of the held date
+            return _date_beside(said)
+        if at == "confirm_dob":
+            return said if set(tokens(collapse(said))) & {"yes", "yeah", "yep", "correct", "right", "no", "nope", "wrong"} else ""
+        return _request_beside(said)
 
     def _clear_floor(self) -> None:
         self.floor.buffer.clear()
@@ -896,19 +936,12 @@ class Session:
             return None
         if self._at_anything_else() and _is_done(collapse(whole)):
             return BARE_NO_S if _is_bare_closing(collapse(whole)) else CLOSE_S
-        if self._year_may_go_on(whole):
-            return YEAR_REPEAT_S       # Relay may take 5 s to end this turn: 1919 was read back at 4
         return self._more_time(whole) or (FINISHED_S if whole.rstrip()[-1:] in ".?!" else UNMARKED_S)
-
-    def _year_may_go_on(self, whole: str) -> bool:
-        return self.stage == "call" and self.call is not None and self.call.stage == "dob" and year_repeat_at_end(whole)
 
     def _linger(self, whole: str) -> float:
         """Silence a turn needs even after Relay has ended it."""
         if self.early_close and self._at_anything_else() and _is_bare_closing(collapse(whole)):
             return BARE_NO_S
-        if self._year_may_go_on(whole):
-            return YEAR_REPEAT_S
         return self._more_time(whole) or (FINISHED_S if self._answer_out(whole) else 0.0)
 
     def _say(self, t: str, now: float, speaker: str = "coach", ring: bool = True, keep: bool = True) -> List[dict]:
@@ -1119,7 +1152,7 @@ class Session:
         if self.stage == "urgent":
             if said == "[key] 1" or (not keyed and _practising(said)):
                 said, self._urgent_said, self.ended = self._urgent_said, "", ""
-                self._not_now = True
+                self._not_now, self._not_these = True, self._not_these or own.took_too_much(said)
                 return self._step_in(now, said)
             if self._urgent_until:
                 self._urgent_until = 0.0
@@ -1133,7 +1166,7 @@ class Session:
             if now - self._support_said < care.SUPPORT_ANSWER_S:
                 return []
             return self._numbers(care.SUPPORT_AGAIN, care.SUPPORT_STAY_S, now)
-        if not keyed and not self._not_now and self.stage in ("menu", "disclose", "call") and own.urgent(said, called=False):
+        if self._is_urgent(said):
             return self._urgent(said, now)
         if not keyed and _asks_again(said):
             again = self._say_again(now)
@@ -1179,6 +1212,10 @@ class Session:
             self.levels_done = min(self.levels_done, self.calls_done)    # and nor is its level
             return self._call_turn(said, now, ring=False)
         if self.stage == "call":
+            rest = self._told(said) if self.call.stage in ("name", "dob", "done") and not keyed else None
+            if rest:
+                out = self._say(DISCLOSE_ACK_SHORT, now, "receptionist", keep=False)       # "I stammer. It's Sam Lee."
+                return out + self._call_turn(rest, now + len(DISCLOSE_ACK_SHORT.split()) / WORDS_PER_SECOND)
             if self._went_on(said, at):
                 if not self._letters_on(said):
                     self._went_on_at = (self.calls_done, self.call.stage)
@@ -1508,7 +1545,7 @@ class Session:
         if self.scenario_key == "own":
             return self._ring_own(now)
         self.stage = "disclose" if taken else "call"
-        self.floor.unfinished = looks_unfinished   # blocks matter from here on
+        self.floor.unfinished = self._reason_unfinished   # blocks matter from here on
         self.call = self._new_call(scenario_for(self.scenario_key, self.us), today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
         out = self._keypad_first(now)
         if out:
@@ -1677,7 +1714,7 @@ class Session:
         self.own_fallback = scenario is None
         self.own = scenario or self._own_nearest or own.GENERAL
         self.stage = "disclose" if self._disclose == "taken" else "call"
-        self.floor.unfinished = looks_unfinished
+        self.floor.unfinished = self._reason_unfinished
         self.call = self._new_call(self.own, today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
         return self._guarded(self._say(self.call.opening(), max(now, self._ring_end), "receptionist"))
 
@@ -1707,6 +1744,7 @@ class Session:
 
     def _call_turn(self, said: str, now: float, ring: bool = True, more: bool = False) -> List[dict]:
         answering = self.call.stage == "detail"     # the open question: its answer is never said back
+        self.call.quiet = self._numbers_given
         reply = self.call.add_to_request(said) if more else self.call.hear(care.without_half(said) if self.call.stage == "name" else said)
         if self.just_wait and self.call.stage not in ("dob", "confirm_dob"):
             return self._waited(now)
@@ -1719,7 +1757,7 @@ class Session:
         out[-1]["_voice"] = {"line": reply, "must_keep": keep if keep else
                              ("keypad" if self.call.stage == "dob" and "keypad" in reply else None),
                              "caller": self.call.request_said if more else said, "place": self.call.scenario.place,
-                             "manner": self.manner, "no_echo": answering}
+                             "manner": self.manner, "no_echo": answering or self._numbers_given or care.mentions_harm(said) or bool(self.call.requests) and care.mentions_harm(self.call.request_said)}
         if self.call.stage == "over":
             self._closed_at = now
             return out + self._debrief(now + len(reply.split()) / 2.4)
@@ -1766,23 +1804,111 @@ class Session:
     def _held_nudge(self, whole: str):
         if self.floor.buffer and (self._half(joined(self.floor.buffer)) or self._half(self.floor.buffer[-1])):
             return care.HALF_S
-        if self.stage == "call" and self.call is not None and self.call.stage == "dob" \
-                and not self.call.quick_nudged and date_started(whole, self.today, self.us):
+        y = self._open_year(whole)
+        if y:                          # "nineteen… nineteen" is one block, and it has had its early "I'm still here"
+            asked = self.call.year_asked or y < 1920 and self.call.quick_nudged
+            return DATE_HOLD_NUDGE_S if self.floor.said_again or not asked else None
+        if self.stage == "call" and self.call is not None and self.call.stage in ("dob", "confirm_dob") \
+                and not self.call.quick_nudged and date_started(self._as_date(whole), self.today, self.us):
             return DATE_HOLD_NUDGE_S
         return None
 
     def _date_unfinished(self, t: str) -> bool:
-        return looks_unfinished(t) or date_started(t, self.today, self.us)
+        if self.call.stage == "dob" and _says_stammer(t):       # "I stammer, it's the third of March, nineteen" is half a date
+            t = _date_beside(t) or t
+        return looks_unfinished(t) or date_started(t, self.today, self.us) or bool(self._open_year(t))
+
+    def _reason_unfinished(self, t: str) -> bool:
+        return looks_unfinished(t) or bool(self._open_year(t))
+
+    def _readback_unfinished(self, t: str) -> bool:
+        """"No, nineteen" [block] "eighty six": the correction has only begun."""
+        d = self._as_date(t)
+        return _readback_unfinished(t) or d != t and date_started(d, self.today, self.us) or bool(self._open_year(t))
+
+    # the year that may have only begun ----------------------------------
+    def _as_date(self, t: str) -> str:
+        """The words as the date they are part of: a year said alone, after the day and the month were heard
+        or read back, with those in front of it. "" where no date of birth is being given."""
+        c = self.call
+        if self.stage != "call" or c is None or not t:
+            return ""
+        if c.stage in ("reason", "name"):              # "my name is Sam Lee, born the third of March…"
+            return t if c.scenario.needs_dob and (c.stage == "name" or given_name(collapse(t)) or _BIRTH.search(collapse(t))) else ""
+        if c.stage not in ("dob", "confirm_dob"):
+            return ""
+        dm = c.got_dm or c.refused and (c.refused.month, c.refused.day)
+        year = t
+        if c.stage == "confirm_dob":
+            shown, year = c.dob_options[0].value, _after_no(collapse(t))
+            dm = (shown.month, shown.day)
+        toks = tokens(collapse(year))
+        ch = _chunks(toks)
+        if dm and ch and _date_words_only(toks) and not any(x.ordinal or isinstance(x.value, tuple) for x in ch):
+            return f"{date(2000, *dm).strftime('%B')} {dm[1]}{_ordinal_suffix(dm[1])} {year}"
+        return t
+
+    def _open_year(self, t: str) -> Optional[int]:
+        """The year `t` ends on, if it may go on ("nineteen eighty" … "five"). Not the one being read back."""
+        d = self._as_date(t)
+        y = year_open(d, self.today, self.us) if d else None
+        return None if y and self.call.stage == "confirm_dob" and y == self.call.dob_options[0].value.year else y
+
+    def _ask_whole(self, whole: str) -> Optional[str]:
+        return YEAR_ASK if self._open_year(whole) and not self.call.year_asked else None
+
+    def _closes(self, said: str) -> Optional[str]:
+        """What words said into a held turn are about it (Floor.closes). Of a year that may be whole: anything
+        with a new number in it is the rest of it; "yes", "that's the year" and "just 1980" say that it is all."""
+        y = self._open_year(joined(self.floor.buffer))
+        kind = _closes(said)
+        if not y or kind in ("all", "there"):
+            return kind
+        if self.floor.all_asked and ("?" in said or _asks_again(said) or self.call.asks_back(said)):
+            return kind                    # a question of their own: it is answered
+        said = _NO_NUMBER.sub("wait", said.lower())
+        t = tokens(collapse(said))
+        words, asked = " ".join(t), self.floor.all_asked
+        now = parse_date(f"{self._as_date(joined(self.floor.buffer))} {said}", self.today, self.us)
+        if _chunks(t) and now and now[0].value.year != y:
+            return None                    # the rest of it
+        more = bool(set(t) & _YEAR_MORE) and not _NO_MORE.search(words)
+        spelled = "".join(str(UNITS[w]) if w in UNITS else w for w in t if w in UNITS or w.isdigit())
+        if len(spelled) == 4 and spelled[:2] in ("19", "20") and all(len(w) == 1 or UNITS.get(w, 10) < 10 for w in t if w in UNITS or w.isdigit()):
+            return None if int(spelled) != y else "all" if asked else "sound"       # "one nine eight four", "one nine eight zero"
+        small = set(t) <= _YEAR_WHOLE | {"the", "a", "year", "that", "was", "my", "born", "in", "of", "thanks", "thank", "you", "please"} or bool(_chunks(t))
+        sure = bool(set(t) & (_YEAR_WHOLE - ({"it", "is", "that's", "only", "just"} if not small else set()) if asked else {"just", "only", "exactly"})) and not (t[0] in ("no", "nope") and _chunks(t) and not set(t) & {"just", "only"})
+        if not more and (sure or _NO_MORE.search(words)):
+            return "all"
+        if not asked and kind is None and not _chunks(t) and not set(t) & (_YEAR_MORE | {"no", "nope", "sorry", "so", "well"}):
+            return None                    # not about the year at all
+        return "no" if more and asked else "sound"           # neither a yes nor a number: they may be on their way to one
 
     def _call_unfinished(self):
         """While the date of birth is open, a date that has begun is a held turn too; after
         the read-back, "It is." answers it."""
         if self.call.stage == "name":
-            return lambda t: looks_unfinished(as_letters(t)) and not letters_only(t) and not self.call.asks_back(t)
+            return self._name_unfinished
         if self.call.stage == "confirm_dob":
-            return _readback_unfinished
-        whole = self._date_unfinished if self.call.stage == "dob" else _request_unfinished if self.call.stage == "done" else looks_unfinished
-        return lambda t: whole(t) and not self._letters_on(t) and not self.call.asks_back(t)
+            return self._readback_unfinished
+        whole = self._date_unfinished if self.call.stage == "dob" else _request_unfinished if self.call.stage == "done" else self._reason_unfinished
+        return lambda t: whole(t) and not self._letters_on(t) and not self.call.asks_back(t) and not self._surname_late(t)
+
+    def _surname_late(self, t: str) -> bool:
+        """"Daniel." … "Ng.", said after the next question."""
+        c = self.call
+        return c.stage in ("dob", "done") and bool(c.name) and " " not in c.name and not c.dob_raw and not c.requests and vowelless_name(tokens(collapse(t))[-1:][0] if tokens(collapse(t)) else "")
+
+    def _name_unfinished(self, t: str) -> bool:
+        last = tokens(t)[-1:]
+        cut = looks_unfinished(as_letters(t)) or bool(last) and is_fragment(last[0]) and not spelled_span(tokens(as_letters(t)))      # "Yes, it's L" too
+        return cut and not letters_only(t) and not self.call.asks_back(t) and not _whole_name(t) or bool(self._open_year(t))
+
+    def _cut_name(self, held: str) -> bool:
+        """"My name is Daniel S": a name and a sound. It is held for the rest of the surname, and it may be all of it,
+        so "That's it" ends the wait here too."""
+        t = tokens(_LEAD_IN.sub("", held.lower()))
+        return self.stage == "call" and self.call is not None and self.call.stage == "name" and len(t) > 1 and is_fragment(t[-1]) and not all(map(is_fragment, t))
 
     def _letters_on(self, said: str) -> bool:
         """The last letters of a name being spelled, said after a block that outlasted the next question."""
@@ -1798,7 +1924,7 @@ class Session:
     def _level_up(self, now: float) -> List[dict]:
         self.level, self.manner = 2, "busy"
         self.stage = "call"
-        self.floor.unfinished = looks_unfinished
+        self.floor.unfinished = self._reason_unfinished
         self.floor.collecting_digits = False
         self.call = self._new_call(self._scenario(), today=self.today, level=2, us=self.us, keypad_ask=not self.keypad_plan)
         out = self._say(LEVEL_UP, now)
@@ -1808,7 +1934,7 @@ class Session:
     def _again(self, now: float) -> List[dict]:
         """The same call once more, same receptionist: after a call that went worse than feared."""
         self.stage = "call"
-        self.floor.unfinished = looks_unfinished
+        self.floor.unfinished = self._reason_unfinished
         self.floor.collecting_digits = False
         self.call = self._new_call(self._scenario(), today=self.today, us=self.us, keypad_ask=not self.keypad_plan)
         out = self._say(SAME_AGAIN, now)
@@ -2120,6 +2246,13 @@ _ALL_SAID = re.compile(r"(?:(?:yes|yeah|yep|no|okay|ok|sorry|oh|well|um|uh) )*(?
                        r"(?: (?:really|yes|yeah|thanks|thank you|please|now))*")
 _THERE = re.compile(r"(?:(?:sorry|um|uh|oh|so|well|and) )*(?:hello(?: hello)*|(?:hello )?(?:are you|is anyone|is anybody|is someone) (?:still )?there|(?:hello )?(?:can|could) you (?:hear|understand) me|"
                     r"(?:hello )?did you (?:hear|get|catch|understand) (?:me|that|it|what i said)|you still there)(?: (?:hello|please|sorry|at all|okay|ok))*")
+# Said to "Is that the whole year?"
+_YEAR_WHOLE = {"yes", "yeah", "yep", "yup", "yea", "aye", "that's", "it", "is", "all", "whole", "right", "correct", "only", "just", "done", "everything", "nothing", "sure", "definitely",
+               "full", "mhm", "affirmative", "absolutely", "spot", "nowt", "okay", "ok", "exactly", "complete"}
+_YEAR_MORE = {"more", "seconds", "digit", "digits", "left", "didn't", "haven't", "breath", "add", "put", "wait", "yet", "hang", "hold", "still", "isn't", "wasn't", "not", "nearly", "almost", "another", "second", "sec", "minute", "moment", "coming", "finish", "half", "rest",
+              "trying", "stuck", "can't", "last", "bit", "but", "part", "let", "something", "started", "begun", "off", "to", "going"}
+_NO_NUMBER = re.compile(r"\b(?:one|a|1|two|2|a few) (?:more|last|digits?|numbers?|secs?|seconds?|moments?|minutes?|bits?|little)\b")        # "one more bit to come" is no 1981
+_NO_MORE = re.compile(r"\b(?:no|not any|nothing|isn't any|ain't any|isn't|there's no) more\b|\bnothing (?:else|to add)\b|\bno(?: no)? (?:that's|that is|it's) (?:it|all|the (?:whole|full)|everything)\b")
 _YES_ALL = {"yes", "yeah", "yep", "yup", "yes please", "it was", "yes it was", "it is", "yes it is", "correct", "right", "that's right", "okay", "ok"}
 _NOT_ALL = {"no", "nope", "not yet", "no not yet", "no it wasn't", "it wasn't", "wait", "no wait", "hang on", "no hang on"}
 
@@ -2153,6 +2286,121 @@ _DISCLOSES = re.compile(r"\b(?:stamm\w*|stutt\w*|longer|bear with me|patient|pat
 # The same, plainly about themselves: said to a receptionist without the coach offering it first.
 _TELLS = re.compile(r"\bi(?:'ve got| have| have got|'ve)? (?:a |an )?(?:stammer|stutter|speech impediment)\b(?! (?:clinic|group|therap))|\bbear with me\b|"
                     r"\btake (?:me )?a (?:little|bit) longer\b")
+# Said at any later question: the word for it, said of oneself. "I've got a bad stammer, sorry", "if I pause it's
+# because I stammer", "it's just my stutter". Not of someone else, and not as what a request is about.
+_SPEECH_WORD = re.compile(r"\b(?:stamm|stutt)(?:er|ers|ering|ered|erer|erers)\b")
+_NOT_ITS_NOUN = (r"(?! (?:clinic|groups?|therap\w+|appointments?|support|specialist|association|society|foundation|referral|nurse|team|services?|app|course|helpline|charity|cards?|"
+                 r"letters?|sessions?|assessment|review|treatment|test|leaflets?|meeting|workshop|medication|notes?|form|awareness|research|study|friendly)\b)")
+_MY_SPEECH = re.compile(r"\b(?:speech|speaking) (?:impediment|problem|issue|disorder|difficulty|condition|thing|impairment|disability)\b" + _NOT_ITS_NOUN)
+_ABOUT_IT = re.compile(r"\b(?:about|for|of|regarding|help|helps|helping|treat|help with|deal with|dealing with|come with|(?<!speak )(?<!talk )(?<!live )(?<!person )(?<!am )(?<!i'm )(?<!someone )with)(?: (?:my|a|the|this|his|her|their|your|having|bad|severe))*$")
+_ANOTHER = re.compile(r"\b(?:son|daughter|wife|husband|partner|brother|sister|mum|mom|dad|mother|father|friend|child|boy|girl|nephew|niece|kids?|he|she|he's|she's|they|his|her|people|adults|children|anyone|those|everyone)\b")
+_MYSELF = re.compile(r"\b(?:i|i'm|i've|i'd|i'll|im|ive|me)\b")
+# Said without the word. At the name and the date anything like this is about speech; at "Anything else?" only
+# when nothing but small words are around it: "I need a bit longer to pay" is a request there.
+_SPEECH_TOO = re.compile(r"\b(?:trouble|difficulty|hard|difficult|struggle|struggling|problems?|stuck|block|blocking)\b.*\b(?:words?|say|saying|speak|speaking|speech|talk|talking|names?|sounds?|sentences?|out)\b|"
+                         r"\b(?:i|i'll|i'm|words?|it|speech|mouth|voice|tongue)\b.*\b(?:gets?|getting|got|be) (?:a bit )?(?:stuck|jammed|tangled)\b|\bi (?:sometimes )?block\b|\bwords? .*\bcome out\b|"
+                         r"\b(?:take|takes|need|be|have) (?:me )?(?:a |an )?(?:little |bit |wee |some |extra |few |lot |good |more |of |while )*(?:longer|while|minute|moment|time|minutes|moments|slow|slower)\b|"
+                         r"\bbe (?:a (?:bit|little) )?patient\b|\b(?:go|goes) (?:quiet|silent)\b|\bbear with me\b")
+_SMALL = {"i", "i'm", "i've", "i'll", "i'd", "it", "it's", "it'll", "its", "that's", "that", "this", "is", "am", "are", "be", "have", "has", "got", "get", "gets", "do", "does", "a", "an", "the", "my", "me", "you", "you'll",
+          "just", "so", "and", "but", "because", "as", "with", "of", "to", "on", "in", "at", "when", "if", "for", "or", "sorry", "um", "uh", "er", "oh", "yeah", "yes", "no", "well", "okay", "please", "thanks", "actually",
+          "really", "very", "quite", "bad", "little", "bit", "lot", "know", "can", "could", "may", "might", "will", "would", "sometimes", "often", "today", "here", "take", "takes", "need", "while", "longer", "time", "minute",
+          "minutes", "moment", "moments", "more", "extra", "few", "some", "slow", "slower", "bear", "patient", "wait", "say", "saying", "speak", "speaking", "speech", "talk", "talking", "word", "words", "name", "names", "sound",
+          "sounds", "out", "phone", "stuck", "block", "trouble", "difficulty", "hard", "difficult", "struggle", "problem", "problems", "mouth", "come", "don't", "always", "goes", "go", "quiet", "silent", "still", "there", "than", "most",
+          "people", "usual", "going", "gonna", "certain", "mind", "where", "that'll", "jammed", "worry", "there's", "silence", "silences", "pause", "pauses", "pausing", "gap", "gaps", "first", "getting", "can't"}
+
+
+def _says_stammer(said: str, open_words: bool = False) -> bool:
+    """The caller says that they stammer, or that their words may take a while. `open_words`: at the name and the date."""
+    if said.startswith("["):
+        return False
+    said = re.sub(r"\b([A-Z][a-z]+) (?:Stammers?|Stutters?)\b", r"\1", said)       # Mr Stammers
+    for sentence in re.split(r"(?<=[.!?;])\s+", said):
+        s = " ".join(w for w in tokens(collapse(sentence)) if w not in FILLERS)
+        hits = [m for rx in (_SPEECH_WORD, _MY_SPEECH) for m in rx.finditer(s)]
+        for m in hits:
+            lead, after = re.sub(r"\b(?:bit|lot|sort|kind|touch) of (?=a )|\b(?:because|account|side effect) of\b", "", s[:m.start()]).rstrip(), s[m.end():]
+            if re.match(_NOT_ITS_NOUN, after) is None or _ABOUT_IT.search(lead) or sentence.rstrip().endswith("?") and len(after.split()) < 3:
+                continue
+            if re.match(r"(?:(?:and|so|but|also) )*(?:is|are|do|does|did|can|could|would|what|how|who|where|when|why)\b", lead or s) and not re.search(r"[,.]", sentence):
+                continue                       # "Is stuttering a disability"
+            me, other = [x.end() for x in _MYSELF.finditer(lead)], [x.end() for x in _ANOTHER.finditer(lead)]
+            if other and (not me or other[-1] > me[-1]):
+                continue
+            asks = _REQUEST.search(lead) and not re.search(r"\b(?:say|mention|tell|let you know|warn|point out|admit|explain|add)\b", lead)
+            if asks and not re.search(r"[,.]", sentence):
+                continue                       # "I need to see someone because I stammer"
+            return True
+    whole = " ".join(w for w in tokens(collapse(said)) if w not in FILLERS)
+    if "?" in said or _SPEECH_WORD.search(whole) or not _SPEECH_TOO.search(whole) or len(whole.split()) < 3 or _ANOTHER.search(whole.replace("you'll", "")) and not _MYSELF.search(whole):
+        return False
+    return set(whole.split()) <= _SMALL or open_words and not _name_beside(said) and not _REQUEST.search(whole) and len(_chunks(tokens(whole))) < 2
+
+
+def _name_beside(said: str) -> str:
+    """The name said in the same breath as "I stammer", or ""."""
+    told = given_name(collapse(said))
+    if told and not _SPEECH_WORD.search(told.lower()) and not set(told.lower().split()) & {"hard", "stuck", "difficult", "always", "often"}:
+        return f"My name is {told}"
+    best: List[str] = []
+    for part in re.split(r"[.,!?;]+\s*|\s+(?:and|but|so|because|cos)\s+", said):
+        words = part.split()
+        run: List[str] = []
+        for i, w in enumerate(words + ["."]):
+            low = " ".join(tokens(w))
+            if w[:1].isupper() and low.split("'")[0] != "i" and not (i == 0 and (low in _SMALL or low in _NOT_IN_FRONT)) and not _SPEECH_WORD.search(low):
+                run.append(w)
+                continue
+            if len(run) > len(best):
+                best = run
+            run = []
+    if not best:                           # all in small letters: only the plain ways of giving a name
+        m = re.search(r"(?:^|[.,] )(?:it's|i'm|this is) ((?!a\b|my\b|the\b|just\b|not\b|because\b|hard\b|gonna\b|going\b|sorry\b)[a-z'-]+(?: [a-z'-]+)?)(?=[.,]| and | but |$)", said)
+        best = m.group(1).split() if m and not _SPEECH_WORD.search(m.group(1)) and not set(m.group(1).split()) & _SMALL else []
+    return " ".join(best)
+
+
+def _date_beside(said: str) -> str:
+    """The date, whole or begun, said in the same breath as "I stammer", or "". One number is none ("one thing"),
+    nor is "may" ("there may be some pauses")."""
+    runs: List[List[str]] = [[]]
+    for w in tokens(collapse(said)):
+        if w in FILLERS:
+            continue
+        if _date_words_only([w]) and w not in ("i", "so", "yes", "yeah", "okay", "ok", "sure"):
+            runs[-1].append(w)
+        else:
+            runs.append([])
+    best = max(runs, key=lambda r: len(_chunks(r)))
+    ch = _chunks(best)
+    while best and best[-1] in ("and", "it", "it's", "is", "my", "that's", "was"):
+        best.pop()
+    return " ".join(best) if len(ch) > 1 or "the" in best and any(c.ordinal for c in ch) else ""       # not "give me a second"
+
+
+_NOT_IN_FRONT = {"hi", "hello", "hey", "sure", "just", "before", "one", "nothing", "phones", "words", "honestly", "basically", "obviously", "apologies", "also", "please", "bear", "only", "look", "right", "good", "now", "there",
+                 "not", "what", "why", "how", "having", "people", "everyone", "sometimes", "anyway", "excuse", "pardon", "forgive"}
+_ASKS_FOR = re.compile(r"\b(?:have|has) (?:you|it|he|she|they) \b|^[^,.?]{4,}\bplease\b|\b(?:can|could|would|will|do|does|is|are|may|should|what|when|where|how|who) (?:somebody|anyone|anybody|i|you|it|they|we|he|she|there|the|my|someone|that|this|time|much|long)\b|"
+                       r"\b(?:i need|i want|i'd like|i would like|i was hoping|i was wondering|i wanna|i'm after|i also)\b(?! (?:to (?:say|mention|tell|let|warn|add)|(?:a )?(?:bit|little|minute|moment|more time|while|second|longer|time)))")
+
+
+def _request_beside(said: str) -> str:
+    """The request said in the same breath, or "": a clause of its own that begins as one."""
+    low = said.lower()
+    m = _SPEECH_WORD.search(low) or _MY_SPEECH.search(low)
+    if not m:
+        return ""
+    for part, tail in ((said[m.end():], True), (said[:m.start()], False)):
+        clause = re.compile(r"(?:^|[.,;?!]|\b(?:so|and|but|anyway|please|if|thanks))[ ,]*(?=(.+))", re.I)
+        for c in clause.finditer(part):
+            asks = _ASKS_FOR.match(part[c.end():].lower())
+            if asks and not re.match(r"(?:can|could|would|will) you (?:please |just )?(?:wait|bear|give me|be patient|hold on|slow down|let me finish)", part[c.end():].lower()):
+                rest = part[c.end():]
+                if not tail:           # up to where they begin to say that they stammer
+                    rest = re.split(r"[.,;?!] |\b(?:because|but|sorry|and i|so)\b", rest)[0]
+                return rest.strip(" ,")
+    return ""
+
+
 _MAY_TAKE = re.compile(r"^(?:i|it|i'll|it'll)(?: (?:may|might|will|can|could|sometimes|just))* (?:take|pause|block|stop|get stuck|be)\b(?: me)?(?: a| the| some| my| little| bit| few)*$")
 # The caller went straight to the request instead ("I'd like to order my prescription").
 _REQUEST = re.compile(r"\b(?:i'd like|i would like|i need|i want|i'm calling|i am calling|i'm ringing|i am ringing|"
@@ -2250,6 +2498,21 @@ _GOES_ON = {"and", "also", "plus", "or", "but", "because", "cause", "with", "for
             "thanks", "thank"}
 _NOT_A_NAME = _GOES_ON | {"yes", "yeah", "yep", "okay", "ok", "no", "right", "sure", "you", "it", "the", "a", "my",
                           "is", "can", "could", "would", "will", "do", "does", "so"}
+
+
+_LEAD_IN = re.compile(r"^(?:(?:um|uh|er|hi|hello|yes|yeah|sorry|sure|so|okay|it's|it is|i'm|i am|this is|my (?:full |last |first )?(?:name|surname)(?:'s| is|s)?|the name(?:'s| is)|surname(?: is)?|name's)[ ,.]+)+")
+
+
+def _whole_name(said: str) -> bool:
+    """A name that ends on a surname with no vowel in it: "Daniel Ng", "my surname is Ng"."""
+    t = [w for w in tokens(said) if w not in FILLERS]
+    return len(t) > 1 and (vowelless_name(t[-1]) or bool(re.search(r"\b(?:spell(?:ed|t)|with (?:a|an|one|two)) (?:\w+ )?(?:\w )*\w$", " ".join(t))))      # "Lyn with one N"
+
+
+def _may_be_a_name(said: str) -> bool:
+    """Said with nothing before it: "Ng.", and initials, "J P" or "T.J." (not "t h", a sound spelled out)."""
+    t = tokens(collapse(_LEAD_IN.sub("", said.lower())))
+    return len(t) == 1 and len(tokens(said)) == 1 and vowelless_name(t[0]) or len(t) == 2 and all(len(w) == 1 for w in t) and vowelless_name("".join(t))
 
 
 _NAME_LINKS = {"de", "da", "di", "del", "della", "la", "le", "al", "el", "van", "von", "der", "den", "bin", "ibn", "st", "san", "o"}

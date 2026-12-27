@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tyt.receptionist import check_wording  # noqa: E402
-from tyt.session import Session  # noqa: E402
+from tyt.session import YEAR_ASK, Session  # noqa: E402
 
 TODAY = date(2026, 12, 11)
 import os
@@ -97,6 +97,16 @@ def texts(out):
     return [m["token"] for m in out if m["type"] == "text"]
 
 
+def say_date(s: Session, spoken: str, d: date, t: float):
+    """The date said once. A year that ends on a round ten may only have begun ("nineteen eighty" [block] "five"):
+    then nothing may be read back until the line has asked, once, and has been told that it was all of it."""
+    out = texts(s.handle(p(spoken), t))
+    if out or d.year % 10 or d.year % 100 == 10:
+        return out
+    asked = [x for k in range(1, 33) for x in texts(s.tick(t + k / 4))]
+    return texts(s.handle(p("Yes."), t + 9)) if asked == [YEAR_ASK] else asked
+
+
 class Case:
     def __init__(self, cls, name, fn):
         self.cls, self.name, self.fn = cls, name, fn
@@ -129,7 +139,7 @@ def dob_cases():
             start(s)
             s.handle(p("repeat prescription"), 10)
             s.handle(p("Kim Park"), 20)
-            out = texts(s.handle(p(spoken), 30))
+            out = say_date(s, spoken, d, 30)
             ok = bool(out) and d.strftime("%B") in out[0] and str(d.year) in out[0]
             return ok, f"{spoken!r} -> {out}"
         CASES.append(Case("A", f"dob {d} style {style}", fn))
@@ -178,12 +188,12 @@ def readback_cases():
         d = rand_dob()
         spoken = f"{d.day} {d.month} {str(d.year)[2:]}"
 
-        def fn(spoken=spoken):
+        def fn(spoken=spoken, d=d):
             s = Session(today=TODAY)
             start(s)
             s.handle(p("prescription"), 10)
             s.handle(p("Ana Silva"), 20)
-            first = texts(s.handle(p(spoken), 30))
+            first = say_date(s, spoken, d, 30)
             second = texts(s.handle(p("no"), 40))
             bad = any("repeat" in x.lower() for x in first + second)
             ok = bool(first) and bool(second) and first != second and not bad
@@ -203,7 +213,7 @@ def repeat_digit_cases():
             start(s)
             s.handle(p("prescription"), 10)
             s.handle(p("Ana Silva"), 20)
-            out = texts(s.handle(p(spoken), 30))
+            out = say_date(s, spoken, d, 30)
             tries = out[:]
             for k in range(4):
                 if tries and d.strftime("%B") in tries[-1] and str(d.year) in tries[-1] \
@@ -253,7 +263,7 @@ def keypad_cases():
                     s.handle({"type": "dtmf", "digit": k}, 125)
                 out = texts(s.handle({"type": "dtmf", "digit": "#"}, 126))
             else:
-                out = texts(s.handle(p(f"{ordinal(d.day)} of {d.strftime('%B')} {d.year}"), 125))
+                out = say_date(s, f"{ordinal(d.day)} of {d.strftime('%B')} {d.year}", d, 125)
             # with the coach's line before the ring the question never names the keys
             told = ("keypad" not in ask[0] and s._keypad_told) if s.keypad_plan else "keypad" in ask[0]
             ok = told and bool(out) and str(d.year) in out[0] and not suggests \

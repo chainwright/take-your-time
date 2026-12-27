@@ -141,7 +141,7 @@ def test_the_bar_runs_from_the_last_word_when_relay_closed_a_turn_the_line_still
     has closed the turn. The page counted that pause from the close, seconds short."""
     c = pressed_zero(monkeypatch)
     c.says("The third of March nineteen nineteen", relay=relay)       # and the line has not read 1919 back
-    assert c.s.floor.pending
+    assert c.s.floor.buffer and c.s.call.stage == "dob"
     c.says("Eighty five", after=8.0 - relay)
     assert bars(c)[-1] == pytest.approx(8.0, abs=0.01)
     c.quiet()

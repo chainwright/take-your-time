@@ -25,7 +25,7 @@ def at_anything_else(t=0.0, worry="#"):
     s.handle(key(worry), t + 1.5)
     if s.stage == "predict":
         s.handle(key("7"), t + 2)
-    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes"]):
+    for i, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991", "yes"]):
         out = s.handle(p(line), t + 10 + 10 * i)
     assert said(out)[-1].endswith("Anything else?") and s.patience == "long"
     return s, t + 50
@@ -154,8 +154,8 @@ def test_a_bare_it_is_to_the_read_back_confirms_the_date(text):
         s.handle(key("7"), 2)
     s.handle(p("repeat prescription"), 10)
     s.handle(p("Sam Lee"), 20)
-    out = s.handle(p("the first of May 1990"), 30)
-    assert said(out)[-1].endswith("1990?")
+    out = s.handle(p("the first of May 1991"), 30)
+    assert said(out)[-1].endswith("1991?")
     out = s.handle(p(text), 40)
     assert said(out) and said(out)[-1].endswith("Anything else?")
 

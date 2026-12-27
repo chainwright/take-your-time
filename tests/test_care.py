@@ -68,7 +68,7 @@ def test_one_carries_on_from_the_same_question_without_a_ring():
     assert said(out) == [care.BACK, DOB_Q]
     assert voices(out) == [s.receptionist_voice] and not [m for m in out if m.get("type") == "play"]
     assert s.stage == "call" and s.call.stage == "dob"
-    assert "the 1st of May, 1990" in said(s.handle(p("the first of May 1990"), 60))[0]
+    assert "the 1st of May, 1991" in said(s.handle(p("the first of May 1991"), 60))[0]
 
 
 @pytest.mark.parametrize("words", ["Carry on.", "Yes, carry on.", "Continue, please.", "I'm ready.", "Go on."])
@@ -202,7 +202,7 @@ def test_hold_on_is_acknowledged_from_the_partial_and_the_half_said_answer_is_ke
 
 def test_one_moment_is_not_a_yes_to_the_date_read_back():
     s = at_dob()
-    s.handle(p("the first of May 1990"), 30)
+    s.handle(p("the first of May 1991"), 30)
     assert said(s.handle(p("One moment."), 40)) == [HOLD_ACK] and s.call.stage == "confirm_dob"
 
 

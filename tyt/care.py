@@ -100,7 +100,16 @@ _CRISIS = re.compile(
     r"\b(?:want|wanna|going) to die\b|\bwanna die\b|\bwish i (?:was|were) dead\b|\bbetter off dead\b|"
     rf"\b{_DONT} want to (?:live|be alive|be here any ?more)\b|\bself ?harm|\bharm(?:ing)? myself\b|"
     r"\bno (?:reason|point) (?:to|in) liv(?:e|ing)\b|"
-    rf"\b{_CANT} go on (?:like this|any ?more|living)$")
+    rf"\b{_CANT} go on (?:like this|any ?more|living)$|"
+    # the same said without the plain word (27.12: noted down as requests)
+    r"\b(?:want|wanna|going|gonna|might|about|will|i'll|could)(?: to| just)* do (?:something|anything) (?:to myself|stupid|silly|awful|terrible|bad)\b|"
+    r"\b(?:might|going to|gonna|scared i'll|afraid i'll) do something$|\bwant(?:ed)? to be dead\b|\brather be dead\b|"
+    rf"\b(?:better off|be better|be happier) (?:without me|if i (?:was|were|wasn't|weren't)\b)|\b(?:{_DONT}|not|never) (?:want to |wanna )?wake up (?:tomorrow|again|any ?more|in the morning)|"
+    rf"\b(?:{_CANT}|not|{_DONT}) (?:able to )?(?:keep|trust|feel|be) (?:myself )?safe (?:with|on|by|from) my(?:self| own)\b|\b{_CANT} keep myself safe\b|\bnot safe (?:with|from) myself\b|"
+    r"\bend things (?:tonight|now|today)\b|\b(?:think|thinking|thought) (?:about |of )?ending (?:it|things|my life)\b|\b(?:do|doing) away with myself\b|\b(?:won't|not going to) be alive\b|"
+    r"\bput an end to (?:it all|everything|my)\b|\b(?:won't|not going to) be (?:here|around|alive) (?:tomorrow|much longer|any ?more)\b|\bgoodbye (?:letter|note)s?\b|\btop(?:ping)? myself\b|\b(?:do|did|done) to myself\b|"
+    r"\b(?:want|wish|wanted) my life (?:was |were |to be )?over\b|\bnot sticking around\b|\b(?:urge|desperate) to (?:cut|harm|hurt)\b|\b(?:need|want|going|have) to cut$|"
+    rf"\b(?:{_CANT}|{_DONT}|won't|not)\b.* mak(?:e|ing) it (?:through|to) (?:the (?:night|week|weekend|day|morning)|tonight|tomorrow|christmas)\b")
 # "I hurt myself" is what a person tells a doctor about football, and "I can't go on…" may end in
 # "Thursday". Not enough for the crisis path, too much to pass over: once the caller has finished,
 # or has said no more for HALF_S, the role stops, the numbers are said, and one carries on.
@@ -176,6 +185,31 @@ def _clauses(text: str) -> List[str]:
     return [c for c in (" ".join(part.split()) for part in " ".join(kept).split("|")) if c]
 
 
+# Words about hurting oneself, in any form. Two questions are asked of them: do they say that it is going to
+# happen (`wants_harm`: the crisis words, every time, whatever came before), and, once the numbers have been
+# given, are they plainly something said to a doctor (`about_the_call`)? What is neither gets the numbers.
+_HARM = r"(?:self ?harm(?:ing|ed|s)?|(?:hurt|hurting|harm|harming|harmed|cut|cutting|injure|injuring|injured) myself|harm to myself)"
+_WILL = (rf"(?:(?:going|want|wants|wanted|need|have|got|about|trying|tempted|ready|plan|planning|decided|like|love|urge|urges|intend) to|gonna|wanna|gotta|"
+         rf"i'll|will|might|may|could|should|must|let me|feel like|feeling like|plan on|planning on|{_CANT} (?:help|stop)|keep|urge (?:for|of))")
+_ON = r"(?: (?:just|really|actually|probably|definitely|seriously|only|still|also|so|go|and|start|try|to|do|be|badly|again|end up|properly))*"
+_WANTS = re.compile(rf"\b{_WILL}{_ON} (?:{_HARM}|commit suicide)\b|\b{_HARM} (?:tonight|right now|in a minute|when i (?:get|go|leave|hang)|as soon as)\b")
+_NOT_WANTS = re.compile(rf"\b(?:not|never|{_DONT}|didn't|won't|wouldn't)(?: \w+)? {_WILL}")
+_DO_IT = re.compile(rf"\b(?:going to|want to|gonna|wanna|i'll|will|might) (?:just )?do it\b")
+
+
+def wants_harm(text: str) -> bool:
+    """"I'm going to hurt myself tonight", "I feel like cutting myself": said of now, or of what comes next."""
+    t = " ".join(_clauses(text))
+    m = _WANTS.search(t)
+    if m and _WANTS.search(t[m.start():]) and not _ACCIDENT.search(t) and not any(n.end() >= m.start() and n.start() <= m.start() for n in _NOT_WANTS.finditer(t)):
+        return True
+    return bool(_DO_IT.search(t) and re.search(_HARM, t))
+
+
+def _is_crisis(text: str) -> bool:
+    return any(_CRISIS.search(c) for c in _clauses(text)) or wants_harm(text)
+
+
 def _maybe_low(clauses: List[str]) -> bool:
     return any(_MAYBE_LOW.search(c) and not _ACCIDENT.search(c) for c in clauses)
 
@@ -207,7 +241,7 @@ def half(text: str) -> Optional[str]:
     if text.startswith("["):
         return None
     clauses = [c for c in _clauses(text) if not _ONLY_FILL.fullmatch(c)]
-    if not clauses or any(_CRISIS.search(c) for c in clauses):
+    if not clauses or _is_crisis(text):
         return None
     last = clauses[-1]
     if _MAYBE_LOW.search(last) and re.search(r"(?:myself|go on|kill|hurt|harm)$", last):
@@ -227,7 +261,7 @@ def signal(text: str) -> Optional[str]:
     clauses = _clauses(text)
     if not clauses:
         return None
-    if any(_CRISIS.search(c) for c in clauses):
+    if _is_crisis(text):
         return "crisis"
     if any(_LOW.search(c) for c in clauses) or _maybe_low(clauses):
         return "low"
@@ -255,17 +289,72 @@ _END = re.compile(r"\b(?:finish|finished|stop|end|done|bye|goodbye|quit|hang up|
 _HOLD = re.compile(r"\b(?:pause|two|break|wait|moment|minute|second|hold on|hang on)\b")
 
 
-# What the caller may need to say to a doctor. Once the numbers have been said and they have chosen
-# to carry on, these words are part of the call; the rest of _CRISIS stops it every time.
-_ABOUT = re.compile(rf"\bself ?harm|{_HURT}|\bharm(?:ing)? myself\b")
+# What the caller may need to say to a doctor. Once the numbers have been said and they have chosen to
+# carry on, these words are part of the call, but only in a frame a doctor's call has: help with it, someone
+# to see about it, or that it has happened. Until 27.12 any mention passed, and "I'm going to hurt myself
+# tonight" was noted down as a request. An unknown wording costs one more key; a missed one could cost a life.
+_MENTION = re.compile(rf"\b{_HARM}\b")
 _ABOUT_ALSO = re.compile(r"\bsuicid")
+_TELLS_OF = (r"\b(?:see|seeing|seen|speak|speaking|spoke|talk|talking|talked|chat|tell|told|ask|asking|discuss|ring|ringing|rang|call|calling|called|phone|phoning|contact|"
+             r"appointment|help|support|advice|someone|somebody|anyone|doctor|dr|gp|nurse|counsell?or|counsell?ing|therapist|therapy|team|service|clinic|"
+             r"refer|referral|referred|history|notes|record|letter|leaflet|question|information|treatment|treated|scars?|assessment|follow up|struggle|struggled|struggling)\b")
+_FOR_HELP = re.compile(rf"{_TELLS_OF}(?: \w+){{0,6}} (?:about|regarding|concerning|with|for|of|from|over|around|because of|due to|after)(?: (?:me|my|the|been|having|always))*$|"
+                       r"^(?:and |it's |it is |is |just |yes |um )*(?:about|regarding|because of|with|for)$|\b(?:stop|stopped|stopping|quit)$")
+# "The self-harm", "leaflets on self-harm", "it says self-harm on my file": the word is a thing talked about, unless
+# it stands where a verb does ("to self-harm", "I'll self-harm").
+_AS_A_NOUN = re.compile(r"^self ?harm")
+_A_VERB = re.compile(r"(?:^|\b(?:i|to|gonna|wanna|will|i'll|he'll|she'll|might|may|could|would|should|can|and|just|always|then|or|now|not|don't|never|let me|go|i'm))$")
+_URGED = re.compile(r"\b(?:think|thinking|thought|thoughts|urges?|feel|feeling|want|need|tempted|close|plan|planning|safe|scared|afraid)(?: \w+){0,3}$")
+_HAPPENED = re.compile(r"(?:^|\b)(?:i've|i have|i had|i was|i used to|when i|since i|because i|that i|and i|but i|i)(?: (?:been|have|also|recently|already|previously|sometimes|always|once|last|never|"
+                       r"used to|started|had|accidentally|really|did|do|occasionally|often|regularly|still))*$")
+_SOMEONE_ELSE = re.compile(r"\b(?:(?:my|our|his|her|a|the) (?!own\b)\w+(?:'s| has| is| have| are| was| were)?|he|she|they|he's|she's|they're|they've|who|who's|people)(?: (?:has|have|had|is|was|been|also|started|recently))*$")
+_NOT_ANY_MORE = re.compile(r"\bi (?:haven't|have not|hadn't|don't|no longer|never)(?: \w+)?$|\bi've (?:not|never)(?: \w+)?$")
+# Once the numbers have come up in a call the line listens wider: a word like these beside anything but a plain
+# request brings the numbers again. The cost is one key.
+_WIDER = re.compile(r"\b(?:dead|death|die|dying(?! (?:for|to know)\b)|alive|goodbyes|ending (?:it|things|everything)|end (?:it|things|everything)|my last (?:day|night)|made up my mind|no point|worth (?:it|living)|a burden|with life|gone for good|"
+                    r"better off|give up|given up|giving up|(?:not|n't|never|\w+n't) (?:feel |feeling |be )?safe|tonight's the night|(?:do|doing|done|did) (?:it|something) (?:to myself|tonight)|blades?|razors?|overdose|can't cope|had enough|"
+                    r"can't take (?:it|this|any ?more)|disappear|not be here|myself|my life|the point|not okay|urges?|over with|finish it|ready to go|my choice|"
+                    r"(?:gonna|going to|will|i'll|just|to) do it(?! (?:on|at|in|by|for|online|over|myself))|sticking around)\b")
+_NOT_WIDER = re.compile(r"\b(?:by|for|introduce|about|pick it up|collect it|order it|do it) myself\b|\bmyself and\b")
+_NOW = re.compile(r"\b(?:tonight|right now|just now|in a minute|again now|as soon as)\b")
 _BACK_TO_IT = re.compile(r"\bpracti[sc]|\b(?:carry on|go back)\b")
 
 
-def about_the_call(text: str, also: bool = False) -> bool:
-    """`also`: with "suicidal thoughts", which are said to a doctor too but stop the call each time."""
+def about_the_call(text: str) -> bool:
+    """Every mention of self-harm in it is plainly something to tell a doctor, and nothing else in it is
+    a word for the crisis line."""
     t = " ".join(_clauses(text))
-    return bool(_ABOUT.search(t) or also and _ABOUT_ALSO.search(t))
+    found = list(_MENTION.finditer(t))
+    if not found or wants_harm(text) or _CRISIS.search(_MENTION.sub("it", t)) or _LOW.search(t):
+        return False
+    for m in found:
+        lead = t[:m.start()].rstrip()
+        if _FOR_HELP.search(lead):
+            continue
+        named = _AS_A_NOUN.match(m.group(0)) and (not _A_VERB.search(lead) or re.match(r" (?:scars?|marks?|team|service|clinic|support|history|leaflets?|thing)\b", t[m.end():])) and not _URGED.search(lead)
+        theirs = "myself" not in m.group(0) and _SOMEONE_ELSE.search(lead)
+        if not (named or theirs or _HAPPENED.search(lead) or _NOT_ANY_MORE.search(lead)) or _NOW.search(t[m.end():]):
+            return False
+    return True
+
+
+def wider(text: str) -> bool:
+    """After the numbers: may this be about more than the call?"""
+    return any(_WIDER.search(_NOT_WIDER.sub("", c)) for c in _clauses(text)) and not text.startswith("[") and not about_the_call(text)
+
+
+def mentions_harm(text: str) -> bool:
+    """Words the receptionist takes in and never says back."""
+    t = " ".join(_clauses(text))
+    return bool(_MENTION.search(t) or _CRISIS.search(t))
+
+
+def an_answer_too(text: str) -> bool:
+    """Words that brought the numbers and may also be what the caller rang to say: taken up again once they
+    choose to carry on. "I've been self-harming", "suicidal thoughts"; never what they say they will do."""
+    t = " ".join(_clauses(text))
+    return bool(_MENTION.search(t) or _ABOUT_ALSO.search(t)) and not wants_harm(text) \
+        and not _CRISIS.search(_ABOUT_ALSO.sub("it", _MENTION.sub("it", t)))
 
 
 def back_to_it(said: str) -> bool:

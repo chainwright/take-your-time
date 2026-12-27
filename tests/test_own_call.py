@@ -32,7 +32,7 @@ def test_a_place_that_needs_no_date_of_birth_goes_from_name_to_done():
 
 def test_without_a_date_of_birth_a_name_said_up_front_ends_the_call_at_once():
     c = Call(LANDLORD, today=TODAY)
-    out = c.hear("Hi, my name is Sam Lee and my boiler is broken, born the first of May 1990")
+    out = c.hear("Hi, my name is Sam Lee and my boiler is broken, born the first of May 1991")
     assert out == LANDLORD.done + " Anything else?"
     assert c.dob_options == []                      # a date nobody asked for is not read back
 
@@ -312,7 +312,7 @@ def test_own_call_end_to_end_with_a_dentist_the_model_wrote(monkeypatch):
     assert said(out) == [DENTIST["ask_name"]]
     assert out[-1]["_voice"]["place"] == "Smile Dental"     # re-worded as the dentist, not as a pharmacy
     assert "date of birth" in said(s.handle(p("Sam Lee"), 40))[0]
-    assert said(s.handle(p("the first of May 1990"), 50)) == ["Thank you. That's the 1st of May, 1990?"]
+    assert said(s.handle(p("the first of May 1991"), 50)) == ["Thank you. That's the 1st of May, 1991?"]
     assert said(s.handle(p("yes"), 60)) == [DENTIST["done"] + " Anything else?"]
     out = said(s.handle(p("no thanks"), 70))
     assert out[-1] == ("That's the end of the practice call. You moved your dentist appointment. "
@@ -458,7 +458,7 @@ def test_level_two_on_an_own_call_uses_the_models_busy_lines():
     s = Session(today=TODAY)
     _to_ringing(s, worry="#")                  # the worry skipped: the after question of before
     s.own_ready(DENTIST_SCN, 20)
-    for t, line in enumerate(["move my appointment", "Sam Lee", "the first of May 1990", "yes", "no thanks"]):
+    for t, line in enumerate(["move my appointment", "Sam Lee", "the first of May 1991", "yes", "no thanks"]):
         s.handle(p(line), 30 + t * 10)
     s.handle(p("better than I thought"), 90)
     assert s.stage == "offer_level" and s.offer == "busier"

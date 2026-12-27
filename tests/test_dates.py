@@ -5,7 +5,7 @@ import pytest
 
 from tyt.normalize import parse_date, date_started
 from tyt.floor import NUDGE_1
-from tyt.session import Session
+from tyt.session import YEAR_ASK, Session
 
 TODAY = date(2026, 12, 11)
 
@@ -93,10 +93,10 @@ def test_something_that_is_not_a_date_is_answered_not_held():
     assert out and "day, month and year" in out[0]
 
 
-def test_the_year_finished_after_the_read_back_is_not_taken_as_yes():
-    """Quick patience at the read-back: "nineteen eighty" + block + "five" used to confirm 1980."""
+def test_the_year_finished_after_a_block_is_one_year():
+    """"nineteen eighty" + block + "five" used to confirm 1980, and until 27.12 was read back as 1980 first."""
     s = at_dob()
-    assert said(s.handle(p("the third of March nineteen eighty"), 30)) == ["Thank you. That's the 3rd of March, 1980?"]
+    assert s.handle(p("the third of March nineteen eighty"), 30) == []
     assert said(s.handle(p("five"), 33)) == ["Thank you. That's the 3rd of March, 1985?"]
     assert "ready to collect" in said(s.handle(p("yes"), 38))[0]
     assert s.call.dob == date(1985, 3, 3)
@@ -104,7 +104,7 @@ def test_the_year_finished_after_the_read_back_is_not_taken_as_yes():
 
 def test_no_with_the_right_part_corrects_the_read_back():
     s = at_dob()
-    s.handle(p("the third of March nineteen eighty"), 30)
+    s.handle(p("the third of March nineteen eighty six"), 30)
     assert said(s.handle(p("No, eighty five"), 34)) == ["Sorry about that. Is it the 3rd of March, 1985?"]
     s = at_dob()
     s.handle(p("the third of March nineteen eighty five"), 30)
@@ -142,15 +142,16 @@ def test_a_repeated_century_word_waits_for_the_rest_of_the_year():
     assert _spoken_after(evs, 50, at_dob()) == [NUDGE_1, "Thank you. That's the 3rd of March, 1985?"]   # once, after the first close
 
 
-def test_a_repeated_century_word_is_still_read_back_as_that_year_after_the_wait():
+def test_a_repeated_century_word_is_asked_about_and_never_read_back_on_silence():
+    """Until 27.12 ten seconds of quiet made it 1919: a longer block than that is an ordinary one here."""
     evs = [_ev(30, "the third of March nineteen nineteen", False),
            _ev(31.5, "the third of March nineteen nineteen", True)]
     s = at_dob()
     from replay import run, spoken
-    s, out = run(evs, until=45, session=s)
+    s, out = run(evs, until=60, session=s)
     got = spoken(out, since=30)
-    assert [x for _, x in got] == ["Thank you. That's the 3rd of March, 1919?"]
-    assert 39.5 <= got[0][0] <= 41
+    assert [x for _, x in got] == [YEAR_ASK] and 36 <= got[0][0] <= 36.5
+    assert said(s.handle(p("Yes."), 62)) == ["Thank you. That's the 3rd of March, 1919?"]
 
 
 @pytest.mark.parametrize("broken,again", [
@@ -212,3 +213,11 @@ def test_but_the_part_that_was_wrong_is_enough(text, want):
     c.hear("No.")
     c.hear(text)
     assert c.stage == "confirm_dob" and c.dob_options[0].value == want
+
+
+@pytest.mark.parametrize("words", ["22/11/1973", "18-07-1955"])
+def test_a_date_written_with_strokes_does_not_confirm_itself(words):
+    """Relay's final transcript of a date already read back was taken for new words, and so for a yes (27.12)."""
+    from replay import run, spoken
+    s, out = run([_ev(30, words, False), _ev(35, words, True)], until=45, session=at_dob())
+    assert len(spoken(out, since=30)) == 1 and s.call.stage == "confirm_dob" and s.call.dob is None

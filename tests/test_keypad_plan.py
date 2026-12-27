@@ -32,9 +32,9 @@ def test_the_coach_says_it_before_the_ring_and_she_only_asks():
     s.handle(p("repeat prescription"), 10)
     ask = said(s.handle(p("Sam Lee"), 20))
     assert "date of birth" in ask[0] and "keypad" not in ask[0].lower() and "type" not in ask[0].lower()
-    for d in "21031990":
+    for d in "21031991":
         s.handle({"type": "dtmf", "digit": d}, 25)
-    assert said(s.handle({"type": "dtmf", "digit": "#"}, 26)) == ["Thank you. That's the 21st of March, 1990?"]
+    assert said(s.handle({"type": "dtmf", "digit": "#"}, 26)) == ["Thank you. That's the 21st of March, 1991?"]
     assert s.summary()["keypad_id"] is True
 
 
@@ -57,7 +57,7 @@ def test_still_here_at_the_date_of_birth_names_the_question_only():
 
 def test_once_a_session_the_same_call_again_does_not_repeat_it():
     s, _ = _first_ring()
-    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1990", "yes", "no thanks"]):
+    for t, line in enumerate(["repeat prescription", "Sam Lee", "the first of May 1991", "yes", "no thanks"]):
         s.handle(p(line), 10 + t * 10)
     out = s._again(80)                                   # the same call once more
     assert KEYPAD_PLAN not in said(out) and not s.call.keypad_ask

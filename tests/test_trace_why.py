@@ -3,7 +3,7 @@ always the bare "no". Found on 23 December: every such wait was shown as "a bare
 import pytest
 
 from tyt import trace
-from tyt.session import BARE_NO_S, FINISHED_S, HALFWAY_S, LEARNED_FINISHED_S, YEAR_REPEAT_S, Session
+from tyt.session import BARE_NO_S, FINISHED_S, HALFWAY_S, LEARNED_FINISHED_S, Session
 
 from test_loop import TODAY, key, p
 
@@ -76,7 +76,7 @@ def test_the_first_word_of_the_year_twice(line):
     assert s.call.stage == "dob"
     step(50.0, p("The third of March nineteen nineteen", last=False))
     step(55.0, p("The third of March nineteen nineteen."))
-    assert shown("waiting") == [f"The year's first word came twice, and the rest of the year may follow. Waiting {YEAR_REPEAT_S:.0f} s in case more comes."]
+    assert not shown("waiting") and "the year may be whole or only begun, so the line asks before it reads one back" in " ".join(shown("held"))
 
 
 def test_a_bare_no_is_still_a_bare_no(line):

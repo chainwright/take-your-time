@@ -53,8 +53,8 @@ def test_recorded_request_said_over_the_line_is_answered_whole_and_once():
 
 def test_yes_said_under_the_read_back_confirms_the_date_once():
     s, t = at_dob()
-    out = s.handle(p("the first of May 1990"), t + 10)
-    assert "1st of May, 1990?" in said(out)[0] and s.floor.agent_speaking_until > t + 12
+    out = s.handle(p("the first of May 1991"), t + 10)
+    assert "1st of May, 1991?" in said(out)[0] and s.floor.agent_speaking_until > t + 12
     s.handle(p("Yes. It", last=False), t + 11.0)
     s.handle(p("Yes. It is.", last=False), t + 11.2)
     out = s.handle(p("Yes. It is."), t + 12.0)
@@ -65,7 +65,7 @@ def test_yes_said_under_the_read_back_confirms_the_date_once():
 
 def test_a_second_final_later_than_relays_shortest_wait_is_the_caller_again():
     s, t = at_dob()
-    s.handle(p("the first of May 1990"), t + 10)
+    s.handle(p("the first of May 1991"), t + 10)
     s.handle(p("Yes."), t + 14)
     assert s.call.stage == "done"
     out = s.handle(p("Yes."), t + 15.5)                        # 1.5 s on: a person, not a repeat

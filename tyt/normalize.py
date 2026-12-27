@@ -472,6 +472,18 @@ def is_fragment(tok: str) -> bool:
     return len(tok) <= 3 and not any(v in tok for v in "aeiouy")
 
 
+# Consonants an English or an Asian name can begin with, as the recogniser writes a sound someone is stuck on.
+_ONSETS = {"bh", "bl", "br", "ch", "chr", "cl", "cr", "dh", "dr", "dw", "fl", "fr", "gh", "gl", "gn", "gr", "gw", "jh", "kh", "kl", "kn", "kr", "kw", "mc", "mck", "mcc", "mcd", "mcl", "mcn", "ph", "phl", "phr", "pl",
+           "pr", "ps", "rh", "sc", "sch", "scr", "sh", "shr", "sk", "sl", "sm", "sn", "sp", "sph", "spl", "spr", "sq", "st", "str", "sv", "sw", "th", "thr", "thw", "tr", "ts", "tw",
+           "vl", "vr", "wh", "wr", "zh", "hm", "hmm", "mh"}
+
+
+def vowelless_name(tok: str) -> bool:
+    """"Ng", "Srb", "TJ": two or three consonants that no word begins with are a whole name or initials, not the
+    first sound of one ("Sm", "Br", "th", "mmm")."""
+    return len(tok) > 1 and is_fragment(tok) and tok not in _ONSETS and len(set(tok)) > 1
+
+
 # ---------------------------------------------------------------- numbers
 
 def _digit_runs(toks: Sequence[str]) -> List[str]:
@@ -620,6 +632,8 @@ def _droppable(prev: _Chunk, cur: _Chunk, nxt: Optional[_Chunk], nxt2: Optional[
     if nxt is not None and isinstance(nxt.value, int) and not cur.ordinal and not nxt.ordinal and a in PART_WORD_NUMBERS \
             and (nxt.value == a + 10 or nxt.value == a * 10):
         return True                                   # "nine… nineteen" written "9 19": the start of the word
+    if nxt is not None and isinstance(nxt.value, int) and not cur.ordinal and not nxt.ordinal and a in PART_WORD_NUMBERS and nxt.value // 10 == a:
+        return True                                   # "eight… eighty five": the start of the word
     if prev is not None and isinstance(prev.value, int) and prev.value >= 10 and a < 10 \
             and not cur.ordinal and (prev.value % 10 == a) and prev.value % 10 != 0:
         return True                                   # "forty one one", "and five five"
@@ -648,10 +662,48 @@ def _variants(ch: List[_Chunk], max_drops: int = 7) -> List[List[_Chunk]]:
     return out
 
 
+def _year_in_pieces(ch: List[_Chunk], today: date) -> Optional[int]:
+    """A year whose end came after a block, however each piece was written: "1980." … "5.", "2000." … "5.",
+    "19 80" … "5", "1980" … "85", "1919" (a stammered "nineteen") … "85"."""
+    if len(ch) < 2 or any(c.ordinal for c in ch):
+        return None
+    y, rest = ch[0].value, [c.value for c in ch[1:]]
+    if ch[-1].year and ch[0].year and y % 10 == 0 and not any(c.year for c in ch[1:-1]):
+        return rest[-1]                # "1990." … "1994.", "1980" … "4, sorry, 1984": the year said whole is the year
+    if any(c.year for c in ch[1:]):
+        return None
+    if not ch[0].year and 10 <= y <= 20 and 20 <= rest[0] < 100 and rest[0] % 10 == 0 and len(rest) > 2 and 0 < rest[-1] - rest[0] < 10 \
+            and (len(rest) == 3 or rest[-2] == y):
+        return y * 100 + rest[-1]      # "nineteen ninety" … "five, ninety five", "…one, nineteen eighty one"
+    if ch[0].year and y % 10 == 0 and len(rest) > 1 and 0 < rest[-1] - y % 100 < 10 and (len(rest) == 2 or rest[-2] == y // 100):
+        return y - y % 100 + rest[-1]
+    if not ch[0].year and 10 <= y <= 20 and len(rest) > 1 and 20 <= rest[0] < 100 and rest[0] % 10 == 0:
+        y, rest = y * 100 + rest[0], rest[1:]
+    elif not ch[0].year and 30 <= y < 100 and y % 10 == 0:
+        y += 1900 if y > today.year % 100 else 2000                # "three three eighty" … "five"
+    elif not ch[0].year:
+        return None
+    if len(rest) == 2 and 20 <= rest[0] < 100 and rest[0] % 10 == 0 and 0 < rest[1] < 10:
+        rest = [rest[0] + rest[1]]
+    if len(rest) != 1:
+        return None
+    n = rest[0]
+    if y == 2000 and 0 < n < 100:
+        return y + n
+    if y % 10 == 0 and y % 100 >= 20 and (0 < n < 10 or 0 < n - y % 100 < 10):
+        return y - y % 10 + n % 10
+    if y % 100 == y // 100 and 20 <= n < 100:
+        return y - y % 100 + n
+    return None
+
+
 def _year(ch: List[_Chunk], today: date) -> Optional[int]:
     vals = [c.value for c in ch]
     if any(not isinstance(v, int) for v in vals):
         return None
+    pieces = _year_in_pieces(ch, today)
+    if pieces:
+        return pieces
     if len(ch) == 1:
         v = vals[0]
         if ch[0].year or 1000 <= v <= 9999:
@@ -757,7 +809,7 @@ def _restart(ch: List[_Chunk], today: date, us: bool = False) -> List[date]:
     # third of March 1985", "…nineteen eighty… March nineteen eighty five". The year is written as
     # one number or as two, and the word it broke off on ("eighty") may be the start of "eighty five".
     for back in range(len(ch) - 2):
-        for cut in range(back + 1, len(ch) - 1):
+        for cut in range(back + 1, len(ch) - (0 if ch[-1].year else 1)):
             if _broken_off(_year_as_two(ch[back:cut]), _year_as_two(ch[cut:])):
                 found = _dates(ch[:back] + ch[cut:], today, us)
                 if found:
@@ -777,7 +829,10 @@ def _broken_off(start: list, again: list) -> bool:
     if len(start) > len(again) or start == again or start[:-1] != again[:len(start) - 1]:
         return False
     a, b = start[-1], again[len(start) - 1]
-    return a == b or (isinstance(a, int) and isinstance(b, int) and 20 <= a < 100 and a % 10 == 0 and 0 < b - a < 10)
+    if not (isinstance(a, int) and isinstance(b, int)):
+        return a == b
+    return a == b or 20 <= a < 100 and a % 10 == 0 and 0 < b - a < 10 \
+        or len(start) > 1 and start[-2] in CENTURY_STARTS and (a == 0 or a == start[-2] or a in PART_WORD_NUMBERS and b // 10 == a)
 
 
 def parse_date(text: str, today: Optional[date] = None, us: bool = False) -> List[DateReading]:
@@ -830,15 +885,26 @@ def year_only(text: str, today: Optional[date] = None) -> Optional[int]:
     return None
 
 
-def year_repeat_at_end(text: str) -> bool:
-    """The said date ends on a century word said twice: "the third of March nineteen… nineteen".
+def year_open(text: str, today: Optional[date] = None, us: bool = False) -> Optional[int]:
+    """The year these words read as, when it may only have begun: "nineteen eighty" [block] "five",
+    "two thousand" [block] "and five", "nineteen… nineteen" [block] "eighty five". None for a finished one.
 
-    That reads as 1919, and it can be: but a repeat of the first word of the year is how a
-    block often sounds (our own test call 21.12: "The March 3. 19 [6 s] 19" was read back as
-    "March 3rd, 1919?"). The line waits a little longer before taking it as the year."""
-    ch = _chunks(tokens(collapse(text)))
-    return (len(ch) >= 2 and ch[-1] == ch[-2] and ch[-1].value in CENTURY_STARTS
-            and not ch[-1].ordinal and not ch[-1].year)
+    Nothing in the words tells a person born in 1980 from one in the middle of 1985, so the line asks
+    (session.YEAR_ASK). Until 27.12 it read "1980?" out into the block; the owner's press-0 scene broke on it.
+    Also open: 1919, and "nineteen eight", which is how "nineteen eighty" begins ("nineteen oh eight" is whole)."""
+    today = today or date.today()
+    toks = tokens(collapse(text))
+    if not toks or toks[-1].isdigit() and len(toks[-1]) not in (1, 2, 4):
+        return None                                    # "03031980": typed out, whole
+    ends = _chunks(toks[-1:]) if toks[-1] != "thousand" else [None]
+    if not ends or ends[0] is not None and (ends[0].ordinal or not isinstance(ends[0].value, int)):
+        return None                                    # "…1980, thank you", "1980, the third of March"
+    if ends[0] is not None and ends[0].value == 0 and toks[-2:-1] not in (["nineteen"], ["twenty"], ["19"], ["20"]):
+        return None                                    # "one nine eight zero": digit by digit, whole
+    found = parse_date(text, today, us)
+    y = found[0].value.year if found else year_only(text, today)
+    cut = y and (y == 1919 or y < 1910 and not set(toks[-2:-1]) & {"oh", "o", "zero", "nought", "0"})
+    return y if y and (cut or y % 10 == 0 and y % 100 != 10) else None
 
 
 # Words that can sit around a spoken date without being part of it.
