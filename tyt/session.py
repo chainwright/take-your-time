@@ -1690,7 +1690,7 @@ class Session:
         keep = said_date(reply)
         out[-1]["_voice"] = {"line": reply, "must_keep": keep if keep else
                              ("keypad" if self.call.stage == "dob" and "keypad" in reply else None),
-                             "caller": said, "place": self.call.scenario.place,
+                             "caller": self.call.request_said if more else said, "place": self.call.scenario.place,
                              "manner": self.manner, "no_echo": answering}
         if self.call.stage == "over":
             self._closed_at = now

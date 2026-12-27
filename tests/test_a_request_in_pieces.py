@@ -83,3 +83,11 @@ def test_the_goodbye_said_in_the_same_breath_is_not_read_back():
     assert "You asked: can it be delivered. " in said(s.handle(p("Can it be delivered? No, that's all, thank you."), 40))[0]
     s = at_anything_else()
     assert "no sugar in it" in said(s.handle(p("Can I have the one with no sugar in it?"), 40))[0]
+
+
+def test_the_model_that_words_the_line_gets_both_halves():
+    # With the second half alone it said "they'd like a call before they come" (signed talk, 26.12).
+    s = at_anything_else()
+    s.handle(p("Can they ring."), 40)
+    out = [m for m in s.handle(p("Me before they come."), 60) if m.get("_voice")]
+    assert out[-1]["_voice"]["caller"] == "can they ring me before they come"
