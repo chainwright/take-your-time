@@ -166,14 +166,14 @@ def test_words_that_may_be_about_more_get_the_numbers_after_six_seconds_and_one_
     s, out = run(standing(words), until=48, session=s)
     assert texts(out) == [care.LOW_OUT["us"]] and 46.0 <= out[-1][0] <= 46.5
     out = s.handle(key("1"), 60)
-    assert s.stage == "call" and s.call.stage == "name" and said(out)[0] == care.BACK
+    assert s.stage == "call" and s.call.stage == "name" and said(out)[0] == care.BACK_ZERO
 
 
 def test_what_the_caller_told_the_doctor_is_kept_when_they_carry_on():
     s = at_reason()
     assert said(s.handle(p("I cut myself with a kitchen knife yesterday."), 40)) == [care.LOW_OUT["us"]]
     out = s.handle(key("1"), 60)
-    assert said(out)[0] == care.BACK and s.call.stage == "name" and len(said(out)) == 2      # her next question
+    assert said(out)[0] == care.BACK_ZERO and s.call.stage == "name" and len(said(out)) == 2      # her next question
     assert not [m for m in out if m.get("type") == "play"]
 
 

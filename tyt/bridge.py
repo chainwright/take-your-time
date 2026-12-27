@@ -111,7 +111,7 @@ def check(caller: str, typed: str, own_number: str = "") -> Verdict:
     return Verdict(True, "ok", e164)
 
 
-_USED: dict = {}     # (day, caller) -> count; (day, "") -> line total
+_USED: dict = {}     # (day, the caller's tag) -> count; (day, "") -> line total. Never the number itself
 
 
 def _day(now: Optional[float]) -> str:
@@ -126,9 +126,10 @@ def allow(caller: str, typed: str, own_number: str = "", now: Optional[float] = 
     day = _day(now)
     for k in [k for k in _USED if k[0] != day]:
         del _USED[k]
-    if _USED.get((day, caller), 0) >= PER_CALLER_DAY or _USED.get((day, ""), 0) >= PER_LINE_DAY:
+    who = tag(caller)
+    if _USED.get((day, who), 0) >= PER_CALLER_DAY or _USED.get((day, ""), 0) >= PER_LINE_DAY:
         return Verdict(False, "cap")
-    _USED[(day, caller)] = _USED.get((day, caller), 0) + 1
+    _USED[(day, who)] = _USED.get((day, who), 0) + 1
     _USED[(day, "")] = _USED.get((day, ""), 0) + 1
     return v
 
@@ -136,7 +137,7 @@ def allow(caller: str, typed: str, own_number: str = "", now: Optional[float] = 
 def give_back(caller: str, now: Optional[float] = None) -> None:
     """Nobody answered: that was not the caller's one connected call of the day."""
     day = _day(now)
-    for k in ((day, caller), (day, "")):
+    for k in ((day, tag(caller)), (day, "")):
         if _USED.get(k, 0) > 0:
             _USED[k] -= 1
 
@@ -156,7 +157,7 @@ def offerable(caller: str, now: Optional[float] = None) -> bool:
     if not on() or _country(caller) is None:
         return False
     day = _day(now)
-    return _USED.get((day, caller), 0) < PER_CALLER_DAY and _USED.get((day, ""), 0) < PER_LINE_DAY
+    return _USED.get((day, tag(caller)), 0) < PER_CALLER_DAY and _USED.get((day, ""), 0) < PER_LINE_DAY
 
 
 _TAG_KEY = secrets.token_bytes(32)

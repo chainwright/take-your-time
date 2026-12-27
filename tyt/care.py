@@ -39,6 +39,10 @@ HINTS = {
     "done": "The receptionist asked if you need anything else. No is a fine answer.",
 }
 BACK = "Okay. Back to the call."
+# Once, on the way back from the support numbers: no list of words hears everything, so the way to them must
+# not depend on one. Zero is a digit while a date of birth is typed, so there only the word is offered.
+BACK_ZERO = "Okay. Back to the call. If you want those numbers again, press zero, or say numbers."
+BACK_WORD = "Okay. Back to the call. If you want those numbers again, just say numbers."
 PAUSED = "Of course. I'll wait. Press one when you'd like to carry on."
 KEYS = "Press one to carry on, two for a pause, or star to finish."
 HALF_S = 6.0              # after "I can't…" and no more words, this long from the last of them
@@ -355,6 +359,16 @@ def an_answer_too(text: str) -> bool:
     t = " ".join(_clauses(text))
     return bool(_MENTION.search(t) or _ABOUT_ALSO.search(t)) and not wants_harm(text) \
         and not _CRISIS.search(_ABOUT_ALSO.sub("it", _MENTION.sub("it", t)))
+
+
+_NUMBERS_AGAIN = re.compile(r"(?:(?:can|could|may|please|i|i'd|like|want|need|have|get|hear|say|repeat|tell|give|me|you|what|were|are|was|yes|okay|um|uh|the|those|that|these|support|help|phone|crisis) )*"
+                            r"numbers?(?: (?:again|please|thanks|thank|you|now|one|more|time))*")
+
+
+def numbers_again(text: str) -> bool:
+    """After the numbers were given: nothing in the turn but a wish to hear them again."""
+    t = " ".join(_clauses(text))
+    return bool(_NUMBERS_AGAIN.fullmatch(t)) and not re.search(r"\b(?:my|your|phone) number\b", t)
 
 
 def back_to_it(said: str) -> bool:

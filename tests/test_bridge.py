@@ -563,3 +563,13 @@ def test_rang_wants_twilios_signature(monkeypatch):
     monkeypatch.delenv("TYT_DEV", raising=False)
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "x")
     assert c.post("/rang", data={"From": US, "DialCallStatus": "busy"}).status_code == 403
+
+
+def test_the_daily_count_keeps_no_number(monkeypatch):
+    monkeypatch.setenv("TYT_BRIDGE", "1")
+    b._USED.clear()
+    assert b.allow("+12064430100", "2064430123").ok
+    assert len(b._USED) == 2 and "4430100" not in str(b._USED) and not b.offerable("+12064430100") and b.offerable("+12064430101")
+    b.give_back("+12064430100")
+    assert not any(b._USED.values()) and b.offerable("+12064430100")
+    b._USED.clear()

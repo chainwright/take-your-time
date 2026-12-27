@@ -313,6 +313,7 @@ class Session:
     _urgent_until: float = 0.0
     _support_said: float = 0.0   # when the numbers were last said
     _aside_said: str = ""        # the words that brought them, if they may be the call itself ("my GP, about self-harm")
+    _way_told: bool = False      # and how to hear them again has been said
     _numbers_given: bool = False # the caller has heard the numbers and chosen to carry on
     _not_now: bool = False       # the caller has said the emergency is not happening now
     _not_these: bool = False     # and it was about tablets: another emergency's "not now" does not cover them
@@ -457,6 +458,8 @@ class Session:
             if self.stage in ("real_call", "menu", "worry", "predict", "disclose_offer", "debrief", "happened", "said_it",
                               "offer_level", "remember", "urgent") and digit not in ("*",):
                 return self._key_reply(digit, now)
+            if digit == "0" and self._numbers_given and self.stage in ("describe", "disclose", "call") and not (self.stage == "call" and self.call.stage in ("dob", "over")):
+                return self._support(now)      # the way back that needs no word
             return self._run(self.floor.on_dtmf(digit, now), now)
         if kind == "info":     # config-updated echo: proof a voice or patience change took effect
             self.transcript.append({"t": now, "info": msg.get("name"), "value": msg.get("value")})
@@ -643,6 +646,8 @@ class Session:
         """Is this turn about the call itself rather than an answer in it?"""
         if self.stage in ("over", "support"):
             return None
+        if self._numbers_given and care.numbers_again(said):
+            return "crisis"            # the numbers, asked for by name
         kind = care.signal(said)
         if kind is None and self._numbers_given and self.stage in ("describe", "disclose", "call") and care.wider(said):
             return "crisis"
@@ -811,8 +816,9 @@ class Session:
         if said and self.stage == "describe":
             return self._own_go(said, now)
         if said and (self.stage == "disclose" or self.stage == "call" and self.call.stage in ("reason", "detail")):
-            out = self._say(care.BACK, now, keep=False)
-            at = now + len(care.BACK.split()) / 2.4
+            back = self._back_line()
+            out = self._say(back, now, keep=False)
+            at = now + len(back.split()) / 2.4
             self._hand_over_quietly(out)
             return out + (self._disclosed(said, at) if self.stage == "disclose" else self._call_turn(said, at, ring=False))
         if speaker != "receptionist":
@@ -820,8 +826,15 @@ class Session:
             if self.stage == "disclose_offer":
                 self._arm_disclose(now)
             return out
-        out = self._say(care.BACK, now)
-        return out + self._say(line, now + len(care.BACK.split()) / 2.4, "receptionist", ring=False)
+        back = self._back_line()
+        out = self._say(back, now)
+        return out + self._say(line, now + len(back.split()) / 2.4, "receptionist", ring=False)
+
+    def _back_line(self) -> str:
+        if not self._numbers_given or self._way_told:
+            return care.BACK
+        self._way_told = True
+        return care.BACK_WORD if self.stage == "call" and self.call.stage == "dob" else care.BACK_ZERO
 
     def _hand_over_quietly(self, out: List[dict]) -> None:
         """Back to the receptionist's voice, without the ring."""
@@ -1755,7 +1768,7 @@ class Session:
         out = self._say(reply, now, "receptionist", ring=ring)
         keep = said_date(reply)
         out[-1]["_voice"] = {"line": reply, "must_keep": keep if keep else
-                             ("keypad" if self.call.stage == "dob" and "keypad" in reply else None),
+                             ("keypad" if self.call.stage == "dob" and "keypad" in reply else "press zero" if "press zero" in reply else None),
                              "caller": self.call.request_said if more else said, "place": self.call.scenario.place,
                              "manner": self.manner, "no_echo": answering or self._numbers_given or care.mentions_harm(said) or bool(self.call.requests) and care.mentions_harm(self.call.request_said)}
         if self.call.stage == "over":

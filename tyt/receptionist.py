@@ -144,6 +144,7 @@ LINES = {
         "noted": "You asked: {req}. I've noted that, and it'll be checked for you.",
         "noted_all": "So you asked: {req}. I've noted all of that, and it'll be checked for you.",
         "noted_private": "Of course. I've noted that, and it'll be checked for you.",
+        "heard_you": "Thank you for telling me. If you want the support numbers, press zero.",
         "go_ahead": "Sure, go ahead. What else do you need?",
         "why_name": "It's just so I know who it's for. Can I take the name?",
         "why_dob": "It's just to find the right record. You can say it, or type it on the keypad.",
@@ -167,6 +168,7 @@ LINES = {
         "noted": "Noted: {req}. We'll check that.",
         "noted_all": "So you asked: {req}. We'll check that.",
         "noted_private": "Of course. Noted, we'll check that.",
+        "heard_you": "Thank you for telling me. If you want the support numbers, press zero.",
         "go_ahead": "Go ahead.",
         "why_name": "So I know who it's for. The name?",
         "why_dob": "To find the right record. Say it, or type it on the keypad.",
@@ -406,6 +408,8 @@ class Call:
     def _noted(self, line: str, req: str) -> str:
         """The request, said back. Never words about self-harm, and nothing at all once the support numbers
         have come up: no list hears every way of saying it, and "You asked: …" must not be the answer to one."""
+        if self.quiet and not self.request_asked and _TELLS.search(self.request_said) and not _ASKS.search(self.request_said):
+            return self._line("heard_you") + " " + self._line("anything_else")      # it asks for nothing: never an errand
         private = self.quiet or mentions_harm(self.request_said) or _is_statement(self.request_said) and not self.request_asked
         return self._line("noted_private" if private else line, req=req) + " " + self._line("anything_else")
 
@@ -571,6 +575,10 @@ _STATES = re.compile(r"(?:(?:and|also|so|but|well|look|sorry|yes|yeah|no|oh|actu
                      r"(?:i'm|i've|i'll|im|ive|my|they'd|they'll|everyone|nobody|nothing's|i (?:am|feel|think|can't|won't|will|might|wish|hate|keep|took|tried)) ")
 _ASKS = re.compile(r"\b(?:i need|i want|i wanted|i'd like|i would like|i'd love|i was (?:hoping|wondering)|i'm (?:hoping|wondering|calling|ringing|looking|trying|after|just calling|just ringing|due)|i have a question|"
                    r"can|could|would|will you|do you|does|is there|are there|please|order|book|cancel|change|collect|deliver\w*|refill|prescription|appointment|check|send|ask)\b")
+
+
+# Somebody does or is something in it: "It'll all be quiet soon", not "some paracetamol".
+_TELLS = re.compile(r"\b(?:(?:i|you|he|she|it|we|they|that|there)(?:'m|'ve|'ll|'d|'re|'s)?|im|ive|everyone|everybody|nobody|no one|nothing|everything)\b")
 
 
 def _is_statement(text: str) -> bool:
