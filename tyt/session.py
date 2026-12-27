@@ -182,6 +182,7 @@ BRIDGE_WAIT_S = 10.0     # after the offer: silence is a no, as after "Want me t
 BRIDGE_DIGIT_S = 20.0    # between keys while typing the number; once more, then goodbye
 BRIDGE_MAX_DIGITS = 16
 REMEMBER_WAIT_S = 10.0   # after "Want me to remember…? Press 1. Or hang up.": silence is a no
+SAYING_S = 15.0          # an offer that lapses on silence waits this much longer while an answer has begun
 REAL_WAIT_S = 8.0        # after "Did you make the real call?" at the welcome-back: silence goes on to the menu
 
 # Saying it first. Telling the listener "I have a stammer" at the start
@@ -365,6 +366,8 @@ class Session:
         if self.stage == "worry" or self.stage == "predict" and self._before[:1] == ("worry",):
             return not set(t) & {"one", "two", "three", "or", "press", "pound", "hash", "skip", "worried"} \
                 and _worry(text) in ("impatient", "name", "hang_up")
+        if self.stage == "stepped_out":        # "I'd like" [block] "to carry on"
+            return care.choice(text) == "go" and not set(t) & {"press", "one", "two", "for", "or", "star"}
         return self.stage == "disclose_offer" and bool(_DISCLOSES.search(" ".join(t))) and not set(t) & {"some", "want", "press"}
 
     # Relay messages ----------------------------------------------------
@@ -413,6 +416,7 @@ class Session:
             self.floor.agent_said(self.intro(), now)
             if mem.asks(self.recalled):          # the greeting ends on "Did you make the real call?"
                 self.stage = "real_call"
+                self.floor.unfinished = lambda t: _only_empty(t) or looks_unfinished(t) and _real(t) is None
                 self._real_until = self.floor.agent_speaking_until + REAL_WAIT_S
                 ahead = self.intro().split(mem.REAL_ASK)[0]
                 self._real_asked = now + len(ahead.split()) / WORDS_PER_SECOND
@@ -508,12 +512,15 @@ class Session:
         if self.stage in ("predict", "debrief") and self._one_at is not None and now - self._one_at >= ONE_WAIT_S:
             self._one_at = None
             return self._key_reply("1", now)
-        if self.stage == "remember" and now >= self._remember_until:
+        so_far = " ".join(self.floor.buffer + [self.floor.partial or (self.floor.pending or ("",))[0]]).strip()
+        saying = bool(so_far) and not _no(so_far)      # a block is not silence; a no needs no more time
+        if self.stage == "remember" and now >= self._remember_until + (SAYING_S if saying else 0.0):
             return self._remembered(False, now)
         if self.stage == "real_call" and now >= self._real_until and not (
                 self.floor.partial or self.floor.buffer or self.floor.pending):
+            self._before = ("real_call", "")       # the "Yes" may still be on its way
             return self._real_answer(None, now)
-        if self.stage in ("bridge_offer", "bridge_number") and now >= self._bridge_until:
+        if self.stage in ("bridge_offer", "bridge_number") and now >= self._bridge_until + (SAYING_S if saying else 0.0):
             if self.stage == "bridge_number" and not self._bridge_nudged:
                 self._bridge_nudged = True
                 if self._checking:
@@ -523,7 +530,7 @@ class Session:
         if self.stage in ("bridge_offer", "bridge_number"):
             return []
         if self.stage == "disclose_offer" and self._disclose_due(now):
-            self._disclose = "skipped"
+            self._disclose, self._before = "skipped", ("disclose_offer", "")
             return self._put_through(now)
         if self.stage in ("support", "urgent"):
             self.floor.hold_until = max(self.floor.hold_until, now + 60.0)   # fixed lines only: no nudges
@@ -622,6 +629,11 @@ class Session:
         if self.stage in ("over", "support"):
             return None
         kind = care.signal(said)
+        if kind == "stop" and self._before[:1] == ("offer_level",) and self.stage == "call" and self.call.stage == "reason" \
+                and tokens(self._before[1])[-1:] == ["to"]:
+            return None                # "I'd like to" [block] "stop": see _rest_of
+        if kind == "pause" and self.stage == "disclose_offer" and _JUST_WAIT.fullmatch(" ".join(tokens(collapse(said)))):
+            return None                # "Press one, or just wait": they chose to
         if kind in ("crisis", "low") and self._numbers_given and care.about_the_call(said):
             return None                # they have the numbers and are practising saying this
         if kind == "crisis":
@@ -649,6 +661,12 @@ class Session:
         kind = care.half(said)
         if kind == "low":
             return "act" if self._aside_kind(said) else None
+        if self.stage in ("offer_level", "remember", "bridge_offer") and _DONT_WANT_TO.search(" ".join(tokens(collapse(said)))):
+            return "turn"              # a no, or "I don't want to" [block] "be here any more": the goodbye waits 6 s
+        if self.stage == "stepped_out" and kind == "stop" and care.cant(said):
+            return kind                # "I can't" [block] "go on": nobody is told goodbye in the middle of that
+        if self.stage == "stepped_out" and tokens(collapse(said)) == ["no"]:
+            return "turn"
         if kind is None or self.stage not in ("menu", "describe", "worry", "predict", "disclose_offer", "disclose", "call"):
             return None
         if not self._aside_kind(said):
@@ -723,7 +741,7 @@ class Session:
         elif self.stage in ("describe", "disclose", "worry"):
             self.floor.unfinished = looks_unfinished
         elif self.stage == "disclose_offer":
-            self.floor.unfinished = _offer_unfinished
+            self.floor.unfinished = self._offer_held
         if said and self.stage == "describe":
             return self._own_go(said, now)
         if said and (self.stage == "disclose" or self.stage == "call" and self.call.stage in ("reason", "detail")):
@@ -936,7 +954,8 @@ class Session:
                 return out
         stage = self.stage
         out = self._answer(said, now, at)
-        if stage in ("menu", "describe", "worry", "predict", "happened") and self.stage != stage and not said.startswith("["):
+        if not said.startswith("[") and self.stage != "over" and (
+                stage in _ASKS_ONCE and self.stage != stage or stage in _TWO_WAYS and self.stage == stage):
             self._before = (stage, said)
         return out
 
@@ -944,10 +963,19 @@ class Session:
         """`said`, taken as the end of `first`, the answer to the question at `asked`; None when it
         is an answer to the question on the table now."""
         t = [w for w in tokens(collapse(said)) if w not in FILLERS]
-        was = tokens(collapse(first))
+        was = tokens(collapse(first)) or [""]
+        opening = self.stage == "disclose" or self.stage == "call" and self.call.stage == "reason" and not self.call.requests
+        if asked == "offer_level" and opening and _TAKEN_BACK.fullmatch(" ".join(t)):
+            # "I'd like to" [block] "stop": they never asked for a second call, so there was none.
+            self._calls.pop()
+            self.call, self.level, self.manner, self.stage = self._calls[-1], 1, "warm", "offer_level"
+            return self._finish(now, lead="Okay.")
         if not t or care.signal(said) or _asks_again(said):
             return None
-        whole = f"{first.rstrip(' .,!?')} {said}"
+        whole = f"{first.rstrip(' .,!?')} {said}".strip()
+        out = self._rest_of_a_choice(asked, was, t, whole, said, opening, now, at)
+        if out is not None:
+            return out
         if set(t) <= _COURTESY and self.stage in ("worry", "predict"):
             return [] if self.floor.question_out(at) else self._pick_up(now)      # "The doctor" … "please."
         if asked == "describe" and self.stage == "worry" and _worry(said) in (None, "other") \
@@ -976,6 +1004,73 @@ class Session:
             return self._say(self._ask_said_it(), now)
         return None
 
+    def _rest_of_a_choice(self, asked: str, was: List[str], t: List[str], whole: str, said: str, opening: bool,
+                          now: float, at: float) -> Optional[List[dict]]:
+        """The same at the questions with a yes or a no: saying it first, one more go, the real
+        call, the keypad, stepping out; and at the caller's own words about their speech."""
+        out_now = self.floor.question_out(at)
+        if asked == self.stage:
+            # "I don't" … "want to": the two halves are one answer, and neither is one alone.
+            if asked == "support":
+                # "I can't" … "carry on" never puts anyone back in a practice call.
+                return self._answer(whole, now, at) if care.back_to_it(said) != care.back_to_it(whole) else None
+            if asked == "urgent":
+                if not _practising(said) or _practising(whole):
+                    return None
+                return self._say(own.URGENT_AGAIN.format(number=own.emergency_number(self.caller)), now)     # "it's a real" … "one"
+            if asked == "stepped_out":
+                if set(t) <= _COURTESY:
+                    return []                  # "Give me a minute" … "please"
+                split = was[-1] in _CUT_WANT or care.choice(said) is None
+                return self._answer(whole, now, at) if split and care.choice(whole) not in (None, care.choice(said)) else None
+            if asked == "bridge_number" and all(w.isdigit() or w in UNITS or w in ("oh", "double") for w in t + was):
+                return []                      # still reading the number out: they have been told to type it
+            if (_no(whole), _yes(whole)) != (_no(said), _yes(said)) and (_no(whole) or _yes(whole)) and not _no(said):
+                return self._answer(whole, now, at)
+            return None
+        if asked in ("stepped_out", "urgent", "support"):
+            # "Yes" … "carry on please": they are back already, and it is no answer to what is asked there.
+            if not set(t) <= _BACK_ON or self.stage in ("happened", "said_it", "debrief", "offer_level"):
+                return None
+            line, speaker = self._line
+            return self._say(line, now, speaker, ring=False) if out_now else self._pick_up(now)
+        if asked == "disclose_offer" and was == [""] and self.stage == "call" and opening:
+            # Silence put the call through, and the "Yes" was on its way all the time.
+            if not (_yes(said) and set(t) <= _OFFER_ON):
+                return None
+            self.stage, self._disclose = "disclose", "taken"
+            ask = self._line[0]
+            out = self._say(DISCLOSE_TAKE, now)
+            return out + self._say(ask, now + len(DISCLOSE_TAKE.split()) / WORDS_PER_SECOND, "receptionist", ring=False)
+        if asked in ("disclose_offer", "offer_level") and opening and set(t) <= _OFFER_ON:
+            # "Yes" … "please", "No" … "thank you": not what they rang for.
+            self._before = (asked, whole)
+            return self._say(self._line[0], now, "receptionist", ring=False) if out_now else self._pick_up(now)
+        if asked == "disclose" and opening and not _REQUEST.search(collapse(said)) \
+                and (set(t) <= _SPEECH_ON or _DISCLOSES.search(collapse(said)) and not _after_disclosure(said)):
+            # "I have a stammer" … "so I may take a little longer": still the disclosure.
+            self._before = (asked, whole)
+            return self._say(DISCLOSE_ACK, now, "receptionist", keep=False)
+        if asked == "real_call" and self.stage == "menu" and not _menu_choice(said):
+            r = _real(whole)
+            if self.real_call is None and r:
+                return self._real_answer(r, now)
+            if t[0] in _REAL_ON:
+                return [] if out_now else self._pick_up(now)
+        if asked == "bridge_offer" and self.stage == "bridge_number" and set(t) <= _OFFER_ON | {"connect", "me", "them", "call", "ring"}:
+            return []
+        if asked == "debrief" and self.stage == "offer_level":
+            after, felt = _rating(whole), _felt(whole)
+            cut = was[-1] in _CUT_FELT
+            if self.afters[-1] is None and self.felts[-1] is None and (after is not None or felt) and (cut or not (_yes(said) or _no(said))):
+                self.said_hard = felt in ("hard", "worse")     # "It" … "went better than I thought"
+                self.afters[-1], self.felts[-1] = after, felt
+                return self._rated(now)
+        if asked == "said_it" and self.stage == "offer_level" and _SAID_ON.match(" ".join(t)):
+            # "Yes" … "yes I did" is not a yes to another call.
+            return self._say(OFFER_BUSIER if self.offer == "busier" else OFFER_SAME, now) if out_now else self._pick_up(now)
+        return None
+
     def _answer(self, said: str, now: float, at: float) -> List[dict]:
         keyed = said.startswith("[key]")
         if self.stage in ("bridge_offer", "bridge_number"):
@@ -993,7 +1088,7 @@ class Session:
                 self.floor.hold(now)
             return out
         if self.stage == "urgent":
-            if said == "[key] 1" or (not keyed and (_yes(said) or "practi" in said.lower())):
+            if said == "[key] 1" or (not keyed and _practising(said)):
                 said, self._urgent_said, self.ended = self._urgent_said, "", ""
                 self._not_now = True
                 return self._step_in(now, said)
@@ -1062,6 +1157,10 @@ class Session:
                 if self.call.stage == "done":
                     return self._say(ANYTHING_ELSE, now, "receptionist", ring=False)
                 return self._say(self._line[0], now, "receptionist", ring=False)
+            if self.call.stage == "reason" and not self.just_wait and _TELLS.search(collapse(said)) \
+                    and not _REQUEST.search(collapse(said)) and not _after_disclosure(said):
+                self._before = ("disclose", said)
+                return self._say(DISCLOSE_ACK, now, "receptionist", keep=False)     # said without being offered it
             return self._call_turn(said, now)
         if self.stage == "debrief":
             words = set(tokens(collapse(said)))
@@ -1224,15 +1323,16 @@ class Session:
         if set(words) & {"pharmacy", "chemist", "prescription", "doctor", "gp", "bank", "four"}:
             self.stage = "menu"
             return self._turn(said, now, at)
-        r = _said_it(said)
+        r = _real(said)
         if (r is None or _backchannel(said)) and not self.floor.question_out(at):
             return self._pick_up(now)
-        return self._real_answer({"yes": "yes", "partly": "yes", "no": "not_yet"}.get(r), now)
+        return self._real_answer(r, now)
 
     def _real_answer(self, r: Optional[str], now: float) -> List[dict]:
-        """Yes, not yet, or no answer: then the rest of the intro and the menu. A yes adds one to
+        """Yes, not yet, or no answer: then the rest of the intro and the menu, which waits as it does for everyone. A yes adds one to
         the count in the record the caller asked for (memory.made_real_call); nothing else is kept."""
         self.real_call, self.stage = r, "menu"
+        self.floor.unfinished = _menu_unfinished
         count = None
         if r == "yes" and self.memory and self.recalled:
             count = self.memory.made_real_call(self.caller, self.today)
@@ -1271,6 +1371,15 @@ class Session:
         block, though "I couldn't say my name." ends like a cut-off sentence."""
         answer = _said_it(t) if self.stage == "said_it" else _happened(t, self.worry)
         return looks_unfinished(t) and answer is None and _felt(t) is None
+
+    def _offer_held(self, t: str) -> bool:
+        """"I don't" [block] "want to": with its first half it is a whole answer, not a block.
+        "I don't want" and "I don't want to be here" are the other way round."""
+        if _DONT_WANT_CUT.search(" ".join(tokens(collapse(t)))):
+            return True
+        if self._before and self.stage in _TWO_WAYS and _no(f"{self._before[1].rstrip(' .,!?')} {t}"):
+            return False
+        return _offer_unfinished(t)
 
     def _ask_said_it(self) -> str:
         return ASK_SAID_IT_NO if self.happeneds and self.happeneds[-1] == "no" else ASK_SAID_IT
@@ -1348,7 +1457,7 @@ class Session:
         # One more go only with consent, one step at a time, never rude
         self.stage = "offer_level"
         self.offer = "busier" if self._step_up_fits() else "same"
-        self.floor.unfinished = _offer_unfinished  # quick patience: a cut "y-" must not read as "no"
+        self.floor.unfinished = self._offer_held  # quick patience: a cut "y-" must not read as "no"
         return self._say(self._reflect() + " " + (OFFER_BUSIER if self.offer == "busier" else OFFER_SAME), now)
 
     # saying it first ----------------------------------------
@@ -1422,7 +1531,7 @@ class Session:
 
     def _offer_disclose(self, now: float) -> List[dict]:
         self.stage, self._disclose = "disclose_offer", "offered"
-        self.floor.unfinished = _offer_unfinished   # quick patience: a cut "y-" must not read as "no"
+        self.floor.unfinished = self._offer_held   # quick patience: a cut "y-" must not read as "no"
         out = self._say(DISCLOSE_OFFER.format(line=DISCLOSE_LINE[self.us]), now)
         self._arm_disclose(now)
         return out
@@ -1645,6 +1754,8 @@ class Session:
         if self.worry:
             self.stage = "happened"
             self.floor.unfinished = self._answer_unfinished
+        else:
+            self.floor.unfinished = _felt_unfinished
         if self.calls_done >= 2:
             ask = self._ask_happened() if self.worry else ASK_AFTER_SECOND
             return self._say(f"That's the end of the second call. {task} again. {ask}", now)
@@ -1685,7 +1796,7 @@ class Session:
         lead = bye[:-len(" Bye for now.")] if bye.endswith(" Bye for now.") else bye
         line = f"{lead} {mem.OFFER}"
         self.stage = "remember"
-        self.floor.unfinished = _offer_unfinished
+        self.floor.unfinished = self._offer_held
         wait = len(line.split()) / 2.4 + REMEMBER_WAIT_S
         self._remember_until = now + wait
         self.floor.hold(now, wait + 60.0)          # no "I'm still here" on top of a goodbye
@@ -1710,7 +1821,7 @@ class Session:
         lead = bye[:-len(" Bye for now.")] if bye.endswith(" Bye for now.") else ""
         self.stage, self.bridge = "bridge_offer", "offered"
         self._bridge_from = now + len(lead.split()) / WORDS_PER_SECOND
-        self.floor.unfinished = _offer_unfinished
+        self.floor.unfinished = self._offer_held
         return self._bridge_say(f"{lead} {BRIDGE_OFFER}".strip(), BRIDGE_WAIT_S, now)
 
     def _hash_key(self) -> str:
@@ -1851,8 +1962,45 @@ def _diag(s: "Session") -> dict:
             "reasked": sum(1 for e in s.transcript if e.get("reask"))}
 
 
-_YES_PHRASE = re.compile(r"(?:i think so|i guess so|i suppose so|i'd like to|i would like to|i'd love to|i'll try|i will|"
-                         r"go on|go ahead|why not|let's|let's do it|let's go)(?: then| please)*")
+_YES_PHRASE = re.compile(r"(?:i think so|i guess so|i suppose so|(?:i'd|i would) (?:like|love) to(?: try)?(?: that| it)?|"
+                         r"i'll try(?: that| it)?|i will|go on|go ahead|why not|let's|let's do it|let's go|let's try(?: that| it)?)"
+                         r"(?: then| please)*")
+# Questions with one answer, and a next thing said after it; and those that stay until the answer is clear.
+_ASKS_ONCE = ("menu", "describe", "worry", "predict", "happened", "real_call", "disclose_offer", "disclose", "debrief", "said_it",
+              "offer_level", "bridge_offer", "stepped_out", "urgent", "support")
+_TWO_WAYS = ("offer_level", "remember", "bridge_offer", "bridge_number", "stepped_out", "urgent", "support")
+_BACK_ON = {"please", "thanks", "thank", "you", "carry", "on", "go", "back", "to", "the", "it", "call", "then", "yes", "yeah", "okay", "ok",
+            "practice", "practise", "practising", "practicing", "just", "i'm", "ready", "a", "this", "want", "with"}
+_DONT_WANT_TO = re.compile(r"\bi (?:just |really )?(?:don't|do not) want to$")
+_DONT_WANT_CUT = re.compile(r"\bi (?:just |really )?(?:don't|do not) want(?: to be(?: here)?)?$")
+_TAKEN_BACK = re.compile(r"(?:no|nope|stop|finish|end it|end the call|leave it|not now|not today|rather not)(?: (?:please|thanks|thank|you|now|there|here|actually))*")
+_JUST_WAIT = re.compile(r"(?:(?:i'll|i will|i'd rather|i'd) )?(?:just|rather) wait(?: then| please| thanks| thank| you)*|(?:i'll|i will) wait(?: then| thanks)*")
+_OFFER_ON = {"please", "thanks", "thank", "you", "then", "on", "go", "ahead", "let's", "do", "it", "that", "this", "try", "again", "same",
+             "one", "want", "to", "like", "love", "i", "i'd", "i'll", "i'm", "will", "would", "just", "wait", "not", "don't", "now", "today",
+             "okay", "ok", "yeah", "yes", "no", "sure", "fine", "skip", "time"}
+_SPEECH_ON = {"with", "me", "a", "little", "bit", "longer", "more", "while", "time", "please", "so", "i", "may", "might", "will", "take", "it",
+              "be", "slow", "and", "thanks", "thank", "you", "to", "speak", "talk", "get", "words", "out", "my", "sometimes", "ok", "okay"}
+_REAL_ON = {"yet", "i", "but", "them", "it", "yesterday", "today", "this", "last", "did", "have", "haven't", "going", "to", "and", "not", "yes", "no"}
+_CUT_WANT = {"to", "ready", "want", "don't", "can't", "not", "rather", "wanna"}
+_CUT_FELT = {"it", "it's", "that", "was", "went", "not", "really", "so", "too", "very", "pretty", "quite", "felt", "a", "bit", "i", "than", "as"}
+_SAID_ON = re.compile(r"(?:(?:yes|no|yeah) )?i (?:did|didn't|said|got|couldn't)\b|did(?:n't)?\b|(?:but|most|some|all|not all|half|part|of|it)\b")
+_NOT_YET = re.compile(r"\bnot yet\b|\b(?:haven't|have not|hadn't|(?:was|am|i'm) going to|meant to)\b|^no not\b")
+
+
+def _practising(said: str) -> bool:
+    """After "To practise this call, press one": a plain yes, or that it is practice. "Yes, he isn't
+    breathing" and "I'm not practising" are neither."""
+    t = tokens(collapse(said))
+    if any(w.startswith("practi") for w in t):
+        return not set(t) & {"not", "isn't", "don't", "never", "can't"}
+    return bool(t) and set(t) <= {"yes", "yeah", "yep", "please", "one", "1", "okay", "ok", "sure", "press", "thanks", "thank", "you"} and _yes(said)
+
+
+def _real(said: str) -> Optional[str]:
+    """"Did you make the real call?": yes / not_yet, or None."""
+    if not said.startswith("[") and _NOT_YET.search(" ".join(tokens(collapse(said)))):
+        return "not_yet"
+    return {"yes": "yes", "partly": "yes", "no": "not_yet"}.get(_said_it(said))
 
 
 def _yes(said: str) -> bool:
@@ -1864,7 +2012,7 @@ def _yes(said: str) -> bool:
 
 
 # "I don't know" is not a no: it gets the two keys again, not a goodbye (read-through, 20.12).
-_NO = re.compile(r"^(?:oh |um |uh |well |okay |ok )*(?:no|nope|nah|stop|bye|goodbye|enough|not now|not today|"
+_NO = re.compile(r"^(?:oh |um |uh |well |okay |ok )*(?:no|nope|nah|stop|bye|goodbye|enough|not (?:right |just )?now|not this time|not today|"
                  r"maybe later|another time|i'm done|i am done|im done|that's all|thats all|that's enough|"
                  r"thats enough|i (?:don't|dont|do not) (?:think so|want|wanna|feel like|fancy|need)|"
                  r"i'd rather not|id rather not|star)\b")
@@ -1913,6 +2061,10 @@ def _no(said: str) -> bool:
 # "please bear with me", "I might be slow", "I have a speech impediment".
 _DISCLOSES = re.compile(r"\b(?:stamm\w*|stutt\w*|longer|bear with me|patient|patience|speech|impediment|slow\w*|"
                         r"take (?:a (?:while|bit|moment)|my time|some time|time))\b")
+# The same, plainly about themselves: said to a receptionist without the coach offering it first.
+_TELLS = re.compile(r"\bi(?:'ve got| have| have got|'ve)? (?:a |an )?(?:stammer|stutter|speech impediment)\b(?! (?:clinic|group|therap))|\bbear with me\b|"
+                    r"\btake (?:me )?a (?:little|bit) longer\b")
+_MAY_TAKE = re.compile(r"^(?:i|it|i'll|it'll)(?: (?:may|might|will|can|could|sometimes|just))* (?:take|pause|block|stop|get stuck|be)\b(?: me)?(?: a| the| some| my| little| bit| few)*$")
 # The caller went straight to the request instead ("I'd like to order my prescription").
 _REQUEST = re.compile(r"\b(?:i'd like|i would like|i need|i want|i'm calling|i am calling|i'm ringing|i am ringing|"
                       r"calling (?:about|to|for)|ringing (?:about|to|for)|can i|could i|i was hoping|i'm after)\b")
@@ -1939,6 +2091,8 @@ def _after_disclosure(said: str) -> str:
         tail = tail[1:]
     parts = ([" ".join(tail)] if tail else []) + sentences[last + 1:]
     rest = " ".join(parts).strip()
+    if _MAY_TAKE.match(" ".join(tokens(collapse(rest)))):
+        return ""                      # "so I may take" [block] "a little longer"
     return rest if len([w for w in tokens(collapse(rest)) if w not in _JOINERS]) >= 3 else ""
 
 
@@ -1991,12 +2145,17 @@ _KIN = {"mum", "mom", "mother", "dad", "father", "son", "daughter", "wife", "hus
         "gran", "grandma", "grandad", "grandpa", "friend", "baby"}
 
 
+_RUNG_FOR = {"prescription", "prescriptions", "appointment", "inhaler", "inhalers", "medication", "medicine", "tablets", "checkup", "referral"}
+
+
 def _reason_goes_on(said: str) -> bool:
     """Said after "What's your name?": the rest of the request, and plainly no name in it.
     Being asked twice for a name just got out is worse than a wrong name in a practice call, so
     anything that could hold one is left to be the name."""
     whole = collapse(said)
     t = [w for w in tokens(whole) if w not in FILLERS]
+    if t and set(t) <= _RUNG_FOR | {"please", "and", "refill", "today"} and set(t) & _RUNG_FOR:
+        return True                            # "I need my repeat" … "prescription"
     if len(t) < 2 or "name" in t or given_name(whole) or _BIRTH.search(whole) or any(w[0].isdigit() for w in t):
         return False
     for lead in (["it's"], ["its"], ["that's"], ["it", "is"], ["this", "is"], ["i'm"], ["i", "am"]):
@@ -2072,6 +2231,13 @@ def _rings_unfinished(t: str) -> bool:
     """"I need to ring" [block] "my landlord": who, is still to come."""
     toks = tokens(collapse(t))
     return looks_unfinished(t) or (len(toks) >= 2 and toks[-1] in ("ring", "call", "phone") and toks[-2] in ("to", "i'll", "should"))
+
+
+def _felt_unfinished(t: str) -> bool:
+    """"How badly did it go?" "It" [block] "went better than I thought"."""
+    toks = tokens(collapse(t))
+    return _only_empty(t) or (_rating(t) is None and _felt(t) is None and bool(toks)
+                              and (looks_unfinished(t) or toks[-1] in _CUT_FELT))
 
 
 def _menu_unfinished(t: str) -> bool:

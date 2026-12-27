@@ -305,7 +305,11 @@ def test_not_sure_at_the_offer_gets_the_two_keys_not_a_goodbye(words):
 def test_no_at_the_offer_is_still_no(words):
     s, _, t = to_debrief(worry="#")
     s.handle(p("about a three"), t)
-    assert s.handle(p(words), t + 30)[-1]["type"] == "end"
+    out = s.handle(p(words), t + 30)
+    if words == "I don't want to.":            # "...be here any more" may follow: the goodbye waits six seconds
+        assert out == [] and s.stage == "offer_level"
+        out = s.tick(t + 36.5)
+    assert out[-1]["type"] == "end"
 
 
 @pytest.mark.parametrize("words", ["I think so.", "I'd like to.", "Go on then.", "Yes please.", "Okay."])

@@ -87,13 +87,22 @@ def test_two_is_a_pause_with_no_nudges_and_one_ends_it():
     assert said(s.handle(key("1"), 165)) == [care.BACK, DOB_Q]
 
 
-@pytest.mark.parametrize("words", ["Finish.", "Stop.", "No, I'm done.", "I don't want to carry on.", "I can't."])
+@pytest.mark.parametrize("words", ["Finish.", "Stop.", "No, I'm done.", "I don't want to carry on."])
 def test_finish_ends_gently_with_no_push_to_the_real_call(words):
     s = at_dob()
     s.handle(p("I can't do this."), 30)
     out = s.handle(p(words), 40)
     assert said(out) == [BYE_FIRST_CALL_UNFINISHED] and out[-1]["type"] == "end"
     assert "real call" not in said(out)[0]
+
+
+def test_i_cant_there_may_be_i_cant_go_on_and_is_not_answered_with_goodbye():
+    s = at_dob()
+    s.handle(p("I can't do this."), 30)
+    assert s.handle(p("I can't."), 60) == []
+    s, out = run([], until=68, session=s)
+    assert texts(out) == [care.HALF_LINE] and s.stage == "stepped_out"
+    assert said(s.handle(p("I can't."), 75)) == [BYE_FIRST_CALL_UNFINISHED]       # said again, it is meant
 
 
 def test_star_ends_and_after_a_finished_call_the_real_call_is_left_to_the_caller():

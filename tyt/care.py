@@ -108,7 +108,7 @@ _HURT = r"\b(?:hurt|hurting|cut|cutting) myself\b"
 _ACCIDENT = re.compile(_HURT + r" (?:playing|shaving|cooking|gardening|falling|lifting|running|skiing|cycling|climbing|"
                        r"training|moving|at (?:work|football|rugby|the gym|training)|"
                        r"on (?:a|an|the|some|my) (?:broken )?(?:glass|tin|can|nail|fence|door|step|stairs|bike|ice))\b")
-_MAYBE_LOW = re.compile(rf"{_HURT}|\b{_CANT} go on$|\b(?:want|wanna|going|trying|tried) (?:to )?(?:kill|hurt|harm)$")
+_MAYBE_LOW = re.compile(rf"{_HURT}|\b{_CANT} (?:go on|carry on|keep going)$|\b(?:want|wanna|going|trying|tried) (?:to )?(?:kill|hurt|harm)$")
 # Said alone, "hopeless" may be about the call ("it's hopeless, I'll never get the words out") or
 # about more. It stops the role-play and gives the numbers once, but the call is the caller's to
 # carry on: before, it took the crisis path and ended the practice.
@@ -181,7 +181,7 @@ def _maybe_low(clauses: List[str]) -> bool:
 
 
 # "I can't" may be "I can't make Thursday"; "I need help" may be "I need help with my prescription".
-_HALF_STOP = re.compile(_LEAD + rf"(?:(?:i )?(?:just |really )?{_CANT}(?: do it)?|"
+_HALF_STOP = re.compile(_LEAD + rf"(?:(?:i )?(?:just |really )?{_CANT}(?: do it| go| carry| keep)?|"
                         r"(?:i )?(?:just |really )?(?:want|need|would like|'d like|wanna|have) to (?:stop|end)|i (?:would|'d) like to (?:stop|end))$")
 _HALF_HELP = re.compile(_LEAD + r"(?:help me|i need (?:some )?help|(?:can|could|will) (?:you|someone) help(?: me)?|"
                         r"can i (?:get|have) (?:some )?help)$")
@@ -192,6 +192,12 @@ def without_half(text: str) -> str:
     parts = re.split(r"(?<=[.!?,;\u2026])\s+", text)
     cut = max((k for k in range(1, len(parts)) if half(" ".join(parts[:k])) == "stop"), default=0)
     return " ".join(parts[cut:])
+
+
+def cant(text: str) -> bool:
+    """"I can't", "I can't go", "I can't carry": the words after it may be about more than the call."""
+    c = _clauses(text)
+    return bool(c) and bool(re.search(rf"\b{_CANT}(?: go| carry| keep)?$", c[-1]))
 
 
 def half(text: str) -> Optional[str]:
@@ -243,7 +249,7 @@ def signal(text: str) -> Optional[str]:
     return None
 
 
-_NOT_GO = re.compile(rf"\b(?:{_DONT}|not|no longer)\b.*\b(?:carry on|continue|go on|keep going)\b")
+_NOT_GO = re.compile(rf"\b(?:{_DONT}|{_CANT}|not|no longer)\b.*\b(?:carry on|continue|go on|keep going)\b")
 _GO = re.compile(r"\b(?:carry on|continue|go on|keep going|resume|go back|back to (?:the|it)|ready|yes|yeah|yep|one|try again|let's go)\b")
 _END = re.compile(r"\b(?:finish|finished|stop|end|done|bye|goodbye|quit|hang up|star|enough|leave)\b")
 _HOLD = re.compile(r"\b(?:pause|two|break|wait|moment|minute|second|hold on|hang on)\b")
@@ -275,6 +281,8 @@ def choice(said: str) -> Optional[str]:
     t = " ".join(_clauses(said))
     if not t:
         return None
+    if re.search(r"\bnot (?:quite |really )?ready\b|\bnot yet\b", t):
+        return "pause"                        # "I'm not ready" had them back in the call
     if _NOT_GO.search(t) or signal(said) == "stop" or re.fullmatch(r"no(?: thanks| thank you)?", t):
         return "end"
     found = [(m.start(), k) for k, rx in (("go", _GO), ("pause", _HOLD), ("end", _END)) for m in [rx.search(t)] if m]
