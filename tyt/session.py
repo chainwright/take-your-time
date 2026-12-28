@@ -1233,6 +1233,8 @@ class Session:
             if self._went_on(said, at):
                 if not self._letters_on(said):
                     self._went_on_at = (self.calls_done, self.call.stage)
+                if self.call.stage == "name":
+                    self.call.why += " " + said      # "I need to cancel" … "my appointment"
                 if self.call.stage != "name" and self.call.name and _more_name(said):
                     self.call.add_to_name(said)      # "My name is Daniel." … "Harper."
                 if self.call.stage == "done":
@@ -1807,7 +1809,7 @@ class Session:
         return f"You say {after} out of ten. Before the real call, try naming what worries you most, then see if it happens."
 
     def _reflect_worry(self) -> str:
-        h, felt, task = self.happeneds[-1], self.felts[-1], self.call.scenario.task
+        h, felt, task = self.happeneds[-1], self.felts[-1], self.call.task
         if felt == "hard":
             return f"{_SO.get(h, 'Thanks for telling me.')} One hard practice is not a forecast for the real call."
         if h is None:
@@ -1966,7 +1968,7 @@ class Session:
         self.floor.collecting_digits = False
         self.calls_done += 1
         self.levels_done = max(self.levels_done, self.level)
-        task = self.call.scenario.task
+        task = self.call.task
         task = task[0].upper() + task[1:]
         if self.worry:
             self.stage = "happened"

@@ -17,6 +17,7 @@ from datetime import date
 from typing import Dict, List, Optional
 
 from .care import mentions_harm
+from .outcome import outcome
 from .normalize import (DATE_LEAD_INS, DateReading, _chunks, _date_words_only, _mk, _ordinal_suffix, _readback, _year,
                         as_letters, collapse, day_and_month, letters_at_end, letters_only, parse_date,
                         says_again, spelled_span, spelling_cut, tokens, year_only)
@@ -225,11 +226,21 @@ class Call:
     requests: List[str] = field(default_factory=list)   # asked after "Anything else?"
     request_said: str = ""           # the caller's own words of the last one, in memory only: a block can fall inside it
     request_asked: bool = False      # the recogniser ended it with "?"
+    why: str = ""                    # what the caller rang for, in memory only: it decides what the receptionist says got done
     quiet: bool = False              # the support numbers have come up: no words of the caller's are said back from then on
 
     def _slot(self, name: str) -> str:
         """A scenario line at this call's level."""
+        o = outcome(self.scenario.key, self.why) if name == "done" else None
+        if o:
+            return o.busy if self.level == 2 else self.us and o.us or o.done
         return (self.level == 2 and self.scenario.busy.get(name)) or getattr(self.scenario, name)
+
+    @property
+    def task(self) -> str:
+        """What got done, for the debrief: "you booked an appointment", "you cancelled your appointment"."""
+        o = outcome(self.scenario.key, self.why)
+        return (self.us and o.us_task or o.task) if o else self.scenario.task
 
     def _line(self, name: str, **kw) -> str:
         line = LINES[2 if self.level == 2 else 1][name]
@@ -268,6 +279,8 @@ class Call:
         back = self.asks_back(turn)
         if back:
             return self._answer_back(back)
+        if self.stage == "reason":
+            self.why = turn
         if self.stage == "name":
             turn = as_letters(turn)
         text = collapse(turn)
