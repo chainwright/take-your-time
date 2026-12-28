@@ -274,6 +274,7 @@ class Session:
     felts: List[Optional[str]] = field(default_factory=list)    # better / same / worse than the guess, or okay / hard
     _before: tuple = ()              # (the coach's question just answered aloud, the answer): the rest may follow a block
     _went_on_at: tuple = ()          # the question said again after the caller went on: once per question
+    _added_at: int = -1              # and once more at the name, when a second "and …" follows
     just_wait: bool = False      # key 0: only the date of birth, and then how long the caller stopped
     _word_at: Optional[float] = None    # key 0: when the last new word of the date came
     _words: str = ""
@@ -1293,8 +1294,12 @@ class Session:
             return False
         if self.call.stage == "name" and (letters_only(said) or spelled_span(tokens(as_letters(said)))):
             return False               # "Anna, A N N A" is the name, not the end of the request
-        if said.startswith("[") or self._line[1] != "receptionist" or self._went_on_at == (self.calls_done, self.call.stage):
+        if said.startswith("[") or self._line[1] != "receptionist":
             return False
+        if self._went_on_at == (self.calls_done, self.call.stage):
+            if self.call.stage != "name" or self._added_at == self.calls_done or not _adds(said):
+                return False
+            self._added_at = self.calls_done       # "And stamps." … "And a sick note."
         c = self.call
         if c.stage == "done":
             # No date asked for here: the surname lands on "Anything else?" and was read back as a request.
@@ -1322,7 +1327,7 @@ class Session:
                 t = t[2:]
             # "my checkup on Thursday, please" is the reason going on too (our test call, 21.12: it
             # was taken as his name and the date of birth was asked for next).
-            return (t[0] in _GOES_ON or t[0] in ("my", "the") or "?" in said) and not given_name(collapse(said))
+            return (t[0] in _GOES_ON or t[0] in ("my", "the") or "?" in said) and not given_name(collapse(said)) and not _plain_name(said)
         if self.call.stage == "dob":
             return not _chunks(t)          # no part of a date in it: the rest of the name
         return False
@@ -1749,6 +1754,8 @@ class Session:
             return False
         if was in _CUT_REQUEST or was in OBJECT_VERBS:
             return True                # "Can they ring me before" … "they come"
+        if _and_does(t):
+            return True                # "Can I come in" … "and see the nurse"
         if new[0] in _NEW_REQUEST or t[0] in ("and", "also"):
             return False               # "And can they ring first?"
         # "Will the doctor see" … "my son", "copy of my test" … "results". After a question the
@@ -2490,6 +2497,25 @@ def _clause_waits(was: list, new: list) -> bool:
     return False
 
 
+_DOES = set("""ask bring buy call change check collect come discuss drop email fetch fill find finish fix get give go have help keep leave let
+look meet move open order organise organize pay pick post print put reschedule renew return ring schedule see send set show sign sit sort speak start
+stay switch take talk tell try turn use wait write""".split())
+_DONE_TO = {"the", "a", "an", "my", "your", "his", "her", "our", "their", "me", "it", "them", "him", "us", "someone", "somebody", "everything", "that", "this",
+            "one", "what", "when", "if", "whether", "up", "off", "back", "down", "round", "over"}
+_NOT_DONE = _NOUN_STARTS | _NEW_REQUEST | {"both", "all", "half", "maybe", "not", "just", "how", "for", "to", "with", "about", "if", "when", "because"}
+
+
+def _and_does(t: list) -> bool:
+    """"Can I come in" … "and see the nurse", "and book it": one more thing done, with no one new to do it,
+    is the same request. "And stamps", "and a letter for work" are another."""
+    if t[:1] != ["and"]:
+        return False
+    t = t[2:] if t[1:2] == ["then"] else t[1:]
+    if t[:1] == ["let"]:
+        return t[2:3] == ["know"]              # "and let me know", not "and let me ask you something"
+    return len(t) >= 2 and t[0] not in _NOT_DONE and (t[0] in _DOES or t[1] in _DONE_TO)
+
+
 def _request_unfinished(t: str) -> bool:
     """At "Anything else?": "Can they", "What time", "Is there", "I also" have only begun."""
     w = tokens(collapse(t))
@@ -2555,7 +2581,7 @@ def _more_name(said: str) -> bool:
 def _more_reason(said: str) -> bool:
     """After the name: "and I need it today". No part of a date, and not a word about not having one."""
     t = tokens(collapse(said))
-    return len(t) >= 3 and "?" not in said and t[0] in ("and", "but", "because", "so") and not _chunks(t) \
+    return len(t) >= (2 if _adds(said) else 3) and "?" not in said and t[0] in ("and", "but", "because", "so") and not _chunks(t) \
         and not set(t) & {"know", "remember", "say", "birth", "birthday", "date"}
 
 
@@ -2576,13 +2602,36 @@ _WHEN = _DAYS | {"today", "tomorrow", "tonight", "morning", "afternoon", "evenin
 _NEVER_IN_A_NAME = _WHEN | {"the", "a", "an", "his", "her", "their", "somebody", "someone", "something", "anyone", "some", "these", "those", "this", "my"}
 
 
+def _named(said: str) -> list:
+    """What the recogniser wrote with a capital after the first word, as it writes "and Sam Lee"."""
+    return [w for w in said.split()[1:] if w[:1].isupper() and tokens(w) and tokens(w)[0] not in _DAYS and tokens(w)[0].split("'")[0] != "i"]
+
+
+_HERE_IS = re.compile(r"^(?:(?:and|also|plus|so|oh|um|uh|er|yes|yeah)[ ,.]+)*(?:(?:it's|it is|that's|that is|this is|this one's|this one is|i'm|i am)(?: for)?|for) +", re.I)
+
+
+def _plain_name(said: str) -> bool:
+    """"And this is Sofia Rossi", "And that's for Omar Haddad": after the lead-in every word is written as
+    a name is. Never asked for twice."""
+    m = _HERE_IS.match(said.replace("\u2019", "'").strip())
+    rest = said.strip()[m.end():].split() if m else []
+    return 1 <= len(rest) <= 5 and rest[0][:1].isupper() and all(w[:1].isupper() or w.strip(".,").lower() in _NAME_LINKS for w in rest) \
+        and not {w.strip(".,").lower() for w in rest} & _WHEN and tokens(rest[0])[:1] not in (["i"], ["i'm"], ["i'd"], ["i've"])
+
+
+def _adds(said: str) -> bool:
+    """"And stamps", "and a sick note": no name begins with "and", and none is written in it."""
+    t = [w for w in tokens(collapse(said)) if w not in FILLERS]
+    return len(t) >= 2 and t[0] in ("and", "also", "plus") and (not set(t) & _KIN or _and_does(t)) and not set(t) & {"name", "patient"} \
+        and not _named(said) and not any(w[0].isdigit() for w in t)
+
+
 def _no_name_in(said: str, t: list) -> bool:
     """"this afternoon", "for his jab", "the waiting list": words no name is made of, and nothing the
     recogniser wrote with a capital after the first word, as it writes "for Sam Lee"."""
     if t and set(t) <= _WHEN:
         return True
-    names = [w for w in said.split()[1:] if w[:1].isupper() and tokens(w) and tokens(w)[0] not in _DAYS and tokens(w)[0].split("'")[0] != "i"]
-    return len(t) >= 2 and not names and bool(set(t) & _NEVER_IN_A_NAME) and not set(t) & (_KIN | {"patient", "patient's"}) \
+    return len(t) >= 2 and not _named(said) and bool(set(t) & _NEVER_IN_A_NAME) and not set(t) & (_KIN | {"patient", "patient's"}) \
         and t[:2] != ["this", "is"] and t[0] in (_JOINS | _NEVER_IN_A_NAME | _GOES_ON | {"next", "last", "early", "late"}) - _SAYS_A_NAME
 
 
@@ -2596,10 +2645,12 @@ def _reason_goes_on(said: str) -> bool:
         return True                            # "I need my repeat" … "prescription"
     if set(t) <= _WHEN and t:
         return True                            # "Can I come in" … "tomorrow morning"
-    if len(t) < 2 or set(t) & {"name", "patient"} or given_name(whole) or _BIRTH.search(whole) or any(w[0].isdigit() for w in t):
+    if len(t) < 2 or _plain_name(said) or set(t) & {"name", "patient"} or given_name(whole) or _BIRTH.search(whole) or any(w[0].isdigit() for w in t):
         return False
     if _no_name_in(said, t):
         return True
+    if _adds(said):
+        return True                            # "I need a repeat prescription" … "and stamps"
     for lead in (["it's"], ["its"], ["that's"], ["it", "is"], ["this", "is"], ["i'm"], ["i", "am"]):
         if t[:len(lead)] == lead:
             t = t[len(lead):]

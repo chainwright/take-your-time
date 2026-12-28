@@ -170,7 +170,7 @@ def next_letters(name_said: str, text: str) -> str:
 
 
 _DOUBLE = re.compile(r"\bdouble[ -]([a-z])\b", re.I)
-_AS_IN = re.compile(r"\b([a-z])[,.]? (?:for|as in|like) \1[a-z]+\b", re.I)
+_AS_IN = re.compile(r"(?<!['\u2019])\b([a-z])[,.]? (?:for|as in|like) \1[a-z]+\b", re.I)
 
 
 def as_letters(text: str) -> str:

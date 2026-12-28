@@ -439,7 +439,9 @@ def test_the_question_is_said_again_once_not_in_a_loop():
     cut(s, 31.0, "Sure. Can I")
     assert said(s.handle(p("And the inhaler."), 33.5)) == ["Sure. Can I take your name, please?"]
     cut(s, 34.5, "Sure. Can I")
-    assert said(s.handle(p("And the cream."), 37.0))[0].startswith("Thanks. And your date of birth?")
+    assert said(s.handle(p("And the cream."), 37.0)) == ["Sure. Can I take your name, please?"]      # not the name "The Cream"
+    cut(s, 38.0, "Sure. Can I")
+    assert said(s.handle(p("And the tablets."), 40.5))[0].startswith("Thanks. And your date of birth?")
 
 
 def test_the_rest_of_the_name_over_the_date_question_is_the_rest_of_the_name():

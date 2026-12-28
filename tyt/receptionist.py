@@ -660,7 +660,9 @@ def given_name(text: str) -> Optional[str]:
 
 
 def _name_from(text: str) -> str:
-    t = re.sub(r"^(?:(?:um|uh|er|yes|yeah|yep|sure|okay|ok|hi|hello|sorry|oh|so|well)\s+)*(?:(?:it's|it is|(?:my|the) (?:full |last |first )?(?:name|surname)(?:'s| is|s)|i'm|i am|this is|name's|surname's)\s+)", "", text)
+    text = re.sub(r"^(?:(?:um|uh|er|oh) )*(?:and|also|plus) (?=\w)", "", text)          # "And it's Sam Lee."
+    text = re.sub(r"^for (?=\w+ \w+$)(?!my |his |her |our |the )", "", text)              # "For Omar Haddad."
+    t = re.sub(r"^(?:(?:um|uh|er|yes|yeah|yep|sure|okay|ok|hi|hello|sorry|oh|so|well)\s+)*(?:(?:it's for|it is for|that's for|that is for|that's|that is|it's|it is|(?:my|the) (?:full |last |first )?(?:name|surname)(?:'s| is|s)|i'm|i am|this is|name's|surname's)\s+)", "", text)
     t = re.sub(r"(?: (?:speaking|please|here|thanks|thank you|mate|love))+$", "", t)
     return spelled_name(t.strip()).title()
 

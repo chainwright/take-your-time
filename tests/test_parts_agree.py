@@ -337,7 +337,7 @@ def test_four_accounts_of_a_wandering_call(monkeypatch, seed):
     # held turns and quiet prompts: the page's rows and the log's number
     assert sum(e["k"] == "decide" and e["verdict"] == "held" for e in ev) == log["held_turns"]
     # requests noted, as heard (a line asked for again is the same request)
-    noted = sum(t.startswith(("You asked: ", "Noted: ")) for t in lines)
+    noted = sum(t.startswith(("You asked: ", "Noted: ", "Of course. I've noted that")) for t in lines)      # the last: noted, and not said back
     repeated = any("what was that" in e.get("caller", "") or "Hello?" in e.get("caller", "") for e in s.transcript) or s.stepped_out or s._went_on_at
     assert noted == log["requests"] or (repeated and noted > log["requests"])
     # finished practice calls, as announced
