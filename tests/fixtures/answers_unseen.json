@@ -1,0 +1,4819 @@
+{
+"note": "Answers to the coach's questions, from a model that had not seen the rules (27.12). Labels are the model's reading.",
+"worry": [
+[
+"Oh, the first one, definitely. People start sighing.",
+"impatient"
+],
+[
+"It's that bit where they go \"hello? hello?\" before I've even started.",
+"name"
+],
+[
+"Honestly? That they'll just put the phone down on me.",
+"hang_up"
+],
+[
+"I wouldn't say they won't get impatient.",
+"impatient"
+],
+[
+"It's not so much them hanging up, it's getting stuck on my own name.",
+"name"
+],
+[
+"Two. No, wait. Three.",
+"hang_up"
+],
+[
+"Sorry, could you say those again?",
+"none"
+],
+[
+"Hmm, let me think about that for a sec.",
+"none"
+],
+[
+"Is this being recorded?",
+"none"
+],
+[
+"I'd rather not get into it, if that's alright.",
+"skip"
+],
+[
+"Nah, I'm good, let's just crack on.",
+"skip"
+],
+[
+"Nothing really, I'm feeling alright about it today.",
+"skip"
+],
+[
+"That they'll think it's a prank call and cut me off.",
+"hang_up"
+],
+[
+"Last week the woman at the bank kept saying \"yes, yes, and?\" like she had somewhere to be.",
+"impatient"
+],
+[
+"My B's. My surname starts with one, so you can imagine.",
+"name"
+],
+[
+"That they'll finish my sentences for me.",
+"other"
+],
+[
+"That they'll laugh.",
+"other"
+],
+[
+"I'm not bothered about them hanging up, it's the huffing I can't stand.",
+"impatient"
+],
+[
+"The click. You know, when the line just goes dead.",
+"hang_up"
+],
+[
+"Bit of all of them, to be honest.",
+"none"
+],
+[
+"Um, I dunno, maybe the second? Or the first. I can't decide.",
+"none"
+],
+[
+"Probably that I'll sound like I don't know who I am.",
+"name"
+],
+[
+"They'll think the line's broken because there's nothing coming out, and that's the end of that.",
+"hang_up"
+],
+[
+"I'm not too worried about my name, weirdly. It's asking for what I actually rang about.",
+"other"
+],
+[
+"Them talking over me because they can't be bothered waiting.",
+"impatient"
+],
+[
+"Can I pick more than one?",
+"none"
+],
+[
+"Pound.",
+"skip"
+],
+[
+"Hash, please.",
+"skip"
+],
+[
+"Not fussed. Next.",
+"skip"
+],
+[
+"The name thing. It's always the name thing.",
+"name"
+],
+[
+"It's never that they hang up, people are usually too polite for that. They just get short with you.",
+"impatient"
+],
+[
+"I had a bloke at the GP surgery just hang up on me in March and I've not rung them since.",
+"hang_up"
+],
+[
+"That I'll block right at the start and nothing comes out, not even who's calling.",
+"name"
+],
+[
+"What do you mean by impatient, like rude?",
+"none"
+],
+[
+"Y'all are gonna think this is silly, but that they'll ask me to spell it and I'll get stuck on the letters too.",
+"name"
+],
+[
+"That they'll ask if I forgot my own name and chuckle about it.",
+"name"
+],
+[
+"Mostly that someone in the office will overhear me.",
+"other"
+],
+[
+"They won't hang up, I know that. I just don't want to hear them getting fed up.",
+"impatient"
+],
+[
+"It's not that I mind them waiting, it's that they won't.",
+"impatient"
+],
+[
+"I don't not worry about them hanging up.",
+"hang_up"
+],
+[
+"Three, I guess. Well, no, they can hang up all they like. It's getting my name out.",
+"name"
+],
+[
+"That I'll give up and hang up on them myself.",
+"other"
+],
+[
+"Eh, whether they'll even understand what I'm saying.",
+"other"
+],
+[
+"Do I have to answer this one?",
+"none"
+],
+[
+"I don't want to say.",
+"skip"
+],
+[
+"Can't think of anything, really.",
+"skip"
+],
+[
+"Just a tad concerned they might lose the will to live while I'm going.",
+"impatient"
+],
+[
+"The second they hear a pause they're gone, is what happens.",
+"hang_up"
+],
+[
+"Ooh. Good question. Right, so...",
+"none"
+],
+[
+"Saying who I am. Though they're usually patient enough once I have.",
+"name"
+],
+[
+"Um, well, I suppose it's the sighing. You know, when you can hear them sort of breathing out at you down the line.",
+"impatient"
+],
+[
+"It's not that I think they'll hang up, it's more that they'll start talking over me and hurrying me along.",
+"impatient"
+],
+[
+"I don't know, I just always feel like I'm wasting their time, and they've got better things to be getting on with.",
+"impatient"
+],
+[
+"They won't exactly be patient, will they?",
+"impatient"
+],
+[
+"Last week the woman at the surgery kept going \"yes? yes?\" every time I paused, and I just wanted the floor to swallow me.",
+"impatient"
+],
+[
+"Hang on, hang on, I was going to say hang up, but no, it's really that snippy tone they get when it's taking ages.",
+"impatient"
+],
+[
+"I mean, it's not like they've got all day for me, is it.",
+"impatient"
+],
+[
+"That they'll finish my sentences, I guess, because they just can't be bothered waiting for me to get there.",
+"impatient"
+],
+[
+"The first one, I reckon. Yeah. Sorry.",
+"impatient"
+],
+[
+"It's that thing where they go all short with you, like, \"right, and?\" and you can tell they're fed up.",
+"impatient"
+],
+[
+"Honestly it's the very start, when they ask who's calling and there's just nothing, my throat shuts.",
+"name"
+],
+[
+"My surname starts with a D, and, um, D's are just... they're the worst for me, they really are.",
+"name"
+],
+[
+"I'm not worried they'll be rude, people are usually lovely, it's just me not managing to say who I am.",
+"name"
+],
+[
+"Well, I can't swap it for another word, can I? It's the one thing I can't dodge.",
+"name"
+],
+[
+"No, wait, not the getting impatient one. The other one. The one about what I'm called.",
+"name"
+],
+[
+"The other day I ended up giving my brother's name because it was easier, which is pretty grim really.",
+"name"
+],
+[
+"It's never not the introduction that gets me.",
+"name"
+],
+[
+"Number two, I s'pose. It's always number two.",
+"name"
+],
+[
+"I can get through most of it alright, it's just the bit where I've got to say it's Katie calling.",
+"name"
+],
+[
+"Y'know, the silence after \"and your name is?\" while I'm stood there with my mouth open and nothing coming out.",
+"name"
+],
+[
+"That I'll say nothing for so long they think it's a prank or a dead line and just put the phone down.",
+"hang_up"
+],
+[
+"I've had it happen, is the thing. Click. Gone. Twice this month, and you don't really want to ring back after that.",
+"hang_up"
+],
+[
+"It's not so much them being impatient as them actually cutting me off altogether.",
+"hang_up"
+],
+[
+"I wouldn't say they never hang up on me.",
+"hang_up"
+],
+[
+"Three, I think... no, yeah, three. Them going before I've even started.",
+"hang_up"
+],
+[
+"My name's not the problem for once, it's hearing that dial tone halfway through a block.",
+"hang_up"
+],
+[
+"Er, that they'll assume it's one of those cold calls with the delay and just, you know, bin me off.",
+"hang_up"
+],
+[
+"That they'll laugh. I could cope with anything else, really, but not being laughed at.",
+"other"
+],
+[
+"It's more that they'll think I'm drunk or a bit thick, if I'm honest with you.",
+"other"
+],
+[
+"None of those really. It's afterwards, when I go over it all night and feel rubbish about myself.",
+"other"
+],
+[
+"I guess I'm scared I'll give up and hang up on them myself, like I always do.",
+"other"
+],
+[
+"I don't care if they hang up, it's my flatmate overhearing me that I can't stand.",
+"other"
+],
+[
+"That I won't get the actual point across and I'll end up agreeing to an appointment time I can't even make, just to get off the phone.",
+"other"
+],
+[
+"It's the pity, really. That soft, slow voice people put on, like I'm a little kid.",
+"other"
+],
+[
+"Oh, I'd rather not get into it today, if that's all the same to you.",
+"skip"
+],
+[
+"I'm not really worried as such, I just want to get on and have a go.",
+"skip"
+],
+[
+"Can we just, um, can we leave that one? Just press on.",
+"skip"
+],
+[
+"Nothing, honestly. I've stopped minding what they think.",
+"skip"
+],
+[
+"Hash. I don't know how you say it, hash, pound, whatever, just skip it.",
+"skip"
+],
+[
+"I can't say there's anything in particular, not tonight anyway.",
+"skip"
+],
+[
+"I'm too knackered to think about it, love, next question.",
+"skip"
+],
+[
+"Sorry, could you say the second one again? I lost it.",
+"none"
+],
+[
+"Um... let me think... gosh, that's a hard one, isn't it...",
+"none"
+],
+[
+"Can I pick more than one, or does it have to be just the one?",
+"none"
+],
+[
+"Is this being recorded? Only I'd like to know before I say anything.",
+"none"
+],
+[
+"Well, it sort of depends who I'm ringing, doesn't it... hmm.",
+"none"
+],
+[
+"I don't know, it could be the name, it could be them hanging up, I keep going back and forth.",
+"none"
+],
+[
+"Hold on a sec, I've just got to shut the door.",
+"none"
+],
+[
+"What do you mean by impatient, like, do you mean if they actually say something?",
+"none"
+],
+[
+"Oh, blimey. Right. Give me a minute, the words aren't coming.",
+"none"
+],
+[
+"All of it, really. I don't even know why I rang, everything about phones just does me in.",
+"other"
+],
+[
+"Bit of both, the first two.",
+"other"
+],
+[
+"Name, every time.",
+"name"
+],
+[
+"The B at the start.",
+"name"
+],
+[
+"Not them hanging up, funnily enough.",
+"other"
+],
+[
+"Hash.",
+"skip"
+],
+[
+"Sorry, what was number two?",
+"none"
+],
+[
+"They'll get a bit short with me.",
+"impatient"
+],
+[
+"Huffing and sighing, mostly.",
+"impatient"
+],
+[
+"Getting stuck on 'Hello, it's...'",
+"name"
+],
+[
+"Click. Dial tone.",
+"hang_up"
+],
+[
+"Them thinking it's a prank call.",
+"other"
+],
+[
+"Not fussed, to be honest.",
+"skip"
+],
+[
+"Can you say those again?",
+"none"
+],
+[
+"Hmm, let me think.",
+"none"
+],
+[
+"One. No, wait, three.",
+"hang_up"
+],
+[
+"Three. Actually no, my name.",
+"name"
+],
+[
+"They won't hang up. They'll just sigh.",
+"impatient"
+],
+[
+"It's not that I won't be patient.",
+"none"
+],
+[
+"They'll finish my sentences for me.",
+"other"
+],
+[
+"Being laughed at.",
+"other"
+],
+[
+"I'd rather not say.",
+"skip"
+],
+[
+"Can't say they won't hang up.",
+"hang_up"
+],
+[
+"The line going dead on me.",
+"hang_up"
+],
+[
+"Patience isn't the issue. My name is.",
+"name"
+],
+[
+"Nothing, really. I'm all right.",
+"skip"
+],
+[
+"Is this being recorded?",
+"none"
+],
+[
+"Dunno. Could be any of them.",
+"none"
+],
+[
+"Them rushing me.",
+"impatient"
+],
+[
+"My surname. First name's fine.",
+"name"
+],
+[
+"Skip it.",
+"skip"
+],
+[
+"Last bloke put the phone down.",
+"hang_up"
+],
+[
+"That tone people get. Hurry up.",
+"impatient"
+],
+[
+"Forgetting what I rang about.",
+"other"
+],
+[
+"Not impatience. Pity.",
+"other"
+],
+[
+"Hanging up, I guess. No biggie.",
+"hang_up"
+],
+[
+"I never get hung up on, just rushed.",
+"impatient"
+],
+[
+"What do you mean by worried?",
+"none"
+],
+[
+"Pass.",
+"skip"
+],
+[
+"Can't see them waiting around.",
+"impatient"
+],
+[
+"Blocking on my own name, y'know.",
+"name"
+],
+[
+"Two, I reckon.",
+"name"
+],
+[
+"They'll think nobody's there and go.",
+"hang_up"
+],
+[
+"Honestly? Sounding stupid.",
+"other"
+],
+[
+"Uh, well, it's, hang on.",
+"none"
+],
+[
+"Not a worry in the world.",
+"skip"
+],
+[
+"Losing their patience with me.",
+"impatient"
+],
+[
+"Won't be able to say who's calling.",
+"name"
+],
+[
+"Getting passed round and starting over.",
+"other"
+],
+[
+"No, I'm good, next question.",
+"skip"
+],
+[
+"They won't not hang up.",
+"hang_up"
+],
+[
+"Um, the first... no, actually the second one.",
+"name"
+],
+[
+"Getting my n-, my name out. Yeah.",
+"name"
+],
+[
+"They'll get imp- impatient, I suppose.",
+"impatient"
+],
+[
+"It's not that they'll hang up, it's that they'll start sighing.",
+"impatient"
+],
+[
+"I used to think hanging up, but now it's more the name thing.",
+"name"
+],
+[
+"Two. No, wait. Three.",
+"hang_up"
+],
+[
+"Sorry, can you say them again?",
+"none"
+],
+[
+"Hmm, let me have a think.",
+"none"
+],
+[
+"I wouldn't say they won't hang up on me.",
+"hang_up"
+],
+[
+"Last week the bloke at the bank just put the phone down halfway through.",
+"hang_up"
+],
+[
+"My B's. I always block on my B's and my surname's Bradley.",
+"name"
+],
+[
+"Not the hanging up, I can live with that. It's the huffing.",
+"impatient"
+],
+[
+"Honestly? That they'll finish my sentences for me.",
+"other"
+],
+[
+"That they'll think it's a prank call and, you know, click.",
+"hang_up"
+],
+[
+"I don't, I don't really want to say.",
+"skip"
+],
+[
+"Can I, can I just pass on this one?",
+"skip"
+],
+[
+"Nothing really, I'm, I'm alright today.",
+"skip"
+],
+[
+"Is it okay if it's more than one?",
+"none"
+],
+[
+"Ooh, bit of all three, really. I can't pick.",
+"none"
+],
+[
+"That they'll laugh. Not hang up, just laugh.",
+"other"
+],
+[
+"They'll talk over me, like, hurry it along, you know?",
+"impatient"
+],
+[
+"I can say most things, just not who I am.",
+"name"
+],
+[
+"Probably that the line goes dead on me.",
+"hang_up"
+],
+[
+"It's not my name, weirdly. I've practised that loads. It's them getting fed up.",
+"impatient"
+],
+[
+"What do you mean by impatient, like rushing me?",
+"none"
+],
+[
+"Hash. Hash, please.",
+"skip"
+],
+[
+"I'm not not worried about them hanging up.",
+"hang_up"
+],
+[
+"When I ring the doctor's there's this long silence and nothing comes, not even who's calling.",
+"name"
+],
+[
+"They'll think I'm not there and cut me off.",
+"hang_up"
+],
+[
+"The, the, the middle one.",
+"name"
+],
+[
+"Uh, the last... sorry, not the last, the first.",
+"impatient"
+],
+[
+"That my voice'll do the thing and they'll ask if I'm drunk.",
+"other"
+],
+[
+"I'm more worried I'll just give up and hang up myself.",
+"other"
+],
+[
+"Y'all are gonna think this is dumb, but that they'll get short with me.",
+"impatient"
+],
+[
+"I guess that I'll be stuck on the first letter of who I am forever.",
+"name"
+],
+[
+"Rather not get into it, if that's all the same.",
+"skip"
+],
+[
+"Hang on, hang on, I'm thinking.",
+"none"
+],
+[
+"Three, I mean, they always do. Well, not always.",
+"hang_up"
+],
+[
+"That I'll use a fake name just 'cause it's easier to say.",
+"other"
+],
+[
+"My mum says they won't mind waiting, but I reckon they will mind.",
+"impatient"
+],
+[
+"Do I have to answer with a number?",
+"none"
+],
+[
+"Not being understood, more than anything.",
+"other"
+],
+[
+"Dunno. Maybe the, the name? Or them getting annoyed. I'm not sure.",
+"none"
+],
+[
+"You know that little 'hello? hello?' before they give up on you? That.",
+"hang_up"
+],
+[
+"Getting it out. My name, I mean, not the rest.",
+"name"
+],
+[
+"No worries here, mate, let's just crack on.",
+"skip"
+],
+[
+"It's the tapping. You can hear them tapping their pen, waiting.",
+"impatient"
+],
+[
+"Well it isn't number one, people are usually quite patient with me, it's number two.",
+"name"
+],
+[
+"That I'll be fine on here and then fall apart on the real call.",
+"other"
+],
+[
+"Er, can you skip the question? No, actually, it's two.",
+"name"
+]
+],
+"sure": [
+[
+"I'd say a solid seven.",
+"7"
+],
+[
+"Oh, probably eight-ish.",
+"8"
+],
+[
+"Er, six. No, wait, make it five.",
+"5"
+],
+[
+"Not quite ten, but nearly. Nine.",
+"9"
+],
+[
+"I wouldn't say it's a zero.",
+"none"
+],
+[
+"It's not unlikely, put it that way.",
+"none"
+],
+[
+"Seven or eight... go on, eight.",
+"8"
+],
+[
+"Ten. No doubt about it.",
+"10"
+],
+[
+"Not a ten, I'll tell you that much.",
+"none"
+],
+[
+"Honestly? Couldn't tell you.",
+"none"
+],
+[
+"What does zero mean again?",
+"none"
+],
+[
+"Sorry, is ten the sure one?",
+"10"
+],
+[
+"Well, my brother's doing the driving, and last time he forgot entirely, so...",
+"none"
+],
+[
+"Fifty-fifty, so five I suppose.",
+"5"
+],
+[
+"Half and half, really.",
+"5"
+],
+[
+"I'm not not sure... call it a seven.",
+"7"
+],
+[
+"Nine times out of ten these things fall through, so I'll say two.",
+"2"
+],
+[
+"Three. I mean, I'm certain it'll rain, but this? Three.",
+"3"
+],
+[
+"Zero chance, mate.",
+"0"
+],
+[
+"Not a chance in hell.",
+"0"
+],
+[
+"Oh, it's happening. Dead cert.",
+"10"
+],
+[
+"One hundred percent.",
+"10"
+],
+[
+"I'd put it at about a four, maybe a bit under.",
+"4"
+],
+[
+"Higher than five, anyway.",
+"none"
+],
+[
+"No higher than a three, I reckon.",
+"3"
+],
+[
+"Could go either way, to be honest.",
+"none"
+],
+[
+"Pretty sure. Like, pretty, pretty sure.",
+"none"
+],
+[
+"Yeah, no, definitely an eight.",
+"8"
+],
+[
+"No, yeah, I'm gonna go with six.",
+"6"
+],
+[
+"A week ago I'd have said nine, but now it's more like four.",
+"4"
+],
+[
+"I was going to say two. Actually, you know what, six.",
+"6"
+],
+[
+"Eight. Sorry, not eight, I meant h-h-three.",
+"3"
+],
+[
+"S-s-s-seven.",
+"7"
+],
+[
+"Um, f-four... four out of ten.",
+"4"
+],
+[
+"Can I get back to you on that?",
+"none"
+],
+[
+"How sure are you?",
+"none"
+],
+[
+"Ten minus a smidge. Let's say nine.",
+"9"
+],
+[
+"Well it's not nothing.",
+"none"
+],
+[
+"I haven't got the foggiest.",
+"none"
+],
+[
+"Knock on wood, I'd go nine.",
+"9"
+],
+[
+"Somewhere between two and three, so two.",
+"2"
+],
+[
+"Hmm, one. And that's me being generous.",
+"1"
+],
+[
+"One sec, let me think.",
+"none"
+],
+[
+"I want to say ten but I've been burned before, so eight.",
+"8"
+],
+[
+"It's in the bag.",
+"none"
+],
+[
+"Couldn't be more certain if I tried.",
+"10"
+],
+[
+"I can't say I'm not doubtful.",
+"none"
+],
+[
+"Meh. Five-ish, I guess.",
+"5"
+],
+[
+"For me? A big fat nought.",
+"0"
+],
+[
+"My gut says yes but my head says don't hold your breath.",
+"none"
+],
+[
+"Oh, um... I suppose I'd say about a six, if I'm honest.",
+"6"
+],
+[
+"I mean, I'd love to say ten, but, you know, the way my week's gone... probably three.",
+"3"
+],
+[
+"Not very, love. Two, maybe.",
+"2"
+],
+[
+"It's not impossible.",
+"none"
+],
+[
+"I wouldn't say it's unlikely... call it a seven.",
+"7"
+],
+[
+"Er, eight. No, wait, no. Five. Yeah, five.",
+"5"
+],
+[
+"Well, nothing ever goes right for me, does it? So one.",
+"1"
+],
+[
+"I'm not a hundred percent, put it that way.",
+"none"
+],
+[
+"Could you, um, could you say the question again? I lost the thread.",
+"none"
+],
+[
+"Is ten the certain one? Right, okay, then... then nine.",
+"9"
+],
+[
+"Honestly I haven't got a clue, I keep going back and forth.",
+"none"
+],
+[
+"Zero chance. Well... no, that's me being dramatic. One.",
+"1"
+],
+[
+"Seven or eight, I guess. Let's go with seven.",
+"7"
+],
+[
+"Last time I tried ringing the dentist I hung up before they answered, so, I don't know what that tells you.",
+"none"
+],
+[
+"Ten out of ten it won't, that's how I feel, so I suppose that makes it a zero on your question.",
+"0"
+],
+[
+"I'd have said nine yesterday. Today it's more like a four.",
+"4"
+],
+[
+"Halfway. Right down the middle.",
+"5"
+],
+[
+"Um, f-f... f-four. Four.",
+"4"
+],
+[
+"One minute I think it will and the next I don't.",
+"none"
+],
+[
+"I can't see it not happening, really. Nine.",
+"9"
+],
+[
+"Oh gosh. Do I have to pick a number?",
+"none"
+],
+[
+"Pretty sure, like, I don't know, I guess an eight?",
+"8"
+],
+[
+"I'd not put money on it.",
+"none"
+],
+[
+"There's no way it's a ten, I can tell you that much.",
+"none"
+],
+[
+"Not zero. I'll give it that. Not zero.",
+"none"
+],
+[
+"My mum says it'll be fine. She always says that. Me, I'd go three.",
+"3"
+],
+[
+"You know what, I've had a rubbish day and I just can't think about it.",
+"none"
+],
+[
+"Sorry, sorry, I'm... it's a s-six. Six.",
+"6"
+],
+[
+"Somewhere between nought and not much. Say two.",
+"2"
+],
+[
+"Nought. Absolutely nought.",
+"0"
+],
+[
+"Like, a solid five and a half... no, you want whole ones, so six.",
+"6"
+],
+[
+"I want to say two but that's the anxiety talking, so I'm gonna say five.",
+"5"
+],
+[
+"What do other people usually say?",
+"none"
+],
+[
+"Maybe it will, maybe it won't, I've stopped guessing to be honest.",
+"none"
+],
+[
+"Fifty-fifty, I reckon.",
+"5"
+],
+[
+"I'm dead certain. Ten. Which is a first for me.",
+"10"
+],
+[
+"Less than I was. That's all I've got.",
+"none"
+],
+[
+"If you'd asked me this morning, but no, look, it's a three now.",
+"3"
+],
+[
+"I dunno, man, like, one outta ten? It's just not gonna happen for me.",
+"1"
+],
+[
+"Hmm. Higher than a five but I wouldn't go as far as eight. Seven, then.",
+"7"
+],
+[
+"It's a no from me. I mean the number, um, I can't really put one on it.",
+"none"
+],
+[
+"Eight... ish. Yeah, leave it at eight.",
+"8"
+],
+[
+"Well, I've got two kids and three jobs, so who's to say.",
+"none"
+],
+[
+"Not no, not yes. Sort of stuck in the middle there, so five, I suppose.",
+"5"
+],
+[
+"I'm not not sure. Like, I'm fairly sure. Eight.",
+"8"
+],
+[
+"Can I come back to that one? I'm a bit wound up.",
+"none"
+],
+[
+"I was gonna say zero but that's not fair on myself. Two.",
+"2"
+],
+[
+"Quietly confident, shall we say. Which for me is about a six.",
+"6"
+],
+[
+"One of those things you can't really know, isn't it.",
+"none"
+],
+[
+"Ten. No, hang on, that's daft, nothing's ten. Nine.",
+"9"
+],
+[
+"Call it a seven.",
+"7"
+],
+[
+"Six, maybe.",
+"6"
+],
+[
+"I'd say eight out of ten.",
+"8"
+],
+[
+"Not ten, but nine.",
+"9"
+],
+[
+"Probably a five.",
+"5"
+],
+[
+"Seven or eight. Eight.",
+"8"
+],
+[
+"No, wait, four. Not six.",
+"4"
+],
+[
+"Three, if I'm honest.",
+"3"
+],
+[
+"Can't see it happening. Zero.",
+"0"
+],
+[
+"Dead certain.",
+"10"
+],
+[
+"Hundred percent.",
+"10"
+],
+[
+"Not a chance.",
+"0"
+],
+[
+"Fifty-fifty.",
+"5"
+],
+[
+"Halfway, I reckon.",
+"5"
+],
+[
+"Nine times out of ten.",
+"9"
+],
+[
+"Eighty percent, roughly.",
+"8"
+],
+[
+"One. And that's generous.",
+"1"
+],
+[
+"Two, tops.",
+"2"
+],
+[
+"At least a six.",
+"6"
+],
+[
+"Ten minus three.",
+"7"
+],
+[
+"Just shy of ten.",
+"9"
+],
+[
+"One notch below certain.",
+"9"
+],
+[
+"Nine. No, scrap that, seven.",
+"7"
+],
+[
+"I said three, make it two.",
+"2"
+],
+[
+"Not zero. Say two.",
+"2"
+],
+[
+"I wouldn't say no to eight.",
+"8"
+],
+[
+"Not unlikely. Seven-ish.",
+"7"
+],
+[
+"Certainly not certain. Six.",
+"6"
+],
+[
+"Doubtful, so a three.",
+"3"
+],
+[
+"Pretty sure. Eight.",
+"8"
+],
+[
+"No doubt about it, ten.",
+"10"
+],
+[
+"Zero doubt. Ten.",
+"10"
+],
+[
+"Zero. Nil. Nada.",
+"0"
+],
+[
+"Somewhere around four.",
+"4"
+],
+[
+"Four for me.",
+"4"
+],
+[
+"For sure, one hundred percent.",
+"10"
+],
+[
+"Couldn't tell you.",
+"none"
+],
+[
+"Depends who's asking.",
+"none"
+],
+[
+"Ten being certain, is it?",
+"none"
+],
+[
+"Sorry, sure about what exactly?",
+"none"
+],
+[
+"Ask me after Tuesday.",
+"none"
+],
+[
+"I've changed my mind twice already.",
+"none"
+],
+[
+"Fairly confident, I suppose.",
+"none"
+],
+[
+"Not very.",
+"none"
+],
+[
+"More likely than not.",
+"none"
+],
+[
+"I wouldn't bet against it.",
+"none"
+],
+[
+"One of those things, really.",
+"none"
+],
+[
+"Can you repeat the question?",
+"none"
+],
+[
+"My sister reckons it will.",
+"none"
+],
+[
+"Higher than yesterday.",
+"none"
+],
+[
+"Er, s- seven. Seven, I'd say.",
+"7"
+],
+[
+"I'd say f- five, no, wait, six.",
+"6"
+],
+[
+"Th- th- that's a tough one. Can I come back to it?",
+"none"
+],
+[
+"Not not very. Maybe a two.",
+"2"
+],
+[
+"It's, it's, it's not impossible. I just, I couldn't put a number on it.",
+"none"
+],
+[
+"Nine. Well, n- no. No, eight, because of the trains.",
+"8"
+],
+[
+"I was gonna say ten but, um, I'd be lying, so... call it seven.",
+"7"
+],
+[
+"Oh, I wouldn't bet the house on it.",
+"none"
+],
+[
+"Sorry, s- sorry, do you mean ten is it's definitely happening?",
+"none"
+],
+[
+"Put me down for a th- a th- a three.",
+"3"
+],
+[
+"I'm not not sure. Like, eight-ish.",
+"8"
+],
+[
+"Zero doubt. It's, it's happening. Ten.",
+"10"
+],
+[
+"Ten? No. No chance. Zero.",
+"0"
+],
+[
+"Well my sister said she'd drive me, b- but she's said that before, so I dunno.",
+"none"
+],
+[
+"Four. Or, or, or five. Go with four.",
+"4"
+],
+[
+"I can't say I'm a hundred percent, so, so nine.",
+"9"
+],
+[
+"Mm, b- b- better than even. Six.",
+"6"
+],
+[
+"Half and half, really.",
+"5"
+],
+[
+"Fifty f- fifty, innit.",
+"5"
+],
+[
+"One. And I'm being g- generous.",
+"1"
+],
+[
+"If you'd asked me yesterday, nine. Today it's more like, like three.",
+"3"
+],
+[
+"It's not a ten, I'll tell you that much.",
+"none"
+],
+[
+"Seven out of, out of t- ten.",
+"7"
+],
+[
+"Eight or, eight or nine... yeah, nine.",
+"9"
+],
+[
+"I'm c- certain it won't.",
+"0"
+],
+[
+"Pretty sure, like, pretty, pretty sure.",
+"none"
+],
+[
+"Honestly? I haven't the f- foggiest.",
+"none"
+],
+[
+"N- not a cat in hell's chance.",
+"0"
+],
+[
+"It's dead cert, mate. A, a, a ten.",
+"10"
+],
+[
+"Can I say s- s- ... the one after five?",
+"6"
+],
+[
+"I keep wanting to say two but it comes out, t- t- two. There we go.",
+"2"
+],
+[
+"Three. Sorry, I meant, I meant eight, I had it backwards.",
+"8"
+],
+[
+"Um, what did I say last time?",
+"none"
+],
+[
+"I'd, I'd, I'd rather not guess.",
+"none"
+],
+[
+"Not quite a ten. One off.",
+"9"
+],
+[
+"Somewhere in the m- middle, bang in the middle.",
+"5"
+],
+[
+"Seven. Actually, scratch that, I've no idea.",
+"none"
+],
+[
+"I don't see why it wouldn't, so, y'know, a solid eight.",
+"8"
+],
+[
+"It's never gonna, well, never say never. One.",
+"1"
+],
+[
+"W- w- one hundred percent.",
+"10"
+],
+[
+"Hmm. Lower than I'd like. F- four.",
+"4"
+],
+[
+"Can't complain, it's looking, it's looking good.",
+"none"
+],
+[
+"For, for, for sure. Well, for nine sure.",
+"9"
+],
+[
+"I'd give it a s- a s- a strong six, maybe pushing s- seven, but six.",
+"6"
+],
+[
+"To be honest I'm, I'm in two minds.",
+"none"
+],
+[
+"No, no, I'm not saying zero. Just, just low.",
+"none"
+],
+[
+"Nought. Sorry. Nowt. It's off.",
+"0"
+],
+[
+"Uh, ten minus, minus three?",
+"7"
+],
+[
+"I want to say ten, I really d- do, but no, five.",
+"5"
+],
+[
+"How sure are you? S- sorry, I'm just repeating it to get started.",
+"none"
+]
+],
+"happened": [
+[
+"No, they stayed on right to the end.",
+"no"
+],
+[
+"Yeah, about halfway through. Just went dead.",
+"yes"
+],
+[
+"Not this time, no.",
+"no"
+],
+[
+"Well, they didn't not hang up... I heard the click.",
+"yes"
+],
+[
+"Sort of. They didn't put the phone down, but I could tell they wanted to.",
+"partly"
+],
+[
+"No, wait, actually yes, at the very end, before I'd finished.",
+"yes"
+],
+[
+"Yes, well, no. No, they didn't. I hung up first.",
+"no"
+],
+[
+"They let me finish. Every word.",
+"no"
+],
+[
+"I didn't even get my name out before the line went.",
+"yes"
+],
+[
+"Can you hang on, what counts? Like if they cut me off but stayed on the line?",
+"none"
+],
+[
+"Nah, you're all right, they waited.",
+"no"
+],
+[
+"Surprisingly not.",
+"no"
+],
+[
+"Course they did.",
+"yes"
+],
+[
+"I mean, I wouldn't say they didn't.",
+"yes"
+],
+[
+"Not exactly. There was a long sigh and then they said they had to go, but they did say bye.",
+"partly"
+],
+[
+"Halfway there, I'd say.",
+"partly"
+],
+[
+"I kept waiting for it and it never came.",
+"no"
+],
+[
+"So I got stuck on the B in booking, and there was this silence, and then she just said take your time.",
+"no"
+],
+[
+"So I was blocking on my address and next thing I know there's that beeping tone.",
+"yes"
+],
+[
+"Hmm. I don't really know, to be honest.",
+"none"
+],
+[
+"Could you say the question again?",
+"none"
+],
+[
+"It was fine, yeah, they didn't hang up.",
+"no"
+],
+[
+"Yeah no, they were lovely.",
+"no"
+],
+[
+"No yeah, they totally did.",
+"yes"
+],
+[
+"Thankfully my fears were unfounded.",
+"no"
+],
+[
+"Exactly what I said would happen, happened.",
+"yes"
+],
+[
+"The line cut out but I think that was my signal, not them.",
+"no"
+],
+[
+"They started to, I think, and then came back when I got the word out.",
+"partly"
+],
+[
+"Let's just say it was a short call, and not because I was done.",
+"yes"
+],
+[
+"Nobody hung up on anybody.",
+"no"
+],
+[
+"I wouldn't call it hanging up. More like talking over me and wrapping it up quick.",
+"partly"
+],
+[
+"Ugh. Yep.",
+"yes"
+],
+[
+"Not even close.",
+"no"
+],
+[
+"Pretty much, they said wrong number and that was that before I could explain.",
+"yes"
+],
+[
+"I'm not sure if they hung up or if it just dropped.",
+"none"
+],
+[
+"Can I have another go?",
+"none"
+],
+[
+"Gosh, my heart's still going.",
+"none"
+],
+[
+"They didn't, which I can't quite believe.",
+"no"
+],
+[
+"Kind of yes and kind of no.",
+"partly"
+],
+[
+"I was sure they would. They didn't.",
+"no"
+],
+[
+"I thought they had, it went so quiet, but they were just listening.",
+"no"
+],
+[
+"Twice! Well, once, the second time was me.",
+"yes"
+],
+[
+"Mm, not quite. They put me on hold and I wasn't sure they'd come back, but they did, then rushed me off.",
+"partly"
+],
+[
+"Do you think they would have if I'd carried on longer?",
+"none"
+],
+[
+"It did, I'm afraid.",
+"yes"
+],
+[
+"Didn't happen, though I nearly hung up myself.",
+"no"
+],
+[
+"Er, a bit? They said they'd ring back and just went.",
+"partly"
+],
+[
+"Never mind that, I said my whole order without avoiding a single word!",
+"none"
+],
+[
+"Can't say they did.",
+"no"
+],
+[
+"Right up until the last sentence they were patient, and then, click, so close.",
+"yes"
+],
+[
+"Um, well, no. No, they stayed on. I kept waiting for the click and it just, it never came, you know?",
+"no"
+],
+[
+"I mean... they were still there when I finished. So.",
+"no"
+],
+[
+"Sort of. They didn't put the phone down, but I could hear them sighing, and it felt like they'd gone already, if that makes sense.",
+"partly"
+],
+[
+"Yeah. Yeah, they did. Halfway through my name, which is, well, that's the one I always get stuck on.",
+"yes"
+],
+[
+"Can I be honest, I don't really know what I'm meant to say. Is this about the call just now?",
+"none"
+],
+[
+"It didn't not happen, let's put it that way.",
+"yes"
+],
+[
+"Not this time. Not that I'm expecting that to last, mind.",
+"no"
+],
+[
+"I thought it had, there was this long silence and I went, right, that's it, they've gone, but then they said \"take your time\". So no, actually.",
+"no"
+],
+[
+"Oh, I don't know. I really don't. It's all a bit of a blur, to be honest with you.",
+"none"
+],
+[
+"Well, they let me get to the end. Took me ages. Ages. But they let me.",
+"no"
+],
+[
+"No, wait, actually, yes. Yes. I was going to say it went fine but they did cut me off before the end, didn't they.",
+"yes"
+],
+[
+"Yes, I was so sure they would, and... no. No, they didn't.",
+"no"
+],
+[
+"Kind of half and half? They said they had to go, but they waited for me to finish the sentence first.",
+"partly"
+],
+[
+"I blocked on the B for what felt like a full minute, and when I finally got it out there was just the dial tone. So there you go.",
+"yes"
+],
+[
+"Hmm. Can you ask me that again? I wasn't, sorry, I was still thinking about the call.",
+"none"
+],
+[
+"I wouldn't say they hung up exactly. More like they hurried me off the phone as quick as they politely could.",
+"partly"
+],
+[
+"They didn't, no. I'm still a bit shaky though, I don't know why, it went alright.",
+"no"
+],
+[
+"Same as always, isn't it. Click. Gone.",
+"yes"
+],
+[
+"Nobody hung up on me. I suppose that's something. Doesn't feel like much of a something today.",
+"no"
+],
+[
+"You know, my dad used to just walk out of the room when I got stuck, and I was sat there thinking about that the whole time, and this person, they just... waited.",
+"no"
+],
+[
+"Er, not exactly, no, well, a little bit. They started to say goodbye over me and then stopped themselves.",
+"partly"
+],
+[
+"I'd rather not talk about it right now, if that's okay.",
+"none"
+],
+[
+"Pretty much, yeah. I didn't even get to the question.",
+"yes"
+],
+[
+"I can't say they didn't, because they did.",
+"yes"
+],
+[
+"It wasn't as bad as I'd built it up to be. They never hung up or anything like that.",
+"no"
+],
+[
+"Does it count if the line went dead but it might've been my signal? I honestly couldn't tell you.",
+"none"
+],
+[
+"Fine. I mean, not fine fine. But they were on the line right to the bitter end, poor sod.",
+"no"
+],
+[
+"Gosh, um, I was going to say no, because they said goodbye and everything, but they said it while I was still mid-word, so... yeah, I reckon they did.",
+"yes"
+],
+[
+"Partway, I guess? Like, the first time I rang through they hung up, and then on the second go they stuck with me.",
+"partly"
+],
+[
+"Yep. Great. Exactly what I wanted. Love that for me.",
+"yes"
+],
+[
+"No no no, it was fine, they were really patient, it's me that wanted to hang up.",
+"no"
+],
+[
+"I was the one who put the phone down in the end. I just couldn't, I couldn't carry on. They were still there.",
+"no"
+],
+[
+"Yes, well, I did all my breathing and everything and I still couldn't get it out, and I don't know what the point is sometimes.",
+"none"
+],
+[
+"Hang on, did they? I thought you'd be able to tell me that.",
+"none"
+],
+[
+"I'm afraid so.",
+"yes"
+],
+[
+"Never even came close, if I'm truthful. I'm a bit surprised, actually.",
+"no"
+],
+[
+"They stayed, but they kept finishing my words for me, which is nearly worse. But no, no hanging up.",
+"no"
+],
+[
+"Ish. It's hard to say they hung up when they said they'd ring back, but they haven't got my number, have they, so.",
+"partly"
+],
+[
+"Well I didn't hear a goodbye. I heard a sort of, um, a huff, and then nothing.",
+"yes"
+],
+[
+"Oh it happened alright. Not straight away, they gave it about ten seconds, and then that was me.",
+"yes"
+],
+[
+"I don't think so? No. No, they can't have, because I remember saying cheers and them saying cheers back.",
+"no"
+],
+[
+"Um. Sorry. Give me a second. It's just been a long week.",
+"none"
+],
+[
+"Not completely. They went quiet and sort of checked out, but the line stayed open.",
+"partly"
+],
+[
+"You'd think I'd be pleased, wouldn't you, that they didn't, but I just keep hearing myself.",
+"no"
+],
+[
+"Yeah, no, they didn't. Y'all can cross that one off, I guess.",
+"no"
+],
+[
+"No such luck. I mean, no such luck for me, they were gone before I got past hello.",
+"yes"
+],
+[
+"I guess you could say I didn't get to say goodbye.",
+"yes"
+],
+[
+"Honestly, what's the point of asking? It's only practice, a real person wouldn't have waited like that.",
+"no"
+],
+[
+"Little bit of both, really. I'm not sure whether they hung up or I'd just finished and they thought that was it.",
+"partly"
+],
+[
+"I keep going back and forth on it. Maybe? I really couldn't say one way or the other.",
+"none"
+],
+[
+"No, they stayed on.",
+"no"
+],
+[
+"Yeah, hung up.",
+"yes"
+],
+[
+"Sort of.",
+"partly"
+],
+[
+"Nope, not once.",
+"no"
+],
+[
+"They didn't, actually.",
+"no"
+],
+[
+"Afraid so.",
+"yes"
+],
+[
+"Not quite, but nearly.",
+"partly"
+],
+[
+"Can't say they did.",
+"no"
+],
+[
+"Well, they didn't not.",
+"yes"
+],
+[
+"Line went dead halfway.",
+"yes"
+],
+[
+"Heard me out.",
+"no"
+],
+[
+"Stayed till the end.",
+"no"
+],
+[
+"Cut me off mid-word.",
+"yes"
+],
+[
+"Hung on, fair play.",
+"no"
+],
+[
+"Bit of both, really.",
+"partly"
+],
+[
+"Yes and no.",
+"partly"
+],
+[
+"Click. Gone.",
+"yes"
+],
+[
+"Never happened.",
+"no"
+],
+[
+"Not this time.",
+"no"
+],
+[
+"Sure did.",
+"yes"
+],
+[
+"Didn't hang up, just rushed me.",
+"partly"
+],
+[
+"No, wait, yes they did.",
+"yes"
+],
+[
+"Yeah... no, they didn't.",
+"no"
+],
+[
+"Almost did. Didn't.",
+"no"
+],
+[
+"Pretty much, yeah.",
+"yes"
+],
+[
+"Wasn't as bad as that.",
+"no"
+],
+[
+"They waited.",
+"no"
+],
+[
+"Got the dial tone.",
+"yes"
+],
+[
+"Couldn't tell you.",
+"none"
+],
+[
+"What counts as hanging up?",
+"none"
+],
+[
+"Can I go again?",
+"none"
+],
+[
+"Hmm. Let me think.",
+"none"
+],
+[
+"Was that a real person?",
+"none"
+],
+[
+"Ask me later.",
+"none"
+],
+[
+"My tea's gone cold.",
+"none"
+],
+[
+"Sorry, say that again?",
+"none"
+],
+[
+"Not sure, to be honest.",
+"none"
+],
+[
+"Kind of, at the end.",
+"partly"
+],
+[
+"They hung up, then rang back.",
+"partly"
+],
+[
+"Quite patient, actually.",
+"no"
+],
+[
+"No such luck, they bailed.",
+"yes"
+],
+[
+"Wouldn't say no.",
+"yes"
+],
+[
+"Hardly. They were lovely.",
+"no"
+],
+[
+"Yep, before I'd finished my name.",
+"yes"
+],
+[
+"Halfway there, I'd say.",
+"partly"
+],
+[
+"Not exactly hung up, just drifted.",
+"partly"
+],
+[
+"Nah, you're alright, they stuck around.",
+"no"
+],
+[
+"I wouldn't say they didn't.",
+"yes"
+],
+[
+"Same as always, gone.",
+"yes"
+],
+[
+"No, I hung up first.",
+"no"
+],
+[
+"No, they didn't, they stayed right till the end.",
+"no"
+],
+[
+"Um, n- no. No, they didn't.",
+"no"
+],
+[
+"Yeah... yeah, they did, about halfway through.",
+"yes"
+],
+[
+"I thought they were going to, but, but they didn't.",
+"no"
+],
+[
+"They didn't not hang up, put it that way.",
+"yes"
+],
+[
+"Well, sort of. They didn't hang up but they, they talked over me and I thought that was it.",
+"partly"
+],
+[
+"No, wait, actually yes, the line went dead when I was on my name.",
+"yes"
+],
+[
+"Yes, I mean no, sorry, no, they waited.",
+"no"
+],
+[
+"Not this time.",
+"no"
+],
+[
+"Can you, can you say the question again?",
+"none"
+],
+[
+"I, I don't really know what to say to that.",
+"none"
+],
+[
+"They let me finish. Every word.",
+"no"
+],
+[
+"Click. Gone. Before I'd got the second word out.",
+"yes"
+],
+[
+"I blocked on the B for ages and they just, they just sat there waiting, which was lovely really.",
+"no"
+],
+[
+"Halfway there, I suppose. They started to say goodbye while I was still going, then stopped themselves.",
+"partly"
+],
+[
+"I wouldn't say they didn't.",
+"yes"
+],
+[
+"It wasn't as bad as all that. They stayed on.",
+"no"
+],
+[
+"Do you mean on that call, or, or the ones I've had at work?",
+"none"
+],
+[
+"Hmm. Yes and no.",
+"partly"
+],
+[
+"'Fraid so.",
+"yes"
+],
+[
+"You know what, I was so sure, and then they asked me to take my time.",
+"no"
+],
+[
+"They, they, they did, yeah.",
+"yes"
+],
+[
+"Not exactly. They didn't put the phone down but they sort of gave up on me, went all 'right, okay, bye then' before I'd finished.",
+"partly"
+],
+[
+"Nah, you're alright, they hung on.",
+"no"
+],
+[
+"Hang on, let me think. No. No, they never.",
+"no"
+],
+[
+"Sure did.",
+"yes"
+],
+[
+"Never even came close.",
+"no"
+],
+[
+"I'm not sure, it went quiet and I couldn't tell if they'd gone or if they were just waiting, and then I ended it myself.",
+"none"
+],
+[
+"Well, someone hung up, but it was me.",
+"no"
+],
+[
+"Yes, I got through the whole thing without them hanging up.",
+"no"
+],
+[
+"No surprise there, down went the phone.",
+"yes"
+],
+[
+"Exactly what I said would happen, happened.",
+"yes"
+],
+[
+"I was wrong, wasn't I?",
+"no"
+],
+[
+"Kind of? They put me on hold in the middle of a sentence and came back a bit later.",
+"partly"
+],
+[
+"Does it count if they cut me off but then rang straight back?",
+"partly"
+],
+[
+"Oh, I'd rather not, can we just go on to the next one?",
+"none"
+],
+[
+"My mouth went dry and I kept restarting, and by the third go there was just the dial tone.",
+"yes"
+],
+[
+"Nope, I mean, they sighed, they sighed a lot, but no.",
+"no"
+],
+[
+"Yeah, no, they were fine.",
+"no"
+],
+[
+"No, yeah, they did. They did.",
+"yes"
+],
+[
+"Nothing of the sort, they were dead patient.",
+"no"
+],
+[
+"I can't say they did.",
+"no"
+],
+[
+"Can't say they didn't.",
+"yes"
+],
+[
+"Er, a bit. Like, they didn't, but they rushed me off.",
+"partly"
+],
+[
+"I don't, I can't decide. Maybe? I'm still a bit shaky.",
+"none"
+],
+[
+"Thankfully not, though I nearly did.",
+"no"
+],
+[
+"At first I thought yes, but, no, it was just the line cutting out for a second, they were still there.",
+"no"
+],
+[
+"It did, it did happen, not straight away mind you, but it did.",
+"yes"
+],
+[
+"Sorry, what was it I said I was scared of?",
+"none"
+],
+[
+"Not all the way. I mean they went to, and then they didn't, and then they were a bit short with me, so, so somewhere in the middle.",
+"partly"
+]
+],
+"said_it": [
+[
+"yeah I did, took me a while but I got there",
+"yes"
+],
+[
+"I did, yeah",
+"yes"
+],
+[
+"not quite, no",
+"no"
+],
+[
+"well I didn't not say it",
+"yes"
+],
+[
+"I wouldn't say I didn't",
+"yes"
+],
+[
+"can't say I did, to be honest",
+"no"
+],
+[
+"no, wait, actually yes, I did get it out in the end",
+"yes"
+],
+[
+"yes, well, no, not really. I bottled it",
+"no"
+],
+[
+"I asked for a table for two when I wanted four, and just left it",
+"no"
+],
+[
+"got the whole lot out, blocks and all",
+"yes"
+],
+[
+"I swapped the word for an easier one and it wasn't what I meant",
+"no"
+],
+[
+"more or less, yeah",
+"yes"
+],
+[
+"not a sausage",
+"no"
+],
+[
+"nope, chickened out",
+"no"
+],
+[
+"I didn't hang up, and I said every bit of it",
+"yes"
+],
+[
+"no problem at all, said exactly what I wanted",
+"yes"
+],
+[
+"yes I was going to but then they cut me off and I never did",
+"no"
+],
+[
+"does it count if they finished my sentence for me?",
+"none"
+],
+[
+"what do you mean, like the exact words?",
+"none"
+],
+[
+"hmm, hard to say",
+"none"
+],
+[
+"I'm in two minds about it",
+"none"
+],
+[
+"sorry, can you say that again?",
+"none"
+],
+[
+"one for yes, was it?",
+"none"
+],
+[
+"one",
+"yes"
+],
+[
+"two",
+"no"
+],
+[
+"uh, two, I think. Yeah, two",
+"no"
+],
+[
+"two... no, sorry, one",
+"yes"
+],
+[
+"I'd have to think about that",
+"none"
+],
+[
+"half and half really",
+"none"
+],
+[
+"you know what, I actually bloody did",
+"yes"
+],
+[
+"I totally did, dude",
+"yes"
+],
+[
+"nah, I kinda punted",
+"no"
+],
+[
+"I mean, I ordered the pizza, pepperoni and everything, even though I blocked on the P for ages",
+"yes"
+],
+[
+"she kept talking over me and in the end I just said thanks and put the phone down",
+"no"
+],
+[
+"the appointment's booked for Tuesday, which is what I was after",
+"yes"
+],
+[
+"I only got as far as my name",
+"no"
+],
+[
+"never thought I would, but I did",
+"yes"
+],
+[
+"I thought I had but looking back, no",
+"no"
+],
+[
+"it wasn't pretty but the message got across",
+"yes"
+],
+[
+"I wish I could say yes",
+"no"
+],
+[
+"not gonna lie, I didn't",
+"no"
+],
+[
+"did I ever!",
+"yes"
+],
+[
+"no word of a lie, I said the lot",
+"yes"
+],
+[
+"yeah no, I didn't",
+"no"
+],
+[
+"no yeah, I totally got it in",
+"yes"
+],
+[
+"can we do the call again?",
+"none"
+],
+[
+"my heart's still going, give me a sec",
+"none"
+],
+[
+"that was harder than last week",
+"none"
+],
+[
+"not the way I'd planned it, but yes, I asked for my refund",
+"yes"
+],
+[
+"I left out the main thing, the bit about the money",
+"no"
+],
+[
+"Well, sort of, I mean I got there in the end, the appointment's booked, so yeah.",
+"yes"
+],
+[
+"No. No, I just... I hung up before I got to it.",
+"no"
+],
+[
+"I wouldn't say I didn't.",
+"yes"
+],
+[
+"Um, not really, if I'm honest with you.",
+"no"
+],
+[
+"I rang about the boiler and she was so quick, talking over me, and I ended up just saying thanks and putting the phone down.",
+"no"
+],
+[
+"It took me ages, God, ages, but every bit of it came out.",
+"yes"
+],
+[
+"Oh, I don't know. Some of it? I can't tell whether that counts.",
+"none"
+],
+[
+"What do you mean, like, the exact words I'd planned?",
+"none"
+],
+[
+"I said something. It wasn't what I rang for, though.",
+"no"
+],
+[
+"No, wait, actually, yes, I did, I asked about the refund right at the end.",
+"yes"
+],
+[
+"Yeah, I was going to, I really was, and then I just bottled it.",
+"no"
+],
+[
+"Not gonna lie, I swapped the word I wanted for a different one and then the whole thing turned into something else and I never got back to it.",
+"no"
+],
+[
+"Can we just leave it for a minute? I'm knackered.",
+"none"
+],
+[
+"Nothing I wanted to say got left out, I suppose.",
+"yes"
+],
+[
+"Hardly. I got my name out and that was about the lot.",
+"no"
+],
+[
+"Yes... well, no. No, I didn't. I told myself I did.",
+"no"
+],
+[
+"I stammered the whole way through, it was horrible, but I did ask for the prescription.",
+"yes"
+],
+[
+"He finished my sentence for me and got it wrong and I just went, yep, that's it.",
+"no"
+],
+[
+"Is that one for yes? I can never remember which way round it is.",
+"none"
+],
+[
+"Two.",
+"no"
+],
+[
+"One, I think. Yeah. One.",
+"yes"
+],
+[
+"Er, one. No, sorry, two, it's two.",
+"no"
+],
+[
+"I'd love to say one.",
+"no"
+],
+[
+"Not two, anyway.",
+"yes"
+],
+[
+"Do you know, for once in my life, I actually did.",
+"yes"
+],
+[
+"Didn't not say it. Took me about four goes.",
+"yes"
+],
+[
+"I mean... does it count if my mum had to take the phone off me?",
+"none"
+],
+[
+"My partner ended up saying it while I stood there like a lemon.",
+"no"
+],
+[
+"Kind of gave up halfway, you know, like I always do.",
+"no"
+],
+[
+"No bother at all, honestly, which surprised me, I asked for the table for Friday and that was that.",
+"yes"
+],
+[
+"I'm not sure. It's all a bit of a blur, to be honest.",
+"none"
+],
+[
+"Pretty much, yeah, apart from the bit about the deposit, but that wasn't why I was calling.",
+"yes"
+],
+[
+"Everything except the one thing, the actual thing, the reason I picked up the phone.",
+"no"
+],
+[
+"I guess I did, not that it feels like much of a win today.",
+"yes"
+],
+[
+"I couldn't get the word out, so I spelled it, and she got it, so I suppose that's a yes.",
+"yes"
+],
+[
+"Ugh. Can you ask me something else?",
+"none"
+],
+[
+"Would've been nice.",
+"no"
+],
+[
+"No problem saying it in the end, it just came out.",
+"yes"
+],
+[
+"I never thought I would, but there you go.",
+"yes"
+],
+[
+"I chickened out and ordered the margherita. I don't even like margherita.",
+"no"
+],
+[
+"Well I rang, didn't I? That's something. But the thing itself, no.",
+"no"
+],
+[
+"Hang on, I'm still shaking a bit, give me a second.",
+"none"
+],
+[
+"Y-yeah. Yeah, I did. Sorry, I'm just a bit flat about it.",
+"yes"
+],
+[
+"I could say yes but I'd be kidding myself.",
+"no"
+],
+[
+"Honestly, you tell me, I haven't got a clue if they understood.",
+"none"
+],
+[
+"I said it, I don't think they heard it right, but I said it.",
+"yes"
+],
+[
+"Not as such. I sort of talked around it and hoped they'd guess.",
+"no"
+],
+[
+"Far from it, I'm afraid.",
+"no"
+],
+[
+"Half and half, really, I couldn't call it either way.",
+"none"
+],
+[
+"Believe it or not, nothing stopped me this time, not even the B in booking.",
+"yes"
+],
+[
+"I did, yeah.",
+"yes"
+],
+[
+"Got it sorted.",
+"yes"
+],
+[
+"Not a chance.",
+"no"
+],
+[
+"Bottled it.",
+"no"
+],
+[
+"Pretty much, yeah.",
+"yes"
+],
+[
+"Not quite.",
+"no"
+],
+[
+"Every last word.",
+"yes"
+],
+[
+"Hung up before I could.",
+"no"
+],
+[
+"Said my piece.",
+"yes"
+],
+[
+"Chickened out, honestly.",
+"no"
+],
+[
+"Wouldn't say I didn't.",
+"yes"
+],
+[
+"Can't say I did.",
+"no"
+],
+[
+"Not exactly how I planned, but yes.",
+"yes"
+],
+[
+"No, wait, I did actually.",
+"yes"
+],
+[
+"Yeah, well, no. Not really.",
+"no"
+],
+[
+"Booked for Tuesday at ten.",
+"yes"
+],
+[
+"Ordered something else instead.",
+"no"
+],
+[
+"No bother at all, said it.",
+"yes"
+],
+[
+"No problem, got it out.",
+"yes"
+],
+[
+"Yeah, no, didn't happen.",
+"no"
+],
+[
+"Nope, nailed it though... I mean yes.",
+"yes"
+],
+[
+"Sure, if hanging up counts.",
+"no"
+],
+[
+"Do you mean the appointment bit?",
+"none"
+],
+[
+"Hard to say, really.",
+"none"
+],
+[
+"Sort of half and half.",
+"none"
+],
+[
+"Can you repeat the question?",
+"none"
+],
+[
+"Mission accomplished.",
+"yes"
+],
+[
+"Swapped the word, but got there.",
+"yes"
+],
+[
+"Asked for Friday, chickened to Monday.",
+"no"
+],
+[
+"Didn't not say it.",
+"yes"
+],
+[
+"Never got that far.",
+"no"
+],
+[
+"Couldn't get the name out.",
+"no"
+],
+[
+"Managed it.",
+"yes"
+],
+[
+"One.",
+"yes"
+],
+[
+"Two, I'm afraid.",
+"no"
+],
+[
+"Uh, two. No, one.",
+"yes"
+],
+[
+"One... actually no, two.",
+"no"
+],
+[
+"They guessed it before I finished.",
+"none"
+],
+[
+"I wouldn't call that a yes.",
+"no"
+],
+[
+"Not half bad, I got there.",
+"yes"
+],
+[
+"Didn't bottle it this time.",
+"yes"
+],
+[
+"Only the first part.",
+"none"
+],
+[
+"Gave up on that one.",
+"no"
+],
+[
+"Sure did.",
+"yes"
+],
+[
+"Y'all bet I did.",
+"yes"
+],
+[
+"Nah, asked about opening hours instead.",
+"no"
+],
+[
+"Ask me tomorrow.",
+"none"
+],
+[
+"Took ages, but it's said.",
+"yes"
+],
+[
+"I meant to.",
+"no"
+],
+[
+"Does stammering through it count?",
+"none"
+],
+[
+"Yeah, I, I did, in the end.",
+"yes"
+],
+[
+"I d- I d- no. No, I hung up before I got to it.",
+"no"
+],
+[
+"Well, I got the appointment, so.",
+"yes"
+],
+[
+"Not the way I wanted to, but it came out.",
+"yes"
+],
+[
+"I wouldn't say I didn't.",
+"yes"
+],
+[
+"I bottled it, honestly.",
+"no"
+],
+[
+"No, wait, actually yes, I did ask about the refund.",
+"yes"
+],
+[
+"Yes, well, no. I said something else instead.",
+"no"
+],
+[
+"I ordered the plain one because I couldn't get the p- the pepperoni out.",
+"no"
+],
+[
+"Sort of half and half, I don't know.",
+"none"
+],
+[
+"Can you say the question again?",
+"none"
+],
+[
+"Not a sausage.",
+"no"
+],
+[
+"Every last word of it, took me ages though.",
+"yes"
+],
+[
+"No bother at all, got it all out.",
+"yes"
+],
+[
+"I chickened... no, I didn't chicken out, I said it.",
+"yes"
+],
+[
+"Do you mean the booking bit or the whole thing?",
+"none"
+],
+[
+"They finished my sentence for me and got it wrong, and I just went along with it.",
+"no"
+],
+[
+"It wasn't pretty, but yeah.",
+"yes"
+],
+[
+"I didn't not say it.",
+"yes"
+],
+[
+"Um, um, the thing is, she was so rushed, and I just said never mind.",
+"no"
+],
+[
+"Nope, I mean, I meant to, I had it right there.",
+"no"
+],
+[
+"Hmm. I'm not sure it counts.",
+"none"
+],
+[
+"I got there eventually.",
+"yes"
+],
+[
+"Only the first half, the important bit never came out.",
+"no"
+],
+[
+"Mm-hm, sure did.",
+"yes"
+],
+[
+"Uh-uh. Not today.",
+"no"
+],
+[
+"I was going to say no, but actually I did, didn't I? Yeah.",
+"yes"
+],
+[
+"Yes I was nervous, but I never actually asked.",
+"no"
+],
+[
+"No stopping me today, I said the lot.",
+"yes"
+],
+[
+"I swapped the word. I wanted Thursday and I said Friday because Friday's easier.",
+"no"
+],
+[
+"I, I, I don't really want to talk about it.",
+"none"
+],
+[
+"Pretty much, give or take a word.",
+"yes"
+],
+[
+"Nah, I totally blanked.",
+"no"
+],
+[
+"Let me think about that one.",
+"none"
+],
+[
+"Managed it!",
+"yes"
+],
+[
+"Couldn't get past the hello, love.",
+"no"
+],
+[
+"He put the phone down on me before I'd g- got it out.",
+"no"
+],
+[
+"Is it one for yes or two for yes?",
+"none"
+],
+[
+"Did I ever! Even added a question.",
+"yes"
+],
+[
+"I wish I could say I had.",
+"no"
+],
+[
+"Far from it.",
+"no"
+],
+[
+"One. No, two. Sorry, one, I meant one.",
+"yes"
+],
+[
+"Two, I'm afraid.",
+"no"
+],
+[
+"Ask me in a minute, I'm still shaking.",
+"none"
+],
+[
+"Can't say I did, no.",
+"no"
+],
+[
+"No word of a lie, I actually did it!",
+"yes"
+],
+[
+"I did ring, I did get through, but what I rang for... that stayed in my head.",
+"no"
+],
+[
+"No, no, it's fine, I said it, I said it.",
+"yes"
+],
+[
+"I mean, I could've done worse, I could've done better, who knows.",
+"none"
+],
+[
+"Y- y- well, not really, no.",
+"no"
+]
+],
+"offer": [
+[
+"Go on then.",
+"yes"
+],
+[
+"Yeah, why not, I've got ten minutes.",
+"yes"
+],
+[
+"Oh, I suppose I could give it another bash.",
+"yes"
+],
+[
+"I wouldn't say no.",
+"yes"
+],
+[
+"I'm not going to say no to that, am I?",
+"yes"
+],
+[
+"Sure, hit me with the busy one.",
+"yes"
+],
+[
+"Might as well while I'm here.",
+"yes"
+],
+[
+"No, wait, actually yeah, let's do it.",
+"yes"
+],
+[
+"I was going to stop, but go ahead, one more.",
+"yes"
+],
+[
+"Don't stop now, I'm just warming up.",
+"yes"
+],
+[
+"Bring on the grumpy receptionist. Well, not grumpy, you know what I mean.",
+"yes"
+],
+[
+"No worries, fire away.",
+"yes"
+],
+[
+"I can't not try it, really.",
+"yes"
+],
+[
+"Honestly my real GP's receptionist is like that, so I'd better.",
+"yes"
+],
+[
+"Sounds terrifying. Okay.",
+"yes"
+],
+[
+"Y-yeah, one m-more.",
+"yes"
+],
+[
+"For sure, let's run it back.",
+"yes"
+],
+[
+"Not gonna lie, I'm nervous, but let's go.",
+"yes"
+],
+[
+"One. No, star. No, sorry, one.",
+"yes"
+],
+[
+"Oh go on, before I change my mind.",
+"yes"
+],
+[
+"I'd be up for that.",
+"yes"
+],
+[
+"That wouldn't be the worst idea.",
+"yes"
+],
+[
+"I think I'll leave it there, thanks.",
+"no"
+],
+[
+"Nah, I'm good.",
+"no"
+],
+[
+"I'd rather not, if it's all the same to you.",
+"no"
+],
+[
+"Yeah, no, not today.",
+"no"
+],
+[
+"Sure was fun, but I'm done.",
+"no"
+],
+[
+"I was going to say yes, but actually I'm knackered.",
+"no"
+],
+[
+"One was enough for me.",
+"no"
+],
+[
+"Go again? Not a chance.",
+"no"
+],
+[
+"Okay, I'm gonna head out.",
+"no"
+],
+[
+"My kid's just got home and the dog's going mental, so, yeah, another time.",
+"no"
+],
+[
+"Yes, well, I've had my fill for one evening.",
+"no"
+],
+[
+"Let's call it a day.",
+"no"
+],
+[
+"I don't think I've got another one in me.",
+"no"
+],
+[
+"Press one... no, you know what, star.",
+"no"
+],
+[
+"That's me done, cheers.",
+"no"
+],
+[
+"Maybe tomorrow, not now though.",
+"no"
+],
+[
+"Quit while I'm ahead, I reckon.",
+"no"
+],
+[
+"I'm all set, but thank you so much.",
+"no"
+],
+[
+"How much busier are we talking?",
+"none"
+],
+[
+"Would they cut me off if I block?",
+"none"
+],
+[
+"Hmm, I don't know, part of me wants to.",
+"none"
+],
+[
+"Can you give me a second to think?",
+"none"
+],
+[
+"Is it the same appointment as before or a different one?",
+"none"
+],
+[
+"I mean, yes and no.",
+"none"
+],
+[
+"Sorry, what was the star thing?",
+"none"
+],
+[
+"Ooh. Brisker. Um.",
+"none"
+],
+[
+"Last week I tried ringing the dentist and they hung up on me halfway through my name.",
+"none"
+],
+[
+"Could go either way, to be honest.",
+"none"
+],
+[
+"Oh, go on then, I suppose I could have another crack at it.",
+"yes"
+],
+[
+"I don't think I can face another one today, if I'm honest.",
+"no"
+],
+[
+"Um, well, it's not that I don't want to, it's just... yeah, alright, let's.",
+"yes"
+],
+[
+"How much busier are we talking? Like, would she cut me off?",
+"none"
+],
+[
+"I wouldn't say no.",
+"yes"
+],
+[
+"I wouldn't say yes, not the way I'm feeling.",
+"no"
+],
+[
+"No, wait, actually, yes. Yes. Before I talk myself out of it.",
+"yes"
+],
+[
+"Yeah, go on... no, no, sorry, I'm done. I'm properly done.",
+"no"
+],
+[
+"I, I, I don't know. Part of me wants to and part of me wants to crawl under the duvet.",
+"none"
+],
+[
+"Well, my mum always said get back on the horse, so I guess I'm getting back on the horse.",
+"yes"
+],
+[
+"You know, the receptionist at my actual dentist hung up on me Tuesday, and that's sort of why I'm here, so bring her on.",
+"yes"
+],
+[
+"That last one took everything I had, and I've got nothing left in the tank.",
+"no"
+],
+[
+"Can I think about it for a sec?",
+"none"
+],
+[
+"It's not like I've got anything better to do, sadly.",
+"yes"
+],
+[
+"I'd rather not, not just now.",
+"no"
+],
+[
+"Not gonna lie, I'm kinda dreading it, but that's probably the point, so hit me.",
+"yes"
+],
+[
+"Is it the same booking thing, or does she ask different questions?",
+"none"
+],
+[
+"I'm not not up for it.",
+"yes"
+],
+[
+"I think that'll do me for tonight, thanks all the same.",
+"no"
+],
+[
+"Ugh. Brisker. Great. Just what I need. ...Fine, do it.",
+"yes"
+],
+[
+"Sure, I mean, no, I mean, sure isn't the word, I really can't right now.",
+"no"
+],
+[
+"Hmm. I dunno, man. I really dunno.",
+"none"
+],
+[
+"If you'd asked me ten minutes ago I'd have said no way, but okay.",
+"yes"
+],
+[
+"If you'd asked me ten minutes ago I'd have said yeah, but my chest's gone all tight now, so I'm gonna leave it.",
+"no"
+],
+[
+"Sorry, could you say that again? I lost you after receptionist.",
+"none"
+],
+[
+"I suppose it couldn't hurt.",
+"yes"
+],
+[
+"I suppose there's no harm in stopping here.",
+"no"
+],
+[
+"Star. Yeah. Star, please. Sorry.",
+"no"
+],
+[
+"One, I guess. Though I'll probably make a pig's ear of it.",
+"yes"
+],
+[
+"I was going to press one, but no, I'll leave it there.",
+"no"
+],
+[
+"I was about to say stop, but you know what, stuff it, one more.",
+"yes"
+],
+[
+"What happens if I get stuck halfway, can I still bail?",
+"none"
+],
+[
+"I'm knackered, love. Another day, yeah?",
+"no"
+],
+[
+"Okay so, the thing is, my bus is in like two minutes and I've still got to find my shoes, so.",
+"no"
+],
+[
+"Don't stop now, I've only just warmed up, even if I sound rubbish.",
+"yes"
+],
+[
+"I can't say I'm keen, but I can't say I'll get better by not doing it either, so yeah.",
+"yes"
+],
+[
+"Maybe. Maybe not. Ask me in a minute.",
+"none"
+],
+[
+"Honestly I just want to cry a bit, so no.",
+"no"
+],
+[
+"Yes, I did find that one hard, but I'm asking, is the next one harder?",
+"none"
+],
+[
+"No, yeah, let's do it.",
+"yes"
+],
+[
+"Yeah, no, I'm alright, thanks.",
+"no"
+],
+[
+"It's never going to get any easier if I chicken out, is it?",
+"yes"
+],
+[
+"Would it be daft to do it again when I made such a mess of the last one?",
+"none"
+],
+[
+"Well, you did say you'd wait, and nobody else does, so... all right.",
+"yes"
+],
+[
+"I'm going to have to pass, I'm afraid, it's all got a bit much.",
+"no"
+],
+[
+"Brisk is what scares me... but never rude, you said? Okay. Okay, yes.",
+"yes"
+],
+[
+"I keep going back and forth on it, to tell you the truth.",
+"none"
+],
+[
+"Part of me says stop, but that's the part that's been running my life, so let's have the busy lady.",
+"yes"
+],
+[
+"Not a chance, not after that. I couldn't even get my own name out.",
+"no"
+],
+[
+"Does the busy one count the same, or is it, um, like a harder level or something?",
+"none"
+],
+[
+"Go on, then.",
+"yes"
+],
+[
+"Why not.",
+"yes"
+],
+[
+"Wouldn't say no.",
+"yes"
+],
+[
+"I'm not not up for it.",
+"yes"
+],
+[
+"Suppose I'd better.",
+"yes"
+],
+[
+"Hit me with the brisk one.",
+"yes"
+],
+[
+"No harm in trying.",
+"yes"
+],
+[
+"Can't hurt, can it.",
+"yes"
+],
+[
+"No, wait, yeah, do it.",
+"yes"
+],
+[
+"Stop dithering, me. Yes.",
+"yes"
+],
+[
+"Bring on the grumpy-but-polite one.",
+"yes"
+],
+[
+"One. Definitely one.",
+"yes"
+],
+[
+"Sure, I've got time.",
+"yes"
+],
+[
+"Not gonna back out now.",
+"yes"
+],
+[
+"Alright, let's have another crack.",
+"yes"
+],
+[
+"Nothing to lose. Shoot.",
+"yes"
+],
+[
+"That's the one I need, actually.",
+"yes"
+],
+[
+"Star... no, sorry, one.",
+"yes"
+],
+[
+"I'll give it a whirl.",
+"yes"
+],
+[
+"Yeah, no, for sure.",
+"yes"
+],
+[
+"My boss is brisk, so yes.",
+"yes"
+],
+[
+"I'm good to go again.",
+"yes"
+],
+[
+"I'll pass, thanks.",
+"no"
+],
+[
+"Think I'm done for today.",
+"no"
+],
+[
+"Yeah, no, I'm good.",
+"no"
+],
+[
+"Not this time, ta.",
+"no"
+],
+[
+"One was plenty.",
+"no"
+],
+[
+"Sure, but not tonight.",
+"no"
+],
+[
+"Kettle's on, I'm off.",
+"no"
+],
+[
+"I'd rather not, honestly.",
+"no"
+],
+[
+"Let's call it there.",
+"no"
+],
+[
+"One... actually no, star.",
+"no"
+],
+[
+"Quit while I'm ahead.",
+"no"
+],
+[
+"Can't say I fancy it.",
+"no"
+],
+[
+"Go ahead and hang up.",
+"no"
+],
+[
+"Brisk ones can wait till never.",
+"no"
+],
+[
+"My bus is here.",
+"no"
+],
+[
+"That'll do me.",
+"no"
+],
+[
+"How much brisker, exactly?",
+"none"
+],
+[
+"Is it the same booking?",
+"none"
+],
+[
+"Ooh, dunno.",
+"none"
+],
+[
+"Hmm, half tempted.",
+"none"
+],
+[
+"You'd really wait for me?",
+"none"
+],
+[
+"Give me a sec.",
+"none"
+],
+[
+"Could go either way.",
+"none"
+],
+[
+"Sorry, say that again?",
+"none"
+],
+[
+"Which button was stop?",
+"none"
+],
+[
+"Yes and no, really.",
+"none"
+],
+[
+"Depends how long it takes.",
+"none"
+],
+[
+"Busier how, like interrupting?",
+"none"
+],
+[
+"Oh, go on then.",
+"yes"
+],
+[
+"Yeah, no, yeah, let's, let's do it again.",
+"yes"
+],
+[
+"I w-w-was going to say no, but actually, go on.",
+"yes"
+],
+[
+"Star... no, wait, not star. One. One.",
+"yes"
+],
+[
+"I don't see why not.",
+"yes"
+],
+[
+"Well, I can't say I wouldn't like another crack at it.",
+"yes"
+],
+[
+"I'm not not up for it.",
+"yes"
+],
+[
+"Stop me if I'm wrong, but that sounds like exactly what I need. Yes.",
+"yes"
+],
+[
+"Brisker, eh? Right. Bring, bring her on.",
+"yes"
+],
+[
+"No rush, you said? Okay then, I'm game.",
+"yes"
+],
+[
+"I nearly hung up there, but, um, I'd better have another go.",
+"yes"
+],
+[
+"My heart's going, but that's sort of the point, isn't it, so, so yeah.",
+"yes"
+],
+[
+"Sure, hit me with the, the grumpy one. Well, not grumpy. You know. Yes.",
+"yes"
+],
+[
+"I'd be daft to stop now.",
+"yes"
+],
+[
+"Why not, I've got nothing to lose.",
+"yes"
+],
+[
+"No, I'm not done yet. Run it back.",
+"yes"
+],
+[
+"The one at my doctor's is exactly like that and I've got to ring her Monday, so... yeah, I should.",
+"yes"
+],
+[
+"I was thinking I'd leave it... no, you know what, let's go.",
+"yes"
+],
+[
+"Could do with the practice, to be honest.",
+"yes"
+],
+[
+"Never say never. Alright, one more.",
+"yes"
+],
+[
+"I'm good to go.",
+"yes"
+],
+[
+"P-p-please. The busy one.",
+"yes"
+],
+[
+"Uh, I think I'm, I think I'm all right for today, thanks.",
+"no"
+],
+[
+"Yes, well, no. No, I'll leave it there.",
+"no"
+],
+[
+"I'd love to, but my, my bus is here.",
+"no"
+],
+[
+"One was enough for me.",
+"no"
+],
+[
+"I'm good.",
+"no"
+],
+[
+"Not sure I've got another one in me. No.",
+"no"
+],
+[
+"I was going to press one, but, but I'm knackered. Let's not.",
+"no"
+],
+[
+"Maybe tomorrow. I'll call it a day now.",
+"no"
+],
+[
+"Go on without me, ha. I'm done.",
+"no"
+],
+[
+"I wouldn't say I'm dying to. I'll pass.",
+"no"
+],
+[
+"Sure, it sounds great, just, just not tonight.",
+"no"
+],
+[
+"My jaw's gone all tight and the kids are shouting, so I think that's me.",
+"no"
+],
+[
+"Okay, let's... actually no. Star.",
+"no"
+],
+[
+"I can't say I fancy it.",
+"no"
+],
+[
+"That first one took it out of me, y'know? So, nah.",
+"no"
+],
+[
+"Yeah, I'm gonna have to bail.",
+"no"
+],
+[
+"How much busier are we talking?",
+"none"
+],
+[
+"Would she, would she talk over me if I block?",
+"none"
+],
+[
+"Ooh. Um. I don't know. Part of me does.",
+"none"
+],
+[
+"Can I think about it for a sec?",
+"none"
+],
+[
+"Yes and no, really.",
+"none"
+],
+[
+"Is it the same booking, or, or a different one?",
+"none"
+],
+[
+"Hang on, someone's at the door.",
+"none"
+],
+[
+"If I press one and get stuck, can I still stop halfway?",
+"none"
+],
+[
+"I did a call like that at work once and the woman just, she just sighed at me. It was horrible.",
+"none"
+],
+[
+"Go on... no... hmm, I, I really can't decide.",
+"none"
+],
+[
+"Sorry, could you say that again? I missed the bit after receptionist.",
+"none"
+],
+[
+"Brisker. Right. Hmm. That's the thing, isn't it.",
+"none"
+]
+],
+"real_call": [
+[
+"Yeah I did, rang them Tuesday morning.",
+"yes"
+],
+[
+"Not yet, no.",
+"not_yet"
+],
+[
+"I wouldn't say I didn't.",
+"yes"
+],
+[
+"Well, I picked the phone up. Then I put it back down again.",
+"not_yet"
+],
+[
+"Done and dusted.",
+"yes"
+],
+[
+"I've been meaning to, honestly.",
+"not_yet"
+],
+[
+"No, wait, actually I did, it was Friday, I forgot.",
+"yes"
+],
+[
+"Yes, well, no. I dialled and hung up before anyone answered.",
+"not_yet"
+],
+[
+"It wasn't as bad as I thought it'd be.",
+"yes"
+],
+[
+"I didn't not call them.",
+"yes"
+],
+[
+"I can't say I have.",
+"not_yet"
+],
+[
+"Two.",
+"not_yet"
+],
+[
+"One, I think. Yeah, one.",
+"yes"
+],
+[
+"Uh, t-t-two.",
+"not_yet"
+],
+[
+"So the receptionist answered and I got stuck on my name for ages, but she waited, and I've got an appointment Monday.",
+"yes"
+],
+[
+"My mum ended up ringing for me.",
+"not_yet"
+],
+[
+"I booked it online instead.",
+"not_yet"
+],
+[
+"What do you mean by the real one?",
+"none"
+],
+[
+"Can I hear the practice one again first?",
+"none"
+],
+[
+"Hmm. Sort of? I'm not sure it counts.",
+"none"
+],
+[
+"I got through to the answering machine and left a message, so yeah.",
+"yes"
+],
+[
+"No problem at all, got it sorted.",
+"yes"
+],
+[
+"No, I did it! Can you believe it?",
+"yes"
+],
+[
+"Yeah, no, not happened.",
+"not_yet"
+],
+[
+"No yeah, I did.",
+"yes"
+],
+[
+"Yeah, about that...",
+"not_yet"
+],
+[
+"The surgery's been shut over Christmas, so.",
+"not_yet"
+],
+[
+"I was going to say yes but that was the dentist. The doctor one, no.",
+"not_yet"
+],
+[
+"Tomorrow. Definitely tomorrow.",
+"not_yet"
+],
+[
+"Already did it, the same afternoon.",
+"yes"
+],
+[
+"I bottled it.",
+"not_yet"
+],
+[
+"I chickened out, I'm afraid.",
+"not_yet"
+],
+[
+"Took me three goes but I got there in the end.",
+"yes"
+],
+[
+"Not exactly a roaring success, but it happened.",
+"yes"
+],
+[
+"Hang on, the dog's barking, give me a sec.",
+"none"
+],
+[
+"Is this being recorded?",
+"none"
+],
+[
+"I'd rather not say today.",
+"none"
+],
+[
+"Did I what, sorry? You cut out.",
+"none"
+],
+[
+"Well, I haven't got round to it. No, hang on, does calling the pharmacy count? No. Not the doctor.",
+"not_yet"
+],
+[
+"I never thought I'd say this, but I actually made the call.",
+"yes"
+],
+[
+"Nope, never got further than staring at the number.",
+"not_yet"
+],
+[
+"I was on hold for twenty minutes and then my battery died before anyone picked up.",
+"not_yet"
+],
+[
+"How did you know I was dreading that?",
+"none"
+],
+[
+"You bet I did.",
+"yes"
+],
+[
+"Not quite.",
+"not_yet"
+],
+[
+"I did make a call, just not that one.",
+"not_yet"
+],
+[
+"It's not that I didn't want to, I just haven't.",
+"not_yet"
+],
+[
+"Funny you should ask. My doctor actually rang me first, so I never had to.",
+"not_yet"
+],
+[
+"Er, let me think about how to answer that.",
+"none"
+],
+[
+"I gotta say, I totally did it, and I didn't even use my fillers.",
+"yes"
+],
+[
+"Well, I did pick the phone up. Held it for ages, actually. Then I put it back down.",
+"not_yet"
+],
+[
+"Um, I... I did, yeah. It took me a while to get my name out, but I did.",
+"yes"
+],
+[
+"I wouldn't say I didn't.",
+"yes"
+],
+[
+"I can't say that I have, no.",
+"not_yet"
+],
+[
+"Not exactly a triumph, but it's done.",
+"yes"
+],
+[
+"Yes, well, no. I mean I meant to. I kept meaning to all week.",
+"not_yet"
+],
+[
+"No, wait, actually I did, on Tuesday. Forgot about that.",
+"yes"
+],
+[
+"I was going to say yes, but that was the pharmacy, not the doctor's. So no.",
+"not_yet"
+],
+[
+"Oh, you know how it is. Monday came, Monday went.",
+"not_yet"
+],
+[
+"The receptionist was lovely about it, she didn't rush me at all.",
+"yes"
+],
+[
+"My wife rang them for me in the end.",
+"not_yet"
+],
+[
+"I got as far as the hold music and hung up.",
+"not_yet"
+],
+[
+"I sat in the queue for twenty minutes, then I got through and said my bit.",
+"yes"
+],
+[
+"Is it all right if I don't want to talk about it?",
+"none"
+],
+[
+"What happens if I say not yet? Do I have to practise it again?",
+"none"
+],
+[
+"Hmm. Sort of. I don't really know if it counts.",
+"none"
+],
+[
+"No sense lying to you, is there... I bottled it.",
+"not_yet"
+],
+[
+"I didn't chicken out this time.",
+"yes"
+],
+[
+"It's not like I haven't tried, but every time my throat just locks up.",
+"not_yet"
+],
+[
+"Never thought I'd say this, but yeah.",
+"yes"
+],
+[
+"I didn't not do it, if that makes sense. I rang. It was horrible.",
+"yes"
+],
+[
+"I wish I could tell you I had.",
+"not_yet"
+],
+[
+"Ugh, don't ask. I mean, I made it, but I stammered the whole way through and I felt awful after.",
+"yes"
+],
+[
+"I went down to the surgery and booked at the desk instead.",
+"not_yet"
+],
+[
+"I used the online form. Couldn't face it.",
+"not_yet"
+],
+[
+"Funny you should ask, I'm sitting here with the number in front of me.",
+"not_yet"
+],
+[
+"Can you say the question again? You cut out a bit.",
+"none"
+],
+[
+"Yes... sorry, give me a second... yes, I'm still here, what was it you asked?",
+"none"
+],
+[
+"Er, I'm still working up to it, love.",
+"not_yet"
+],
+[
+"Been there, done that, got the appointment for the fourth.",
+"yes"
+],
+[
+"No, no, I did it! Sorry, I was saying no because I can't believe it myself.",
+"yes"
+],
+[
+"Yeah, no, didn't happen.",
+"not_yet"
+],
+[
+"No, yeah, I actually did.",
+"yes"
+],
+[
+"One. Well... no. Two. Sorry. Two.",
+"not_yet"
+],
+[
+"Two, I was going to say, but then I remembered I phoned them Friday, so one.",
+"yes"
+],
+[
+"I'd love to say one.",
+"not_yet"
+],
+[
+"It wasn't as bad as I'd built it up to be.",
+"yes"
+],
+[
+"Honestly, I've had a rotten week and I just haven't had it in me.",
+"not_yet"
+],
+[
+"I don't know. I don't know why I bother with any of this, really.",
+"none"
+],
+[
+"Well, they rang me first, so I never had to ring them.",
+"not_yet"
+],
+[
+"I did the practice one again last night. Does that count?",
+"not_yet"
+],
+[
+"They didn't pick up. I let it ring and ring, though, I really did dial.",
+"yes"
+],
+[
+"I dialled, heard someone say hello, and I just froze and put it down.",
+"none"
+],
+[
+"Gosh, um, where do I start. So my knee's been playing up, and my neighbour was round, and anyway, what was I saying?",
+"none"
+],
+[
+"Not as such, no.",
+"not_yet"
+],
+[
+"Hardly slept the night before, but I can't say I didn't go through with it.",
+"yes"
+],
+[
+"I keep putting it off, I'm afraid. Maybe after the new year.",
+"not_yet"
+],
+[
+"Surprisingly, I've got nothing to be ashamed of this time. Rang them first thing.",
+"yes"
+],
+[
+"Hang on, the dog's going mad. Bear with me.",
+"none"
+],
+[
+"I'm not sure I'm ready to say. Can we come back to it?",
+"none"
+],
+[
+"Yeah I rang them Tuesday.",
+"yes"
+],
+[
+"Not yet, no.",
+"not_yet"
+],
+[
+"Booked in for Friday now.",
+"yes"
+],
+[
+"Still on my to-do list.",
+"not_yet"
+],
+[
+"Done and dusted.",
+"yes"
+],
+[
+"Haven't got round to it.",
+"not_yet"
+],
+[
+"I didn't not ring.",
+"yes"
+],
+[
+"Couldn't face it.",
+"not_yet"
+],
+[
+"Got the appointment, so.",
+"yes"
+],
+[
+"Tomorrow, probably.",
+"not_yet"
+],
+[
+"Did it online instead.",
+"not_yet"
+],
+[
+"What counts as the real one?",
+"none"
+],
+[
+"No, wait, yes, Monday.",
+"yes"
+],
+[
+"Yes, well, no. Hung up first.",
+"not_yet"
+],
+[
+"Can you repeat the question?",
+"none"
+],
+[
+"Sorted it.",
+"yes"
+],
+[
+"Not as such.",
+"not_yet"
+],
+[
+"Nope, bottled it.",
+"not_yet"
+],
+[
+"No bother at all, rang Monday.",
+"yes"
+],
+[
+"My wife rang them for me.",
+"not_yet"
+],
+[
+"Spoke to the receptionist this morning.",
+"yes"
+],
+[
+"I keep putting it off.",
+"not_yet"
+],
+[
+"Sure did.",
+"yes"
+],
+[
+"Uh huh, called yesterday.",
+"yes"
+],
+[
+"Nah, chickened out.",
+"not_yet"
+],
+[
+"Two.",
+"not_yet"
+],
+[
+"One.",
+"yes"
+],
+[
+"Hmm, hard to say.",
+"none"
+],
+[
+"Is this being recorded?",
+"none"
+],
+[
+"Never did, no.",
+"not_yet"
+],
+[
+"Wasn't as bad as I thought.",
+"yes"
+],
+[
+"I was going to, then didn't.",
+"not_yet"
+],
+[
+"Yes, I mean the practice one only.",
+"not_yet"
+],
+[
+"Not yesterday, but today I did.",
+"yes"
+],
+[
+"Dialled, got the queue, gave up.",
+"not_yet"
+],
+[
+"Can't say I have.",
+"not_yet"
+],
+[
+"Can't say I haven't.",
+"yes"
+],
+[
+"They answered, I got my words out.",
+"yes"
+],
+[
+"Surgery's closed till the new year.",
+"not_yet"
+],
+[
+"Sort of.",
+"none"
+],
+[
+"Hang on a sec.",
+"none"
+],
+[
+"Who's asking?",
+"none"
+],
+[
+"Would you believe it, I did.",
+"yes"
+],
+[
+"No problem, did it.",
+"yes"
+],
+[
+"No, no, I did call.",
+"yes"
+],
+[
+"Yeah, no, not yet.",
+"not_yet"
+],
+[
+"No, yeah, I did.",
+"yes"
+],
+[
+"About to, actually.",
+"not_yet"
+],
+[
+"Took three goes, but yeah.",
+"yes"
+],
+[
+"I'd rather not say.",
+"none"
+],
+[
+"Yeah, I, I did. I rang them Tuesday.",
+"yes"
+],
+[
+"N-no, not yet.",
+"not_yet"
+],
+[
+"I was going to, and then, well, I didn't.",
+"not_yet"
+],
+[
+"I picked up the phone, put it down, picked it up again... and yeah, I got through it.",
+"yes"
+],
+[
+"I didn't not do it.",
+"yes"
+],
+[
+"Well, I can't say I haven't.",
+"yes"
+],
+[
+"No, wait, sorry, I did, I did do it, it was Friday.",
+"yes"
+],
+[
+"Yes, I mean no. I booked it online instead.",
+"not_yet"
+],
+[
+"My wife ended up ringing for me.",
+"not_yet"
+],
+[
+"The receptionist was actually really patient with me, which I wasn't expecting.",
+"yes"
+],
+[
+"I've got the number written on a sticky note on the fridge. Still there.",
+"not_yet"
+],
+[
+"Not gonna lie, it took me like four tries to say my name, but I made it.",
+"yes"
+],
+[
+"I dialled and hung up before anyone answered.",
+"not_yet"
+],
+[
+"Um, what counts? Like if I only got the answering machine?",
+"none"
+],
+[
+"Do you mean the GP one or the dentist one?",
+"none"
+],
+[
+"Can you, can you say that again?",
+"none"
+],
+[
+"Hang on, the dog's going mad, give me a sec.",
+"none"
+],
+[
+"Sort of. I don't know. I'm not sure it counts.",
+"none"
+],
+[
+"Nope, no problem at all, I called them this morning!",
+"yes"
+],
+[
+"Yeah, no, I never got round to it.",
+"not_yet"
+],
+[
+"No, yeah, I did actually.",
+"yes"
+],
+[
+"Yeah, about that... Monday, maybe.",
+"not_yet"
+],
+[
+"It's on my list for after the holidays.",
+"not_yet"
+],
+[
+"Done and dusted.",
+"yes"
+],
+[
+"I bottled it.",
+"not_yet"
+],
+[
+"I chickened out, I'm not gonna pretend.",
+"not_yet"
+],
+[
+"Got my appointment for the ninth, so.",
+"yes"
+],
+[
+"The surgery's been shut over Christmas so I couldn't.",
+"not_yet"
+],
+[
+"I thought I wouldn't be able to, but I was wrong.",
+"yes"
+],
+[
+"I wouldn't say I've done it, exactly.",
+"not_yet"
+],
+[
+"It wasn't as bad as I'd built it up to be.",
+"yes"
+],
+[
+"I was on hold for twenty minutes and then my nerve went and I hung up.",
+"not_yet"
+],
+[
+"I did the practice one again at home, but the real one, no.",
+"not_yet"
+],
+[
+"I said I would, didn't I? And for once I actually followed through.",
+"yes"
+],
+[
+"Not yet— no, hang on, does calling the pharmacy count? Because I did that, but not the doctor.",
+"not_yet"
+],
+[
+"Two. No, one. One, because I did ring yesterday.",
+"yes"
+],
+[
+"One... no, two, sorry, two.",
+"not_yet"
+],
+[
+"W-w-won.",
+"yes"
+],
+[
+"Too soon to say yes, put it that way.",
+"not_yet"
+],
+[
+"Haven't had the chance, work's been mental.",
+"not_yet"
+],
+[
+"I went in and asked at the desk instead, couldn't face the phone.",
+"not_yet"
+],
+[
+"Oh god. Can we talk about something else?",
+"none"
+],
+[
+"Why do you need to know that?",
+"none"
+],
+[
+"I, I, I was, um... hmm.",
+"none"
+],
+[
+"Let me think how to put this.",
+"none"
+],
+[
+"They rang me before I got the chance to ring them, so I just answered.",
+"not_yet"
+],
+[
+"Never thought I'd say this, but I totally did it.",
+"yes"
+],
+[
+"I haven't stopped buzzing since I put the phone down with them.",
+"yes"
+],
+[
+"I meant to say yes last week, but I still haven't, honestly.",
+"not_yet"
+],
+[
+"Is it alright if I don't answer that one yet?",
+"none"
+]
+]
+}

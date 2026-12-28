@@ -37,7 +37,7 @@ from .normalize import (as_letters, collapse, letters_at_end, letters_only, next
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS, OBJECT_VERBS, _date_words_only, _ordinal_suffix)
 from .receptionist import _after_no, REQUEST_WORDS, ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
-from . import bridge, care, menu, own
+from . import bridge, care, meant, menu, own
 from . import memory as mem
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
@@ -1272,11 +1272,13 @@ class Session:
         if self.stage == "said_it":
             return self._said_it_turn(said, keyed, now, at)
         if self.stage == "offer_level":
-            if _no(said):
+            plain = said if keyed else meant.settle(meant.words(said))
+            again = None if keyed else meant.last_word(said) or meant.again(plain + "?" * said.rstrip().endswith("?"))
+            if again == "no" or again is None and _no(plain):
                 return self._finish(now, lead="Okay.")         # stopping is allowed at any moment
             if not keyed and not self.floor.question_out(at, strict=True):
                 return self._pick_up(now)      # nothing said before the offer was out is consent
-            if _yes(said):
+            if again == "yes" or again is None and _yes(plain):
                 return self._level_up(now) if self.offer == "busier" else self._again(now)
             return self._say(OFFER_KEYS, now, keep=False)
         if self.stage == "remember":
@@ -2225,9 +2227,12 @@ def _practising(said: str) -> bool:
 
 def _real(said: str) -> Optional[str]:
     """"Did you make the real call?": yes / not_yet, or None."""
+    known = None if said.startswith("[") else {"yes": "yes", "no": "not_yet"}.get(meant.last_word(said) or "") or meant.rang(meant.settle(meant.words(said)))
+    if known:
+        return None if known == "ask" else known
     if not said.startswith("[") and _NOT_YET.search(" ".join(tokens(collapse(said)))):
         return "not_yet"
-    return {"yes": "yes", "partly": "yes", "no": "not_yet"}.get(_said_it(said))
+    return {"yes": "yes", "no": "not_yet"}.get(_said_it(said))
 
 
 def _yes(said: str) -> bool:
@@ -2772,7 +2777,10 @@ def _rating(said: str) -> Optional[int]:
     if m:
         n = int(m.group(1))
         return n if 0 <= n <= 10 else None
-    t = tokens(collapse(said))
+    s = " ".join(tokens(collapse(said)))
+    if meant.no_number(s):
+        return None
+    t = meant.plain_number(s).split()
     found = None
     for i, w in enumerate(t):
         nxt = t[i + 1] if i + 1 < len(t) else ""
@@ -2826,10 +2834,10 @@ _SO = {"no": "So that didn't happen.", "partly": "So it partly happened.", "yes"
 _WAS = {"no": "it didn't happen", "partly": "it partly happened", "yes": "it happened"}
 
 _WORRY_WORDS = [
-    ("hang_up", re.compile(r"\b(?:hang(?:s|ing)? up|hung up|put (?:the phone|it) down|cut me off)\b")),
-    ("name", re.compile(r"\bnames?\b")),
+    ("hang_up", re.compile(r"\b(?:hang(?:s|ing)? up|hung up|put (?:the phone|it) down|cut(?:ting|s)? (?:me|us) off|(?:line|phone) (?:\w+ )?(?:goes|go|going|went) dead|the click|they're gone|hang on me)\b")),
+    ("name", re.compile(r"\b(?:names?|surname|say(?:ing)? who i am)\b")),
     ("impatient", re.compile(r"\b(?:impatient|patience|annoyed|irritated|frustrated|fed up|cross|rush(?:ed|ing)?|"
-                             r"hurr(?:y|ied|ying))\b")),
+                             r"hurr(?:y|ied|ying)|sigh\w*|huff\w*|tut|tutting|short with (?:me|you|us)|snappy|(?:won't|don't|can't be bothered(?: to)?) wait(?:ing)?)\b")),
 ]
 _WORRY_SKIP = re.compile(r"(?:skip|pass|none|nothing|no|nope|not sure|i'm not sure|im not sure|i don't know|"
                          r"(?:i'm |im |i am )?not (?:really |that |too )?worried(?: about anything)?|"
@@ -2840,6 +2848,12 @@ _STALL = re.compile(r"(?:(?:um|uh|hmm|well|so|oh|okay|ok) )*(?:let me (?:see|thi
 _ORDINAL = {"one": 1, "1": 1, "first": 1, "two": 2, "2": 2, "second": 2, "three": 3, "3": 3, "third": 3}
 _LEAD_WORDS = {"um", "uh", "er", "erm", "hmm", "oh", "well", "so", "actually", "i", "think", "guess", "the", "number",
                "option", "maybe", "probably", "that", "please", "it's", "its", "is", "a"}
+
+
+def _only_a_number(clause: str) -> Optional[str]:
+    """"the first one", "no wait three": a clause that is a choice and nothing else."""
+    rest = [w for w in tokens(collapse(clause)) if w not in _LEAD_WORDS | {"no", "wait", "sorry", "definitely", "mean", "make", "say", "i'd", "go", "for", "with"}]
+    return rest[0] if rest and rest[0] in _ORDINAL and rest[1:] in ([], ["one"]) else None
 
 
 def _worry(said: str) -> Optional[str]:
@@ -2853,11 +2867,21 @@ def _worry(said: str) -> Optional[str]:
     s = " ".join(t)
     if not t or _backchannel(said) or _STALL.fullmatch(s):
         return None
-    for kind, rx in _WORRY_WORDS:
-        if rx.search(s):
-            return kind
-    if _WORRY_SKIP.fullmatch(s):
+    if meant.asks_back(said, s):
+        return None                                            # "Do I have to answer this one?" is no worry
+    named = [(m.start(), kind) for kind, rx in _WORRY_WORDS for m in rx.finditer(s) if not meant.ruled_out(kind, s, m.start(), m.end())]
+    if named:
+        first = {}
+        for at, kind in named:
+            first.setdefault(kind, at)
+        return next(kind for kind, _ in _WORRY_WORDS if kind in first)
+    if _WORRY_SKIP.fullmatch(s) or meant.wont_say(s):
         return "skip"
+    if meant.thinking(s):
+        return None
+    picks = [w for w in (_only_a_number(c) for c in re.split(r"[.,;!?]", said)) if w]
+    if picks:
+        return WORRY_KEYS_MAP[str(_ORDINAL[picks[-1]])]        # "Two. No, wait. Three."
     rest = [w for w in t if w not in _LEAD_WORDS]
     if len(rest) <= 2 and rest and all(w in _ORDINAL or w in ("one",) for w in rest):
         return WORRY_KEYS_MAP[str(_ORDINAL[rest[0]])]          # "two", "number two", "the first one"
@@ -2893,10 +2917,14 @@ def _happened(said: str, worry: Optional[str] = None) -> Optional[str]:
     m = re.match(r"\[key\] (.+)", said)
     if m:
         return {"1": "yes", "2": "no", "3": "partly"}.get(m.group(1))
-    s = " ".join(w for w in tokens(collapse(said)) if w not in FILLERS)
-    if not s or _NOT_SURE.search(s):
+    s = meant.settle(meant.words(said))
+    if meant.both(s):
+        return "partly"
+    if meant.last_word(said):
+        return meant.last_word(said)
+    if not s or _NOT_SURE.search(s) or meant.asks_back(said, s) or "wouldn't call it" in s:
         return None
-    if re.search(r"\bnot (?:at all|even a (?:bit|little))\b", s):
+    if re.search(r"\bnot (?:at all|even a (?:bit|little))\b|^(?:it )?(?:didn't|never) happen", s):
         return "no"
     if _PARTLY.search(s):
         return "partly"
@@ -2905,7 +2933,8 @@ def _happened(said: str, worry: Optional[str] = None) -> Optional[str]:
     if _YES_LEAD.match(s):
         return "yes"
     if worry in _ABOUT and _ABOUT[worry].search(s):
-        negated = bool(_CANT_DO.search(s))
+        near = s if worry == "name" else " ".join(s[:_ABOUT[worry].search(s).start()].split()[-4:])
+        negated = bool(_CANT_DO.search(near)) or worry != "name" and bool(re.search(r"\b(?:nobody|no one|didn't|never)\b", near))
         return ("yes" if negated else "no") if worry == "name" else ("no" if negated else "yes")
     if _felt(said) in ("hard", "worse"):
         return None                    # "It didn't go well." is about the call, not the worry
@@ -2927,4 +2956,4 @@ def _said_it(said: str) -> Optional[str]:
         return "yes"
     if s in ("two", "2"):
         return "no"
-    return _happened(said)
+    return meant.last_word(said) or meant.said_it(meant.settle(s)) or _happened(said)
