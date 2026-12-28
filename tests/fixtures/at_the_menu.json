@@ -1,0 +1,1927 @@
+{
+"note": "What callers might say at the menu, from a model that had not seen the rules (27.12). 'seen' was read while the rules were written, 'held_back' only after.",
+"seen": [
+[
+"The chemist one, please",
+"pharmacy"
+],
+[
+"I'll take the first one, ta",
+"pharmacy"
+],
+[
+"I need to sort out a repeat prescription, so that one",
+"pharmacy"
+],
+[
+"Drugstore. Definitely the drugstore.",
+"pharmacy"
+],
+[
+"Let's do the one where I pick up my meds",
+"pharmacy"
+],
+[
+"Boots, the chemist's counter, that sort of thing",
+"pharmacy"
+],
+[
+"Doctor, no, sorry, I meant the pharmacy",
+"pharmacy"
+],
+[
+"Not the doctor and not the bank, the other one of those three",
+"pharmacy"
+],
+[
+"Can I practise asking the pharmacist about my refill?",
+"pharmacy"
+],
+[
+"The GP one",
+"doctor"
+],
+[
+"Second one, love",
+"doctor"
+],
+[
+"I want to ring the surgery and get an appointment",
+"doctor"
+],
+[
+"Yeah, gimme the physician's office",
+"doctor"
+],
+[
+"Bank... actually no, scratch that, the doctor",
+"doctor"
+],
+[
+"The middle one out of the first three, the medical one",
+"doctor"
+],
+[
+"Booking in with my primary care provider, that's what I need",
+"doctor"
+],
+[
+"Definitely number two, I always freeze up with the receptionist at the health centre",
+"doctor"
+],
+[
+"Not the chemist, the one before the bank",
+"doctor"
+],
+[
+"The third one, please and thank you",
+"bank"
+],
+[
+"My building society, well, the bank one",
+"bank"
+],
+[
+"I've got to phone about a dodgy charge on my debit card, so that",
+"bank"
+],
+[
+"Credit union. So the bank, I guess.",
+"bank"
+],
+[
+"The money one",
+"bank"
+],
+[
+"Pharmacy, oh hang on, no, make it the bank",
+"bank"
+],
+[
+"Let's tackle the overdraft conversation",
+"bank"
+],
+[
+"The one before your own call",
+"bank"
+],
+[
+"Four. I've got something else in mind.",
+"own"
+],
+[
+"The last one, please",
+"own"
+],
+[
+"I need to ring the dentist, actually",
+"own"
+],
+[
+"Can we do the vet? My cat's due her jabs",
+"own"
+],
+[
+"It's the council about my bin collection",
+"own"
+],
+[
+"I want to practise calling my landlord about the boiler",
+"own"
+],
+[
+"None of those, I've got to cancel my gym membership",
+"own"
+],
+[
+"The optician's",
+"own"
+],
+[
+"Ordering a pizza, if that's allowed",
+"own"
+],
+[
+"My own one. It's a bit of an odd one.",
+"own"
+],
+[
+"No, not the bank, I want to call my insurance company",
+"own"
+],
+[
+"Something different: phoning in sick to my boss",
+"own"
+],
+[
+"The DMV, God help me",
+"own"
+],
+[
+"Sorry, could you run through those again?",
+"none"
+],
+[
+"What do you mean by your own call?",
+"none"
+],
+[
+"Hang on a sec, someone's at the door",
+"none"
+],
+[
+"Ooh, I'm not sure, they all make me nervous",
+"none"
+],
+[
+"Is this being recorded?",
+"none"
+],
+[
+"How much is this call costing me?",
+"none"
+],
+[
+"Hiya, you all right?",
+"none"
+],
+[
+"Not the doctor, anything but that",
+"none"
+],
+[
+"Hmm, pharmacy or bank... give me a minute",
+"none"
+],
+[
+"Does the bank one want my real account details?",
+"none"
+],
+[
+"You're breaking up a bit, I didn't catch number three",
+"none"
+],
+[
+"I don't want to do the pharmacy one again",
+"none"
+],
+[
+"No, stop, I haven't picked yet",
+"none"
+],
+[
+"Bear with me, I'm just getting my glasses",
+"none"
+],
+[
+"Which one would you recommend for a beginner?",
+"none"
+],
+[
+"Are you a real person or a computer?",
+"none"
+],
+[
+"Can you speak a bit slower, please?",
+"none"
+],
+[
+"What happens after I choose?",
+"none"
+],
+[
+"Actually, I don't think I'm up for it today",
+"none"
+],
+[
+"Mum, I'm on the phone, give me five minutes!",
+"none"
+],
+[
+"Right, okay, um, let me have a think",
+"none"
+],
+[
+"Um, so, I think it's probably the chemist one I need, if that's alright",
+"pharmacy"
+],
+[
+"Oh gosh, okay, well I always get flustered picking up my tablets, so let's do that one",
+"pharmacy"
+],
+[
+"The, er, the first one, I suppose, yeah, the first",
+"pharmacy"
+],
+[
+"I was going to say the bank but actually no, sorry, the drugstore one",
+"pharmacy"
+],
+[
+"Well my repeat prescription's been a bit of a nightmare lately so maybe practise that, collecting it I mean",
+"pharmacy"
+],
+[
+"Uh, can we do the one where I'd be talking to the, um, the person at Boots about my medicine",
+"pharmacy"
+],
+[
+"Hmm, not the doctor, not yet, I'm not ready for that, the other health one, with the pills",
+"pharmacy"
+],
+[
+"I guess, like, calling CVS to see if my refill is ready? That one",
+"pharmacy"
+],
+[
+"Let me think... yeah, go on then, number one",
+"pharmacy"
+],
+[
+"So it's the GP I really dread ringing, you know, the receptionist and everything, so that",
+"doctor"
+],
+[
+"Um, the second one please, if you don't mind",
+"doctor"
+],
+[
+"I need to, uh, book in with my physician and I never know what to say, so can we try that",
+"doctor"
+],
+[
+"Pharmacy, no, wait, sorry, I meant the surgery, the doctor's surgery",
+"doctor"
+],
+[
+"Okay so not the money one and not the chemist, the middle one of those three",
+"doctor"
+],
+[
+"I suppose getting an appointment, like at the clinic, with my doctor, would be the most useful",
+"doctor"
+],
+[
+"Er, two? Yeah, two, I think",
+"doctor"
+],
+[
+"Well, I've been putting off phoning about my test results from the doctor for weeks, so, yeah",
+"doctor"
+],
+[
+"Could we maybe, if it's not too much trouble, do the one before the bank",
+"doctor"
+],
+[
+"The third one, um, the third, sorry I'm a bit nervous",
+"bank"
+],
+[
+"So there's this charge on my account I don't recognise and I've got to ring them, the bank that is",
+"bank"
+],
+[
+"Oh, er, the money one, I think, the one about my account",
+"bank"
+],
+[
+"I was thinking doctor but, you know what, scratch that, let's do the bank",
+"bank"
+],
+[
+"Um, like if my debit card got eaten by the machine and I had to call somebody at Chase, that kind of thing",
+"bank"
+],
+[
+"Not the first two, the last of the ones before my own",
+"bank"
+],
+[
+"I guess the building society one, if that counts as the bank",
+"bank"
+],
+[
+"Yeah so my checking account, I need to practise calling about that",
+"bank"
+],
+[
+"Um, well, it's actually the dentist I need to ring, is that, can I do that",
+"own"
+],
+[
+"So none of those really, it's my landlord, about the boiler, it's been broken since Tuesday",
+"own"
+],
+[
+"The fourth one, I think, because mine's a bit different",
+"own"
+],
+[
+"Er, I've got to cancel my gym membership and they make it really awkward",
+"own"
+],
+[
+"Could I do something else? I need to call the school about my daughter being off",
+"own"
+],
+[
+"It's the vet, actually, sorry, my dog needs his jabs and I keep putting it off",
+"own"
+],
+[
+"Hmm, the last option, the make your own one, please",
+"own"
+],
+[
+"I want to practise, um, ordering a pizza over the phone, silly as that sounds",
+"own"
+],
+[
+"Not the bank, it's more the credit card people, well, no, it's the insurance company, about my car",
+"own"
+],
+[
+"Well it's sort of a job thing, I have to phone a manager about an interview",
+"own"
+],
+[
+"Oh, I'd rather describe it myself if that's okay",
+"own"
+],
+[
+"The optician, I think, yeah, to move my eye test",
+"own"
+],
+[
+"Number four, please, it's a, it's a family thing",
+"own"
+],
+[
+"Sorry, could you, um, could you go through those again, I wasn't quite listening",
+"none"
+],
+[
+"Hang on, hang on, let me just get the kettle off, one second",
+"none"
+],
+[
+"Um, I'm not really sure, they're all a bit scary to be honest",
+"none"
+],
+[
+"What do you mean by your own call, like, do I have to make something up?",
+"none"
+],
+[
+"Is this, sorry, is this being recorded or anything, only I'd like to know first",
+"none"
+],
+[
+"Oh, hello, um, I didn't expect it to start talking so quickly",
+"none"
+],
+[
+"Hmm, doctor or bank, doctor or bank, I really can't decide",
+"none"
+],
+[
+"I don't think I want to do the bank one, if I'm honest",
+"none"
+],
+[
+"Can you tell me what happens in the pharmacy one before I pick it",
+"none"
+],
+[
+"Er, give me a minute to think about it, would you",
+"none"
+],
+[
+"No, not the doctor, sorry, I don't know what I want yet",
+"none"
+],
+[
+"How long does one of these usually take? I've only got a few minutes",
+"none"
+],
+[
+"I'm doing alright thanks, bit of a long day, how are you",
+"none"
+],
+[
+"Can you hear me okay? The line's gone a bit crackly on my end",
+"none"
+],
+[
+"Which one would you pick, if you were me, I mean",
+"none"
+],
+[
+"Sorry love, I was talking to my husband, not you",
+"none"
+],
+[
+"Actually, um, maybe I'll leave it for today, I'm not feeling up to it",
+"none"
+],
+[
+"Is it free, or am I getting charged for this call, because nobody said",
+"none"
+],
+[
+"Well, er, the thing is, I've never been very good on the phone, you see",
+"none"
+],
+[
+"When you say practise, is it a real person at the doctor's or is it pretend?",
+"none"
+],
+[
+"Could you speak a bit slower, please, I didn't catch what three was",
+"none"
+]
+],
+"held_back": [
+[
+"The chemist, please",
+"pharmacy"
+],
+[
+"I need to chase up my repeat prescription",
+"pharmacy"
+],
+[
+"the first one",
+"pharmacy"
+],
+[
+"Can I do the drugstore one",
+"pharmacy"
+],
+[
+"um, the one where I'm picking up my tablets",
+"pharmacy"
+],
+[
+"Doctor's surgery, please",
+"doctor"
+],
+[
+"the second one",
+"doctor"
+],
+[
+"I want to practise booking an appointment with my GP",
+"doctor"
+],
+[
+"no sorry, not the chemist, the doctor",
+"doctor"
+],
+[
+"Bank... actually no, make it the physician",
+"doctor"
+],
+[
+"ringing the health centre to see someone about my knee",
+"doctor"
+],
+[
+"the third one",
+"bank"
+],
+[
+"building society, if that counts as the bank",
+"bank"
+],
+[
+"I've lost my debit card and I need to ring them",
+"bank"
+],
+[
+"two, no wait, three",
+"bank"
+],
+[
+"not the doctor, the money one",
+"bank"
+],
+[
+"uh the one before your own call",
+"bank"
+],
+[
+"Scratch the pharmacy, let's do the banking one",
+"bank"
+],
+[
+"number four",
+"own"
+],
+[
+"the last one",
+"own"
+],
+[
+"I'd rather make up my own",
+"own"
+],
+[
+"can I practise ringing the dentist",
+"own"
+],
+[
+"I need to phone the council about my bins",
+"own"
+],
+[
+"actually none of those, it's my landlord",
+"own"
+],
+[
+"the vet, my dog's poorly",
+"own"
+],
+[
+"something else entirely",
+"own"
+],
+[
+"No, not the bank. I want to call my kid's school",
+"own"
+],
+[
+"I've got to cancel my internet and I'm dreading it",
+"own"
+],
+[
+"the optician's",
+"own"
+],
+[
+"Could I order a pizza",
+"own"
+],
+[
+"it's not any of the first three",
+"own"
+],
+[
+"the one after the bank",
+"own"
+],
+[
+"hair salon, I want to book a trim",
+"own"
+],
+[
+"Doctor, no, sorry, the pharmacy",
+"pharmacy"
+],
+[
+"I said bank but I meant chemist's",
+"pharmacy"
+],
+[
+"make that number two",
+"doctor"
+],
+[
+"hang on, go back, the first option",
+"pharmacy"
+],
+[
+"Sorry, could you say those again?",
+"none"
+],
+[
+"what was the third one",
+"none"
+],
+[
+"What do you mean by your own call?",
+"none"
+],
+[
+"does the pharmacy one include asking about side effects?",
+"none"
+],
+[
+"is the doctor one with a receptionist or the actual doctor",
+"none"
+],
+[
+"Am I being charged for this call?",
+"none"
+],
+[
+"are you a real person",
+"none"
+],
+[
+"hold on a sec, someone's at the door",
+"none"
+],
+[
+"ooh, I don't know, they're all a bit scary",
+"none"
+],
+[
+"either the bank or the doctor, I can't decide",
+"none"
+],
+[
+"not the pharmacy",
+"none"
+],
+[
+"I don't want to do the bank one",
+"none"
+],
+[
+"hiya, how are you doing today",
+"none"
+],
+[
+"can you hear me alright?",
+"none"
+],
+[
+"the line's really crackly",
+"none"
+],
+[
+"give me a minute to think",
+"none"
+],
+[
+"no, wait",
+"none"
+],
+[
+"which one would you recommend for a beginner",
+"none"
+],
+[
+"If I pick the bank will you ask for my actual account number?",
+"none"
+],
+[
+"can I change my mind later",
+"none"
+],
+[
+"sorry, I wasn't talking to you, love",
+"none"
+],
+[
+"How long does each practice take?",
+"none"
+],
+[
+"neither of those first two, hmm, let me think",
+"none"
+],
+[
+"Sorry dear, could you say those again?",
+"none"
+],
+[
+"Pardon? I didn't catch the last one.",
+"none"
+],
+[
+"The chemist, please, love.",
+"pharmacy"
+],
+[
+"I need to ring about my tablets, they've nearly run out.",
+"pharmacy"
+],
+[
+"Uh, the drugstore one.",
+"pharmacy"
+],
+[
+"The first one, I think. Yes, the first.",
+"pharmacy"
+],
+[
+"Did you say farmer? I don't want a farmer.",
+"none"
+],
+[
+"My repeat prescription, that's what I want to practise.",
+"pharmacy"
+],
+[
+"Number two, the GP.",
+"doctor"
+],
+[
+"I'd like to practise making an appointment at the surgery.",
+"doctor"
+],
+[
+"The second one, sweetheart.",
+"doctor"
+],
+[
+"No, not the chemist, the doctor.",
+"doctor"
+],
+[
+"Oh, I said bank but I meant the doctor's, sorry.",
+"doctor"
+],
+[
+"Ringing the receptionist to see the physician, that one.",
+"doctor"
+],
+[
+"Was that a doctor you said, or a daughter?",
+"none"
+],
+[
+"The middle one, the money one.",
+"bank"
+],
+[
+"It's about my pension not going in, so the building society I suppose.",
+"bank"
+],
+[
+"Third one please.",
+"bank"
+],
+[
+"I've lost my debit card, can we do that?",
+"bank"
+],
+[
+"The, um, the savings people. The bank.",
+"bank"
+],
+[
+"Not the doctor, dear, I've had enough of doctors. The bank.",
+"bank"
+],
+[
+"Tree. Number tree.",
+"bank"
+],
+[
+"For, please. Number for.",
+"own"
+],
+[
+"The last one, where I pick my own.",
+"own"
+],
+[
+"I want to phone the council about my bins.",
+"own"
+],
+[
+"Can I practise ringing the dentist instead?",
+"own"
+],
+[
+"It's the optician I need to call, about my glasses.",
+"own"
+],
+[
+"My grandson. I want to practise ringing my grandson.",
+"own"
+],
+[
+"The gas company have overcharged me and I want to have a go at telling them.",
+"own"
+],
+[
+"Something else altogether, if that's all right.",
+"own"
+],
+[
+"None of those, it's the vet for my cat.",
+"own"
+],
+[
+"Booking a taxi to the hospital.",
+"own"
+],
+[
+"The hairdresser's, love.",
+"own"
+],
+[
+"Well, it's the cable company, they keep putting my bill up.",
+"own"
+],
+[
+"What does your own call mean?",
+"none"
+],
+[
+"If I pick four, do I have to type something in?",
+"none"
+],
+[
+"Hello? Is anybody there?",
+"none"
+],
+[
+"Am I talking to a real person or a machine?",
+"none"
+],
+[
+"Hang on a minute, I've got to find my glasses.",
+"none"
+],
+[
+"Just a tick, the kettle's boiling.",
+"none"
+],
+[
+"Ooh, I don't know. What do you think?",
+"none"
+],
+[
+"I can't make up my mind between the doctor and the chemist.",
+"none"
+],
+[
+"Is this going to cost me anything on my phone bill?",
+"none"
+],
+[
+"You're ever so faint, can you speak up?",
+"none"
+],
+[
+"Lovely weather we're having, isn't it?",
+"none"
+],
+[
+"My daughter told me to ring this number.",
+"none"
+],
+[
+"I don't want the bank.",
+"none"
+],
+[
+"No, no, not that one.",
+"none"
+],
+[
+"Are you going to actually ring my doctor?",
+"none"
+],
+[
+"How many were there again? Was it three or four?",
+"none"
+],
+[
+"Margaret, what was it I was meant to press?",
+"none"
+],
+[
+"Hold your horses, I'm still thinking.",
+"none"
+],
+[
+"I didn't hear anything after pharmacy.",
+"none"
+],
+[
+"What would happen at the bank one, would you be asking for my account number?",
+"none"
+],
+[
+"One. No, sorry, two.",
+"doctor"
+],
+[
+"Pharmacy... oh no, scratch that, I want to ring my landlord.",
+"own"
+],
+[
+"Yes please.",
+"none"
+],
+[
+"The one where you get your medicine.",
+"pharmacy"
+],
+[
+"Could I speak to the nurse at the doctor's office?",
+"doctor"
+],
+[
+"I'd rather leave it for now, I'll ring back later.",
+"none"
+],
+[
+"Um, hi, sorry, I've never done this before. Can I do the chemist one?",
+"pharmacy"
+],
+[
+"I think... the first one? Yeah, the first one please.",
+"pharmacy"
+],
+[
+"I need to practise picking up my prescription, if that's okay.",
+"pharmacy"
+],
+[
+"Oh gosh, um, the drugstore, I guess.",
+"pharmacy"
+],
+[
+"The one where you get your tablets from.",
+"pharmacy"
+],
+[
+"Could we do Boots? Like asking the person behind the counter about my inhaler.",
+"pharmacy"
+],
+[
+"Doctor, no, sorry, the medicine place. The pharmacy.",
+"pharmacy"
+],
+[
+"Number one, please. Sorry, was I meant to just say the number?",
+"pharmacy"
+],
+[
+"The second one, please, if that's alright.",
+"doctor"
+],
+[
+"I've got to ring the GP and I'm dreading it, so that one.",
+"doctor"
+],
+[
+"Er, booking an appointment with my physician?",
+"doctor"
+],
+[
+"The surgery. You know, getting past the receptionist.",
+"doctor"
+],
+[
+"Not the pharmacy, the one after that.",
+"doctor"
+],
+[
+"Bank... no, actually, no, can we do the doctor's first?",
+"doctor"
+],
+[
+"Uh, two. Two. Sorry, I said it twice.",
+"doctor"
+],
+[
+"I'd like to try calling the doctor's office, please.",
+"doctor"
+],
+[
+"The third one, I think.",
+"bank"
+],
+[
+"It's about my card, I need to ring the bank and I always get flustered.",
+"bank"
+],
+[
+"Um, the money one.",
+"bank"
+],
+[
+"My building society, is that the same sort of thing? Let's do that one.",
+"bank"
+],
+[
+"Not the doctor, not the chemist, the other one that's left before your own.",
+"bank"
+],
+[
+"Can I practise disputing a charge on my checking account?",
+"bank"
+],
+[
+"Three, please. Oh, I hope I don't mess this up.",
+"bank"
+],
+[
+"Barclays. Well, pretend it's Barclays.",
+"bank"
+],
+[
+"The last one, please, I've got something else in mind.",
+"own"
+],
+[
+"Could I practise ringing the dentist instead?",
+"own"
+],
+[
+"Um, it's actually my landlord I'm scared of calling.",
+"own"
+],
+[
+"I need to call my kid's school to say she's poorly.",
+"own"
+],
+[
+"Four. It's a bit of a weird one though.",
+"own"
+],
+[
+"None of those, really. I want to order a pizza.",
+"own"
+],
+[
+"Is it okay if I make one up? I want to do that.",
+"own"
+],
+[
+"The vet, my dog needs his jabs.",
+"own"
+],
+[
+"No, not the bank, I meant the insurance company.",
+"own"
+],
+[
+"I have to phone the DMV and I don't even know where to start.",
+"own"
+],
+[
+"The optician's, please.",
+"own"
+],
+[
+"Calling in sick to my boss, can we do that?",
+"own"
+],
+[
+"It's the hairdresser, I always put it off.",
+"own"
+],
+[
+"My own one, if you don't mind.",
+"own"
+],
+[
+"Sorry, could you say those again? I was too nervous to take it in.",
+"none"
+],
+[
+"What do you mean by your own call?",
+"none"
+],
+[
+"Um... I don't know. I really don't know.",
+"none"
+],
+[
+"Hang on, just give me a sec, I need to take a breath.",
+"none"
+],
+[
+"Is this a real person? Am I actually ringing someone?",
+"none"
+],
+[
+"Is this being recorded at all?",
+"none"
+],
+[
+"Oh, hello! Sorry, how are you?",
+"none"
+],
+[
+"Which one do you think is the easiest for a beginner?",
+"none"
+],
+[
+"I'm not sure I want to do the doctor one.",
+"none"
+],
+[
+"Not the bank. Definitely not the bank.",
+"none"
+],
+[
+"Can you hear me alright? The line's a bit crackly.",
+"none"
+],
+[
+"Ooh, either the doctor or the chemist, I can't decide.",
+"none"
+],
+[
+"If I pick the pharmacy, what would I have to say?",
+"none"
+],
+[
+"Actually, can I ring back later? I've gone all shaky.",
+"none"
+],
+[
+"No, sorry, scratch that, I haven't made my mind up.",
+"none"
+],
+[
+"Does it cost anything to stay on this line?",
+"none"
+],
+[
+"Sorry, my voice is all wobbly, I've been putting this off all morning.",
+"none"
+],
+[
+"What happens if I get it wrong?",
+"none"
+],
+[
+"Wait, was the bank number two or three?",
+"none"
+],
+[
+"Mum, shush, I'm on the phone. Sorry, not you.",
+"none"
+],
+[
+"Can you slow down a bit, please?",
+"none"
+],
+[
+"Do I have to choose right now?",
+"none"
+],
+[
+"yeah the chemist one",
+"pharmacy"
+],
+[
+"the first one please",
+"pharmacy"
+],
+[
+"chemist's",
+"pharmacy"
+],
+[
+"uh I need to sort out my repeat prescription",
+"pharmacy"
+],
+[
+"drugstore one",
+"pharmacy"
+],
+[
+"Boots, the counter at Boots",
+"pharmacy"
+],
+[
+"CVS pickup, do that",
+"pharmacy"
+],
+[
+"one, same as last time I did the chemist",
+"pharmacy"
+],
+[
+"no sorry not the bank, the chemist",
+"pharmacy"
+],
+[
+"the GP",
+"doctor"
+],
+[
+"second one",
+"doctor"
+],
+[
+"surgery please, the eight a.m. scramble",
+"doctor"
+],
+[
+"ringing for an appointment with my physician",
+"doctor"
+],
+[
+"too, the doctor",
+"doctor"
+],
+[
+"pharmacy, no, actually make it the doctor",
+"doctor"
+],
+[
+"the middle of the first three, the GP one",
+"doctor"
+],
+[
+"primary care, let's go",
+"doctor"
+],
+[
+"third",
+"bank"
+],
+[
+"the money one",
+"bank"
+],
+[
+"building society, well the bank one",
+"bank"
+],
+[
+"my credit union, so that bank option",
+"bank"
+],
+[
+"gimme the bank again",
+"bank"
+],
+[
+"not the doctor this time, the other one, with the money",
+"bank"
+],
+[
+"three, lost card practice",
+"bank"
+],
+[
+"the one before four",
+"bank"
+],
+[
+"last one",
+"own"
+],
+[
+"four, I've got my own",
+"own"
+],
+[
+"the dentist",
+"own"
+],
+[
+"I want to practise ringing the council about my bins",
+"own"
+],
+[
+"something else today, calling my landlord",
+"own"
+],
+[
+"vet's, need to book the dog in",
+"own"
+],
+[
+"none of those, it's a job thing",
+"own"
+],
+[
+"can I do the optician",
+"own"
+],
+[
+"gotta cancel my gym membership, can we do that",
+"own"
+],
+[
+"not the pharmacy, not the doctor, not the bank, my own",
+"own"
+],
+[
+"the insurance company",
+"own"
+],
+[
+"say those again",
+"none"
+],
+[
+"sorry, what was three",
+"none"
+],
+[
+"hang on a sec",
+"none"
+],
+[
+"give me a minute, someone's at the door",
+"none"
+],
+[
+"what does your own call mean",
+"none"
+],
+[
+"does the doctor one cover booking or just results",
+"none"
+],
+[
+"hmm not sure, bank or doctor",
+"none"
+],
+[
+"not the bank",
+"none"
+],
+[
+"no not that one",
+"none"
+],
+[
+"I did the pharmacy last time",
+"none"
+],
+[
+"is this being recorded",
+"none"
+],
+[
+"am I getting charged for this call",
+"none"
+],
+[
+"hiya, me again",
+"none"
+],
+[
+"you alright? bit of a rough morning",
+"none"
+],
+[
+"you're breaking up a bit",
+"none"
+],
+[
+"actually forget it, I'll ring back later",
+"none"
+],
+[
+"which one did I do last week",
+"none"
+],
+[
+"can you speak a bit slower",
+"none"
+],
+[
+"no, not you love, I'm talking to the kids",
+"none"
+],
+[
+"ooh, what should I pick",
+"none"
+],
+[
+"is there a dentist one or not",
+"none"
+],
+[
+"how long does each one take",
+"none"
+],
+[
+"wait, no, hold on, I haven't decided",
+"none"
+],
+[
+"yep yep I know the drill, just a second",
+"none"
+],
+[
+"I'm ringing for my mum, she needs her tablets sorted",
+"pharmacy"
+],
+[
+"It's my dad's repeat prescription, I pick it up for him",
+"pharmacy"
+],
+[
+"The second one, but it's for my little boy",
+"doctor"
+],
+[
+"My nan needs the GP to come round, can I practise that?",
+"doctor"
+],
+[
+"Calling the surgery for my husband, he won't do it himself",
+"doctor"
+],
+[
+"the first one please, I collect for my neighbour",
+"pharmacy"
+],
+[
+"Um, the chemist's, only it's for my gran",
+"pharmacy"
+],
+[
+"drugstore, I gotta pick up my roommate's meds",
+"pharmacy"
+],
+[
+"CVS, my grandpa's refill",
+"pharmacy"
+],
+[
+"Boots, but I'm asking on behalf of my sister",
+"pharmacy"
+],
+[
+"My daughter's got a rash and I need to get her seen",
+"doctor"
+],
+[
+"pediatrician for my son",
+"doctor"
+],
+[
+"The last but one of those first three, the money one, for my uncle",
+"bank"
+],
+[
+"building society, I've got power of attorney for my mother",
+"bank"
+],
+[
+"my late husband's account, I need to ring about closing it",
+"bank"
+],
+[
+"Third one. I'm helping my friend who doesn't speak much English",
+"bank"
+],
+[
+"credit union, it's my brother's card that got swallowed",
+"bank"
+],
+[
+"no sorry, not the doctor, the pharmacy, she just needs the pills",
+"pharmacy"
+],
+[
+"Doctor. No wait, it's his money he's worried about, the bank",
+"bank"
+],
+[
+"not the bank and not the chemist, the other medical one",
+"doctor"
+],
+[
+"the one where you'd ask if the antibiotics are in yet",
+"pharmacy"
+],
+[
+"I need to ring the vet about my mum's cat",
+"own"
+],
+[
+"can we do the dentist for my son instead",
+"own"
+],
+[
+"It's the council, about my dad's bin collection",
+"own"
+],
+[
+"I want to practise ringing my daughter's school to say she's off sick",
+"own"
+],
+[
+"four, it's a bit of a weird one",
+"own"
+],
+[
+"the last one, I have to cancel my auntie's phone contract",
+"own"
+],
+[
+"Could I practise ordering a pizza for my grandad?",
+"own"
+],
+[
+"something else, I need to tell a funeral director about flowers",
+"own"
+],
+[
+"none of those, it's the insurance people for my partner",
+"own"
+],
+[
+"I want to ring a man about a llama, is that allowed?",
+"own"
+],
+[
+"optician for my mum, she can't see to dial",
+"own"
+],
+[
+"Not the doctor, the hospital appointments line for my wife",
+"own"
+],
+[
+"Can I make one up where I complain to my landlord for my flatmate",
+"own"
+],
+[
+"I'm not calling for me, is that alright?",
+"none"
+],
+[
+"Can I do this on behalf of someone else or does it have to be me?",
+"none"
+],
+[
+"hang on, let me ask my mum which one she wants",
+"none"
+],
+[
+"Mum, is it the doctor or the chemist you need?",
+"none"
+],
+[
+"sorry, could you say those again, my dad couldn't hear",
+"none"
+],
+[
+"What does your own call mean?",
+"none"
+],
+[
+"if it's about a prescription, is that the pharmacy or the doctor?",
+"none"
+],
+[
+"I don't know, she's got a few things that need doing",
+"none"
+],
+[
+"Is this a real bank? I don't want to give his details out",
+"none"
+],
+[
+"Are you a robot or a person?",
+"none"
+],
+[
+"give me a sec, the baby's crying",
+"none"
+],
+[
+"not the bank, definitely not, he'd go spare",
+"none"
+],
+[
+"we don't need the doctor anymore, she's feeling better",
+"none"
+],
+[
+"does this cost anything? I'm on my nan's phone",
+"none"
+],
+[
+"Oh hello love, I've never used one of these before",
+"none"
+],
+[
+"either the first or the third, I can't decide",
+"none"
+],
+[
+"Could you just ring them for me?",
+"none"
+],
+[
+"can he listen in while I do it?",
+"none"
+],
+[
+"no no, stop, I pressed something",
+"none"
+],
+[
+"is it going to record what I say about her health?",
+"none"
+],
+[
+"what was number two",
+"none"
+],
+[
+"Er, my son usually does this for me",
+"none"
+],
+[
+"I'd rather not say who it's for, just give me a minute",
+"none"
+],
+[
+"the second... no, actually, hold on",
+"none"
+],
+[
+"do you have one for people who get really nervous",
+"none"
+],
+[
+"we've had a right week of it, honestly",
+"none"
+],
+[
+"Um, the ph- ph- pharmacy one, please.",
+"pharmacy"
+],
+[
+"D-d-doctor. The doctor.",
+"doctor"
+],
+[
+"The b... the b... the bank.",
+"bank"
+],
+[
+"F-f-four, my own one.",
+"own"
+],
+[
+"The ch- ch- chemist, love.",
+"pharmacy"
+],
+[
+"I need to, to, to ring the surgery.",
+"doctor"
+],
+[
+"Th-the third one.",
+"bank"
+],
+[
+"The s-s-second, the second one.",
+"doctor"
+],
+[
+"The f- the f- the first 'un.",
+"pharmacy"
+],
+[
+"The last... the l- last one.",
+"own"
+],
+[
+"It's about my pre- pre- prescription, picking it up.",
+"pharmacy"
+],
+[
+"I want to prac- practise booking with my GP.",
+"doctor"
+],
+[
+"Ss- sorting out my, my, my overdraft.",
+"bank"
+],
+[
+"The drug- the drugstore.",
+"pharmacy"
+],
+[
+"Seeing the ph- the ph- the physician.",
+"doctor"
+],
+[
+"The one where the m- money is. My account.",
+"bank"
+],
+[
+"B-bank, no, no, sorry, the d- doctor.",
+"doctor"
+],
+[
+"Pharm- actually no, scratch that, the b-bank one.",
+"bank"
+],
+[
+"Doctor... wait, I mean the w- the one before that.",
+"pharmacy"
+],
+[
+"Not the b- not the bank, the other, the chemist's.",
+"pharmacy"
+],
+[
+"I was gonna say two but, but, but three.",
+"bank"
+],
+[
+"One. No. No, t-t-two.",
+"doctor"
+],
+[
+"The d- the d- the dentist, can I do that?",
+"own"
+],
+[
+"I've got to c-call the, the vet about my dog.",
+"own"
+],
+[
+"It's my l- l- landlord I need to ring.",
+"own"
+],
+[
+"Can I do a, a, a job interview one?",
+"own"
+],
+[
+"Ordering a t- a t- a takeaway.",
+"own"
+],
+[
+"The op- op- optician's.",
+"own"
+],
+[
+"N-none of them, I want to make up my own.",
+"own"
+],
+[
+"Something e- e- else. My gas company.",
+"own"
+],
+[
+"The h- the h- the hairdresser's, please.",
+"own"
+],
+[
+"Not a doctor, it's the h- hospital appointments line, a different thing, my own.",
+"own"
+],
+[
+"My b- my b- my boss. Calling in sick.",
+"own"
+],
+[
+"Option f- f- ... the one after three.",
+"own"
+],
+[
+"Where you g- get your tablets from.",
+"pharmacy"
+],
+[
+"The qu- the quack. Ha, the doctor.",
+"doctor"
+],
+[
+"The b- building society.",
+"bank"
+],
+[
+"W- w- walgreens, that kind of call.",
+"pharmacy"
+],
+[
+"S-sorry, could you s- say those again?",
+"none"
+],
+[
+"Wh- what was number three?",
+"none"
+],
+[
+"What d- what d'you mean by your own call?",
+"none"
+],
+[
+"Hang on, hang on a s- a sec.",
+"none"
+],
+[
+"G-give me a m- a minute, it takes me a bit.",
+"none"
+],
+[
+"I, I, I don't know which one yet.",
+"none"
+],
+[
+"Erm, b- b- bank or doctor... I can't decide.",
+"none"
+],
+[
+"Are you st- still there?",
+"none"
+],
+[
+"Is this, is this a real ph- pharmacy?",
+"none"
+],
+[
+"C-can you wait till I get the word out?",
+"none"
+],
+[
+"I st- I stammer, so bear with me.",
+"none"
+],
+[
+"Hiya, y- you alright?",
+"none"
+],
+[
+"Not the, not the, not the doctor.",
+"none"
+],
+[
+"I d- I don't want the bank one.",
+"none"
+],
+[
+"D-does it cost anything, this c- call?",
+"none"
+],
+[
+"Will anybody be l- listening to this?",
+"none"
+],
+[
+"The... the... the...",
+"none"
+],
+[
+"P- p- p-",
+"none"
+],
+[
+"Oh, I'm a b- bit nervous, to be honest.",
+"none"
+],
+[
+"No, no, wait, I haven't p- picked yet.",
+"none"
+],
+[
+"Which one's the ea- the easiest, do you reckon?",
+"none"
+],
+[
+"Can I ch- change my mind later on?",
+"none"
+]
+]
+}

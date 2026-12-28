@@ -37,7 +37,7 @@ from .normalize import (as_letters, collapse, letters_at_end, letters_only, next
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS, OBJECT_VERBS, _date_words_only, _ordinal_suffix)
 from .receptionist import _after_no, REQUEST_WORDS, ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
-from . import bridge, care, own
+from . import bridge, care, menu, own
 from . import memory as mem
 
 # Said as the TwiML welcomeGreeting, in the coach voice. Keys interrupt it.
@@ -95,10 +95,6 @@ MENU = {"1": "pharmacy", "2": "doctor", "3": "bank", "4": "own"}
 JUST_WAIT = "Make up a date of birth. Stop halfway, for as long as you like."
 JUST_WAIT_ASK = "Hello. Your date of birth, please?"
 JUST_WAIT_NEXT = "Press one, two or three for a whole practice call, four for your own, or zero to do that again."
-MENU_WORDS = {"pharmacy": "pharmacy", "chemist": "pharmacy", "prescription": "pharmacy",
-              "doctor": "doctor", "gp": "doctor", "appointment": "doctor",
-              "bank": "bank", "card": "bank",
-              "own": "own", "else": "own", "other": "own", "four": "own", "4": "own"}
 # Your own call (tyt/own.py). Fixed words: nothing here is written by a model.
 OWN_ASK = "Tell me who you need to ring, and what for. A few words is plenty. Take the time you need."
 OWN_AGAIN = "Just a few words is fine: who you're ringing, and what it's about."
@@ -1033,6 +1029,8 @@ class Session:
         if not said.startswith("[") and self.stage != "over" and (
                 stage in _ASKS_ONCE and self.stage != stage or stage in _TWO_WAYS and self.stage == stage):
             self._before = (stage, said)
+        elif stage == "menu" and self.stage in ("worry", "describe"):
+            self._before = (stage, "")             # the wrong key: "Sorry, I meant the doctor."
         return out
 
     def _rest_of(self, asked: str, first: str, said: str, now: float, at: float) -> Optional[List[dict]]:
@@ -1054,7 +1052,15 @@ class Session:
             return out
         if set(t) <= _COURTESY and self.stage in ("worry", "predict"):
             return [] if self.floor.question_out(at) else self._pick_up(now)      # "The doctor" … "please."
-        if asked == "describe" and self.stage == "worry" and _worry(said) in (None, "other") \
+        if asked == "menu" and self.stage in ("worry", "describe"):
+            pick = menu.corrected(said)
+            if pick.key and pick.key != self.scenario_key:
+                self.stage = "menu"                # "The bank" … "no, sorry, the doctor"
+                return self._answer(said, now, at)
+            if first and self.stage == "worry" and self.scenario_key != "own" and t[0] in ("about", "for", "regarding") \
+                    and not set(t) & {"being", "getting", "not", "having", "them", "they"} and _worry(said) == "other":
+                return self._say(self._ask_worry_line(), now) if self.floor.question_out(at) else self._pick_up(now)   # "The bank" … "about my card"
+        if (asked == "describe" or asked == "menu" and self.scenario_key == "own") and self.stage == "worry" and _worry(said) in (None, "other") \
                 and (t[0] in _OF_THE_REQUEST or was[-1] in OBJECT_VERBS):
             # "My landlord" … "about the boiler": the model is asked again with all of it.
             if own.urgent(whole):
@@ -1204,6 +1210,8 @@ class Session:
             if key == "own":
                 self.stage = "describe"
                 self.floor.unfinished = _rings_unfinished  # a block in "the d… dentist" is held
+                if not keyed and menu.choose(said).described:
+                    return self._describe(said, now)       # "My landlord, about the boiler.": said already
                 return self._say(OWN_ASK, now)
             return self._ask_worry(now)
         if self.stage == "describe":
@@ -1413,7 +1421,7 @@ class Session:
             return self._real_forget(now)
         if _BYE.search(" ".join(words)) or care.signal(said) == "stop":
             return self._finish(now, early=True)
-        if set(words) & {"pharmacy", "chemist", "prescription", "doctor", "gp", "bank", "four"}:
+        if _real(said) is None and _menu_choice(said):      # "Yes, I rang the doctor." is the answer, not a choice
             self.stage = "menu"
             return self._turn(said, now, at)
         r = _real(said)
@@ -2740,7 +2748,7 @@ def _felt_unfinished(t: str) -> bool:
 def _menu_unfinished(t: str) -> bool:
     """At the menu a choice that has only begun is waited for: "The" [block] "doctor" got the
     whole menu read out again after 5 s, on the first words of the call."""
-    return _only_empty(t) or (_menu_choice(t) is None and _rings_unfinished(t))
+    return _only_empty(t) or (_menu_choice(t) is None and (_rings_unfinished(t) or menu.turned_down_only(t)))
 
 
 def _number_unfinished(t: str) -> bool:
@@ -2751,18 +2759,7 @@ def _number_unfinished(t: str) -> bool:
 
 def _menu_choice(said: str) -> Optional[str]:
     m = re.match(r"\[key\] (\d)", said)
-    if m:
-        return MENU.get(m.group(1))
-    for t in tokens(collapse(said)):
-        if t in MENU_WORDS:
-            return MENU_WORDS[t]
-        if t in ("one", "1"):
-            return "pharmacy"
-        if t in ("two", "2"):
-            return "doctor"
-        if t in ("three", "3"):
-            return "bank"
-    return None
+    return MENU.get(m.group(1)) if m else menu.choose(said).key
 
 
 def _rating(said: str) -> Optional[int]:

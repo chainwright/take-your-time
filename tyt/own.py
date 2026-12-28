@@ -23,6 +23,7 @@ import os
 import re
 from typing import Optional
 
+from . import menu
 from .normalize import FILLERS, collapse, tokens
 from .receptionist import Scenario, check_wording, scenario_for
 from .voice import _kept_open
@@ -73,6 +74,8 @@ _NEAREST = {
 
 def nearest(said: str, us: bool = False) -> Scenario:
     """The built-in call closest to the caller's words (in their English); the front desk when none is close."""
+    if menu.names_another_place(said):
+        return GENERAL                             # "My landlord, about my bank details": not a bank
     for t in tokens(collapse(said or "")):
         t = t[:-2] if t.endswith("'s") else t
         if t in _NEAREST:
