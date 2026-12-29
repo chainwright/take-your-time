@@ -25,6 +25,51 @@ _BUT_DID = re.compile(rf"^.*\bbut (?:then |actually |yes |in the end )*({_WHO} (
 _NO_I_DID = re.compile(rf"^(?:well |oh )*(?:no|nope|nah) (?=(?:i|they|she|he|it) (?:actually |really |totally |definitely )?did\b(?! not\b))")
 
 
+# "Is this a robot?", "Are you a real person?": what the line is, never left to the model that plays the receptionist.
+_REAL = r"(?:(?:real|actual|live|proper|genuine) )"
+_THING = (rf"(?:(?:a |an |the |some )?(?:real |actual |live |talking )?(?:robot|robots|bot|chatbot|machine|computer|ai|artificial intelligence|computer voice|answering machine|recording|"
+          rf"human|human being|person)|automated|(?:just )?recorded voice|(?:a |an )?{_REAL}(?:someone|somebody|voice|receptionist))")
+_LEAD = r"(?:(?:sorry|oh|and|but|so|um|uh|er|well|hang on|wait|hello|hi|okay|ok|excuse me|no|just checking|can i ask|may i ask|hey) )*"
+_TAIL = r"(?: (?:or (?:what|not|something|anything)|at all|then|please|though|sorry|by the way|here|there|right now|on the line|aren't you|isn't it|right|am i|i'm (?:talking|speaking) to))*"
+_ASKS_AI = re.compile(rf"{_LEAD}(?:(?:are you|is this|is that|is it|you're|you are|this is|am i (?:talking|speaking|chatting) (?:to|with)|have i got|did i get) (?:just |even |actually |really |only |still |like )*"
+                      rf"{_THING}(?: or (?:just |actually )?{_THING})?|(?:can|could|may) i (?:please )?(?:talk|speak) (?:to|with) (?:a |an )?(?:{_REAL}(?:person|human|human being|someone|somebody)|human|human being)|"
+                      rf"is there (?:a |an )?(?:{_REAL}(?:person|human)|human|person) (?:there|here|on the line|on this line)){_TAIL}")
+_ASKS_RECORDED = re.compile(rf"{_LEAD}(?:(?:is|are) (?:this|this call|the call|it|you|we|my voice|my call) (?:being |getting |all )?(?:recorded|recording|recording (?:this|me|it|the call|this call))|"
+                            rf"(?:do|will|are) you (?:going to )?(?:record|keep) (?:this|me|it|calls|my voice|the call|this call|what i say)|is (?:anyone|anybody|someone|somebody) (?:else )?listening(?: in| to this)?){_TAIL}")
+
+
+def _begun_again(t: str) -> str:
+    """"are you a, are you a robot": a start said again after a block counts once."""
+    at = [m.start() for m in re.finditer(r"\b(?:are you|is this|is it|is that|am i|can i|do you)\b", t)]
+    if len(at) > 1:
+        first, last = t[at[0]:at[-1]].split(), t[at[-1]:]
+        if set(first) <= set(last.split()) | FILLERS:
+            return t[:at[0]] + last
+    return t
+
+
+_ASK_BEGUN = re.compile(rf"{_LEAD}(?:are you|is this|is that|am i|am i (?:talking|speaking)(?: to| with)?|can i (?:talk|speak)(?: to| with)?|is there)(?: (?:a|an|just|even))?(?: (?:real|actual|live))?")
+
+
+def question_begun(said: str) -> bool:
+    """"Are you" [block] "a robot?": a question to the line has begun, and it is nobody's name."""
+    return bool(_ASK_BEGUN.fullmatch(_begun_again(" ".join(tokens(collapse(said))))))
+
+
+def about_the_line(said: str) -> tuple:
+    """("ai" | "recorded" | None, what else was said). One sentence of the turn has to be the question and nothing more."""
+    if said.startswith("["):
+        return None, said
+    parts = [s for s in re.split(r"(?<=[.?!])\s+", re.sub(r"\b([Aa])\.\s?([Ii])\b\.?", "AI", said).strip()) if s]
+    for whole in ([" ".join(parts)] if len(parts) > 1 else []) + parts:
+        t = _begun_again(" ".join(tokens(collapse(whole))))
+        kind = "ai" if _ASKS_AI.fullmatch(t) else "recorded" if _ASKS_RECORDED.fullmatch(t) else None
+        if kind:
+            rest = "" if len(whole) >= len(" ".join(parts)) else " ".join(x for x in parts if x is not whole)
+            return kind, "" if re.fullmatch(_LEAD, " ".join(tokens(rest)) + " ") else rest
+    return None, said
+
+
 def words(said: str) -> str:
     return " ".join(w for w in tokens(collapse(said)) if w not in FILLERS)
 

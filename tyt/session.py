@@ -94,6 +94,10 @@ MENU = {"1": "pharmacy", "2": "doctor", "3": "bank", "4": "own"}
 # measured on this call, never a figure from a script.
 JUST_WAIT = "Make up a date of birth. Stop halfway, for as long as you like."
 JUST_WAIT_ASK = "Hello. Your date of birth, please?"
+JUST_WAIT_ANY = "Any date will do. It doesn't have to be yours. Day, month and year, please?"
+# "Is this a robot?" is answered by code, at every step: the model plays a receptionist, and on 29.12 it hedged.
+AI_LINE = "I'm an AI. There's no person on this line."
+NOT_RECORDED = "No. No audio is recorded."
 JUST_WAIT_NEXT = "Press one, two or three for a whole practice call, four for your own, or zero to do that again."
 # Your own call (tyt/own.py). Fixed words: nothing here is written by a model.
 OWN_ASK = "Tell me who you need to ring, and what for. A few words is plenty. Take the time you need."
@@ -685,6 +689,8 @@ class Session:
 
     def _half(self, said: str) -> Optional[str]:
         """May these words be the first half of a sentence? (Floor.half)"""
+        if self.stage == "call" and meant.question_begun(said):
+            return None                # held as any begun sentence is: "Are you" … "a robot?" was a name (29.12)
         kind = care.half(said)
         if kind == "low":
             return "act" if self._aside_kind(said) else None
@@ -1020,6 +1026,8 @@ class Session:
         next question, is not an answer to that question."""
         at = now if at is None else at
         before, self._before = self._before, ()
+        if meant.about_the_line(said)[0]:
+            return self._answer(said, now, at)
         if before and not said.startswith("["):
             out = self._rest_of(before[0], before[1], said, now, at)
             if out is not None:
@@ -1155,6 +1163,9 @@ class Session:
 
     def _answer(self, said: str, now: float, at: float) -> List[dict]:
         keyed = said.startswith("[key]")
+        about, rest = meant.about_the_line(said)
+        if about and self.stage != "over" and not self._is_urgent(said):
+            return self._what_it_is(about, rest, now, at)
         if self.stage in ("bridge_offer", "bridge_number"):
             return self._bridge_turn(said, now)
         if self.stage == "stepped_out":
@@ -1343,6 +1354,25 @@ class Session:
         if self.call.stage == "dob":
             return not _chunks(t)          # no part of a date in it: the rest of the name
         return False
+
+    def _what_it_is(self, about: str, rest: str, now: float, at: float) -> List[dict]:
+        """"Is this a robot?", "Is this recorded?": the plain answer in fixed words, then whatever else was said,
+        or the question on the table once more. Nothing about the call moves."""
+        line = AI_LINE if about == "ai" else NOT_RECORDED
+        desk = self.stage in ("call", "disclose") and self._line[1] == "receptionist"
+        out = self._say(line, now, "receptionist" if desk else "coach", ring=False, keep=False)
+        then = now + len(line.split()) / WORDS_PER_SECOND
+        if rest:
+            return out + self._answer(rest, then, at)
+        if self.stage == "support":
+            return out + self._numbers(care.SUPPORT_AGAIN, care.SUPPORT_STAY_S, then)
+        if self.stage == "urgent":
+            return out + self._say(own.URGENT_AGAIN.format(number=own.emergency_number(self.caller)), then)
+        if self.stage == "stepped_out":
+            return out + self._say(care.KEYS, then)
+        if self.stage == "menu":
+            return out + self._say(MENU_PROMPT, then)
+        return out + (self._say_again(then) or self._say(self._line[0], then, self._line[1], ring=False))
 
     def _say_again(self, now: float) -> Optional[List[dict]]:
         """"Sorry, what was that?": the question on the table once more, from whoever asked it.
@@ -1775,6 +1805,8 @@ class Session:
         return t[0] in _REQUEST_ON or not c.request_asked or not self.floor.question_out(at)
 
     def _call_turn(self, said: str, now: float, ring: bool = True, more: bool = False) -> List[dict]:
+        if self.just_wait and self.call.stage == "dob" and (self.call.asks_back(said) in ("why", "no", "whose") or _ANY_DATE.search(collapse(said))):
+            return self._say(JUST_WAIT_ANY, now, "receptionist", ring=False)      # key 0 is a try, not a pharmacy
         answering = self.call.stage == "detail"     # the open question: its answer is never said back
         self.call.quiet = self._numbers_given
         reply = self.call.add_to_request(said) if more else self.call.hear(care.without_half(said) if self.call.stage == "name" else said)
@@ -1785,6 +1817,8 @@ class Session:
             self.floor.keypad_digits.clear()       # a date said aloud after a key or two: the keys are done with
         self.floor.unfinished = self._call_unfinished()
         out = self._say(reply, now, "receptionist", ring=ring)
+        if self.just_wait:
+            return out                 # one question, one date: nothing here for a model to word
         keep = said_date(reply)
         out[-1]["_voice"] = {"line": reply, "must_keep": keep if keep else
                              ("keypad" if self.call.stage == "dob" and "keypad" in reply else "press zero" if "press zero" in reply else None),
@@ -1924,7 +1958,7 @@ class Session:
         if self.call.stage == "confirm_dob":
             return self._readback_unfinished
         whole = self._date_unfinished if self.call.stage == "dob" else _request_unfinished if self.call.stage == "done" else self._reason_unfinished
-        return lambda t: whole(t) and not self._letters_on(t) and not self.call.asks_back(t) and not self._surname_late(t)
+        return lambda t: meant.question_begun(t) or whole(t) and not self._letters_on(t) and not self.call.asks_back(t) and not self._surname_late(t)
 
     def _surname_late(self, t: str) -> bool:
         """"Daniel." … "Ng.", said after the next question."""
@@ -1932,6 +1966,8 @@ class Session:
         return c.stage in ("dob", "done") and bool(c.name) and " " not in c.name and not c.dob_raw and not c.requests and vowelless_name(tokens(collapse(t))[-1:][0] if tokens(collapse(t)) else "")
 
     def _name_unfinished(self, t: str) -> bool:
+        if meant.question_begun(t):
+            return True
         last = tokens(t)[-1:]
         cut = looks_unfinished(as_letters(t)) or bool(last) and is_fragment(last[0]) and not spelled_span(tokens(as_letters(t)))      # "Yes, it's L" too
         return cut and not letters_only(t) and not self.call.asks_back(t) and not _whole_name(t) or bool(self._open_year(t))
@@ -2203,6 +2239,7 @@ _BACK_ON = {"please", "thanks", "thank", "you", "carry", "on", "go", "back", "to
 _DONT_WANT_TO = re.compile(r"\bi (?:just |really )?(?:don't|do not) want to$")
 _DONT_WANT_CUT = re.compile(r"\bi (?:just |really )?(?:don't|do not) want(?: to be(?: here)?)?$")
 _TAKEN_BACK = re.compile(r"(?:no|nope|stop|finish|end it|end the call|leave it|not now|not today|rather not)(?: (?:please|thanks|thank|you|now|there|here|actually))*")
+_ANY_DATE = re.compile(r"\b(?:make (?:one|it|that|a date|something) up|made up|fake|invent|(?:be|have to be|need to be) (?:my |a |the )?(?:real|true|mine|own)|not (?:giving|telling)|any date)\b")
 _JUST_WAIT = re.compile(r"(?:(?:i'll|i will|i'd rather|i'd) )?(?:just|rather) wait(?: then| please| thanks| thank| you)*|(?:i'll|i will) wait(?: then| thanks)*")
 _OFFER_ON = {"please", "thanks", "thank", "you", "then", "on", "go", "ahead", "let's", "do", "it", "that", "this", "try", "again", "same",
              "one", "want", "to", "like", "love", "i", "i'd", "i'll", "i'm", "will", "would", "just", "wait", "not", "don't", "now", "today",
