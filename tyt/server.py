@@ -136,15 +136,22 @@ async def health() -> dict:
             "remembers": bool(os.environ.get("TYT_MEMORY_KEY"))}     # whether the key is set, never the key
 
 
+def twilio_signed(url: str, form: dict, sig: str) -> bool:
+    """Did Twilio send this? Without an auth token nobody can tell, so the answer is no: an unset token
+    must not open the line, and an empty one would let anyone sign with an empty key."""
+    token = os.environ.get("TWILIO_AUTH_TOKEN")
+    if not token or not sig:
+        return False
+    from twilio.request_validator import RequestValidator  # type: ignore
+    return RequestValidator(token).validate(url, form, sig)
+
+
 @app.post("/voice")
 async def voice(request: Request) -> Response:
     host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
     form = dict(await request.form())
     if os.environ.get("TYT_DEV") != "1":
-        from twilio.request_validator import RequestValidator  # type: ignore
-        ok = RequestValidator(os.environ["TWILIO_AUTH_TOKEN"]).validate(
-            signed_url(request, host), form, request.headers.get("X-Twilio-Signature", ""))
-        if not ok:
+        if not twilio_signed(signed_url(request, host), form, request.headers.get("X-Twilio-Signature", "")):
             return Response(status_code=403)
         number = str(form.get("From", ""))
         if over_daily_cap(number):
@@ -163,10 +170,7 @@ async def after(request: Request) -> Response:
     host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
     form = dict(await request.form())
     if os.environ.get("TYT_DEV") != "1":
-        from twilio.request_validator import RequestValidator  # type: ignore
-        ok = RequestValidator(os.environ["TWILIO_AUTH_TOKEN"]).validate(
-            signed_url(request, host), form, request.headers.get("X-Twilio-Signature", ""))
-        if not ok:
+        if not twilio_signed(signed_url(request, host), form, request.headers.get("X-Twilio-Signature", "")):
             return Response(status_code=403)
     if not bridge_on():
         return Response(HANGUP_TWIML, media_type="application/xml")
@@ -192,9 +196,7 @@ async def rang(request: Request) -> Response:
     host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
     form = dict(await request.form())
     if os.environ.get("TYT_DEV") != "1":
-        from twilio.request_validator import RequestValidator  # type: ignore
-        if not RequestValidator(os.environ["TWILIO_AUTH_TOKEN"]).validate(
-                signed_url(request, host), form, request.headers.get("X-Twilio-Signature", "")):
+        if not twilio_signed(signed_url(request, host), form, request.headers.get("X-Twilio-Signature", "")):
             return Response(status_code=403)
     status = str(form.get("DialCallStatus", ""))
     if status in bridge.NO_ANSWER:
@@ -473,16 +475,13 @@ def ws_mode(path: str) -> str:
 
 def ws_signed(ws: WebSocket) -> bool:
     """Twilio signs the WebSocket handshake the same way as a webhook: X-Twilio-Signature over
-    the wss URL with no form fields. Without the auth token (tests, TYT_DEV) there is nothing to check."""
-    token = os.environ.get("TWILIO_AUTH_TOKEN")
-    if not token or os.environ.get("TYT_DEV") == "1":
+    the wss URL with no form fields. Only TYT_DEV=1 skips the check; without an auth token nothing passes it."""
+    if os.environ.get("TYT_DEV") == "1":
         return True
-    from twilio.request_validator import RequestValidator  # type: ignore
     sig = ws.headers.get("x-twilio-signature", "")
     host = os.environ.get("PUBLIC_HOST") or ws.headers.get("host", "")
     q = f"?{ws.url.query}" if ws.url.query else ""
-    v = RequestValidator(token)
-    return bool(sig) and any(v.validate(f"{scheme}://{host}{ws.url.path}{q}", {}, sig) for scheme in ("wss", "https"))
+    return any(twilio_signed(f"{scheme}://{host}{ws.url.path}{q}", {}, sig) for scheme in ("wss", "https"))
 
 
 async def ws_admit(ws: WebSocket) -> bool:
