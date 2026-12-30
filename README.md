@@ -9,7 +9,7 @@ Status: the line is up on a public US number, **+1 (279) 256-3226**. Timings of 
 What the first live calls changed: with `partialPrompts` off, a 9-second block in the middle of a date of birth was invisible to us, so the silence ladder spoke over the caller as they resumed. Partial prompts are now on. The recogniser also spelled a stammered "th" as `the t h.`; spelled-out sounds now hold the floor instead of getting an answer.
 
 ## Why
-- 98% of people who stammer said calling a business was difficult, and 14% were hung up on during their most recent call to one (STAMMA survey of 356 people who stammer, September 2025; [press release, 16 Oct 2025](https://www.mynewsdesk.com/uk/stamma/pressreleases/uk-businesses-failing-in-their-duty-to-people-who-stammer-3410860)).
+- 14% of people who stammer were hung up on during their most recent call to a business, and 65% said that call was mishandled (STAMMA survey of 356 people who stammer, September 2025; [press release, 16 Oct 2025](https://www.mynewsdesk.com/uk/stamma/pressreleases/uk-businesses-failing-in-their-duty-to-people-who-stammer-3410860)).
 - "Sometime I just can't say a word, or need 5-10 seconds to say it. And the person on the other end thinks that it's a bad line and hangs up." (a caller quoted in STAMMA's guide ["Silence on the line"](https://stamma.org/sites/default/files/2025-10/Silence%20on%20the%20line.pdf), 2025, p. 2). Voice agents usually end the caller's turn after a few seconds of silence.
 
 ## How Twilio powers it
