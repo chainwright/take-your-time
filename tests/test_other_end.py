@@ -233,6 +233,7 @@ def test_the_practice_call_behind_the_other_end_keeps_its_model_wording_and_its_
     asked = []
     monkeypatch.setattr(server, "line_voices", lambda: [J])
     monkeypatch.setenv("PUBLIC_HOST", "line.test")
+    monkeypatch.setenv("TYT_DEV", "1")            # an unsigned /relay: dev only
     monkeypatch.setattr(server.app.state, "voice", Model(), raising=False)
     caplog.set_level(logging.INFO, "tyt")
     with TestClient(server.app).websocket_connect("/relay") as ws:
