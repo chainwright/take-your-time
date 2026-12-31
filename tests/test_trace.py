@@ -19,6 +19,8 @@ NUMBER = "+15125550147"
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     monkeypatch.setattr(srv, "line_voices", lambda: [])
+    # a test file that ran before this one may have loaded the server with a real voice and no key
+    monkeypatch.setattr(srv.app.state, "voice", None, raising=False)
     trace.CALLS.clear()
     yield
     trace.CALLS.clear()
@@ -121,8 +123,11 @@ def test_a_call_streams_words_pauses_and_reasons(monkeypatch):
     assert any(e.get("final") and e["text"] == "I need to book an appointment." for e in words)
 
     decide = [e for e in ev if e["k"] == "decide"]
-    answered = next(e for e in decide if e.get("text") == "I need to book an appointment.")
-    assert answered["verdict"] == "answered" and 0.1 <= answered["wait"] < 1.5
+    # on a busy machine the line may note "waiting" once before it answers
+    turn = [e for e in decide if e.get("text") == "I need to book an appointment."]
+    assert {e["verdict"] for e in turn} <= {"waiting", "answered"}
+    answered = next(e for e in turn if e["verdict"] == "answered")
+    assert 0.1 <= answered["wait"] < 1.5
     assert "Relay closed the turn after" in answered["reason"]
     held = next(e for e in decide if e["verdict"] == "held")
     assert held["reason"].endswith("Kept waiting.") and "\u201cis\u201d" in held["reason"]

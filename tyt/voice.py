@@ -10,6 +10,8 @@ falls back to the scripted line:
     That answer is never said back (own.py); on 21.12 a rewording did ("I'm glad any morning
     next week suits you", call ...5f60ae).
   * a read-back date that isn't repeated word for word -> scripted line
+  * a result, a price, opening hours, advice about medicine, or "I'm a real person" -> scripted line
+  * a question the line asks and the rewording drops (name, date of birth) -> scripted line
   * longer than 35 words, empty, refusal, timeout, API error -> scripted line
 Silence nudges never go through the model: their wording is fixed.
 
@@ -245,6 +247,35 @@ class Ahead:
             t.cancel()
 
 
+# The line has no records, prices, opening hours or medical knowledge, so nothing it says may sound as if it had.
+# The prompt asks for this too; here it holds when the model does not.
+CLAIMS = re.compile(
+    r"\b(?:guarantee\w*|promise\w*|definitely|for sure|free of charge|(?<!whether )it'?s free|diagnos\w*|"
+    r"results? (?:are|is|were|was|came back|have come back|look|looks) (?:all )?(?:in|back|ready|clear|normal|fine|negative|positive|good|ok|okay)|"
+    r"came back (?:clear|normal|negative|positive|fine)|nothing (?:to worry|serious)|no need to worry|all (?:fine|clear)|"
+    r"(?:has|have|is|was|are|were)(?: been)? (?:approved|declined|refused|blocked|refunded|ready|signed|in stock)|"
+    r"(?:we're|we are|we'll be) (?:open|closed)|open (?:until|till|from)|"
+    r"you (?:can|could|should|must|need to|don't need to) (?:stop|take|skip|keep|carry on|drink|drive|eat|fast|double)|"
+    r"(?<!whether )(?<!if )it'?s (?:perfectly |quite |completely )?(?:safe|normal|fine|okay|ok|serious|not serious)|"
+    r"(?:i'm|i am|you're (?:speaking|talking) (?:to|with)) (?:a |an )?(?:real|actual|live|human|person)\b)"
+    r"|[£$€]\s?\d|\b\d+ (?:pounds?|dollars?|percent)\b", re.I)
+# "Can I stop taking them if I feel better?" - "Of course, I can help with that." is heard as a yes.
+_ADVICE = re.compile(r"\b(?:tak(?:e|ing)|stop|skip|dos(?:e|age)|tablets?|pills?|medicine|medication|alcohol|drink\w*|driv(?:e|ing)|eat|fast|safe|"
+                     r"serious|normal|dangerous|worr(?:y|ied)|pregnan\w*|side effects?)\b", re.I)
+_AGREES = re.compile(r"^\W*(?:yes|yeah|yep|no|nope|sure|of course|certainly|absolutely|definitely|okay|ok|right|fine|that's (?:fine|okay|ok|right))\b", re.I)
+
+
+def _oversteps(t: str, ctx: Ctx) -> bool:
+    """Does the rewording say something the line cannot know, or leave out what it had to ask?"""
+    if any(m.group(0).lower() not in ctx.line.lower() for m in CLAIMS.finditer(t.replace("’", "'"))):
+        return True
+    if _ADVICE.search(ctx.caller) and _AGREES.match(t) and not _AGREES.match(ctx.line):
+        return True
+    if "?" in ctx.line and "?" not in t:
+        return True
+    return any(w in ctx.line.lower() and w not in t.lower() for w in ("name", "birth"))
+
+
 def vet(text: str, ctx: Ctx) -> str:
     """Return `text` only if it passes every rail; otherwise the scripted line."""
     t = (text or "").strip().strip('"')
@@ -253,6 +284,8 @@ def vet(text: str, ctx: Ctx) -> str:
     if re.search(r"\d\s?/\s?\d", t):      # the recogniser's "03/03/1985", read out beside the date itself
         return ctx.line
     if ctx.must_keep and ctx.must_keep not in t:
+        return ctx.line
+    if _oversteps(t, ctx):
         return ctx.line
     if ctx.no_echo and echoes(t, ctx.caller, ctx.line):
         return ctx.line
