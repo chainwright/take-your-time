@@ -33,7 +33,7 @@ from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor, _norm
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
-from .normalize import (as_letters, collapse, letters_at_end, letters_only, next_letters, says_again, spelled_span, spelling_cut, parse_date, stammered, date_started, joined, year_open, looks_unfinished, may_be_whole, vowelless_name, is_fragment, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
+from .normalize import (as_letters, day_and_month, year_only, collapse, letters_at_end, letters_only, next_letters, says_again, spelled_span, spelling_cut, parse_date, stammered, date_started, joined, year_open, looks_unfinished, may_be_whole, vowelless_name, is_fragment, tokens, said_date, FILLERS, UNITS, TENS, _chunks,
                         PRONOUN_SUBJECTS, SHORT_ANSWER_ENDINGS, OBJECT_VERBS, _date_words_only, _ordinal_suffix)
 from .receptionist import _after_no, REQUEST_WORDS, ANYTHING_ELSE, SCENARIOS, Call, Scenario, scenario_for, _BIRTH, _is_bare_closing, _is_done, check_wording, given_name
 from .ring import RING_S
@@ -362,6 +362,7 @@ class Session:
         self.floor.closes = self._closes
         self.floor.ask_whole = self._ask_whole
         self.floor.can_close = self._can_close
+        self.floor.afresh = self._afresh
         self.floor.answer_in = self._read_back
 
     def _can_close(self) -> bool:
@@ -1920,6 +1921,25 @@ class Session:
         y = year_open(d, self.today, self.us) if d else None
         return None if y and self.call.stage == "confirm_dob" and y == self.call.dob_options[0].value.year else y
 
+    def _afresh(self, held: str, said: str) -> tuple:
+        """"Nineteen eighty." "Is that the whole year?" "The eleventh of May 1985.": the date said whole takes the
+        place of the half. Read together they are no date, and until 01.01.2027 the line held them for good,
+        whatever the caller said next (found by random callers, attack_2027-01-01).
+        -> (the words to take instead, whether they also answer the question about the year)."""
+        c, y = self.call, self._open_year(held) if self.stage == "call" and self.call is not None else None
+        both = parse_date(f"{held} {said}", self.today, self.us) if y else []
+        if not y or c.stage not in ("dob", "confirm_dob") or both and both[0].value.year != y:
+            return "", False               # the rest of it
+        new = _after_no(collapse(said))
+        whole = parse_date(new, self.today, self.us)
+        if whole:                          # asked about 1980 and told "the eleventh of May 1980": that was the whole year
+            return said, self.floor.all_asked and whole[0].value.year == y
+        year = year_only(new, self.today)
+        if not year or year == y or len(_chunks(tokens(new))) < 2 and not re.search(r"\d{4}", new):
+            return "", False
+        dm = day_and_month(held, self.us) if c.stage == "dob" else None
+        return f"{date(2000, *dm).strftime('%B')} {dm[1]}{_ordinal_suffix(dm[1])} {new}" if dm else said, False
+
     def _ask_whole(self, whole: str) -> Optional[str]:
         return YEAR_ASK if self._open_year(whole) and not self.call.year_asked else None
 
@@ -1938,6 +1958,8 @@ class Session:
         now = parse_date(f"{self._as_date(joined(self.floor.buffer))} {said}", self.today, self.us)
         if _chunks(t) and now and now[0].value.year != y:
             return None                    # the rest of it
+        if _chunks(t) and not now and (year_only(f"{joined(self.floor.buffer)} {said}", self.today) or y) != y:
+            return None                    # "nineteen eighty" … "five", with no day and month yet
         more = bool(set(t) & _YEAR_MORE) and not _NO_MORE.search(words)
         spelled = "".join(str(UNITS[w]) if w in UNITS else w for w in t if w in UNITS or w.isdigit())
         if len(spelled) == 4 and spelled[:2] in ("19", "20") and all(len(w) == 1 or UNITS.get(w, 10) < 10 for w in t if w in UNITS or w.isdigit()):
@@ -1948,6 +1970,8 @@ class Session:
             return "all"
         if not asked and kind is None and not _chunks(t) and not set(t) & (_YEAR_MORE | {"no", "nope", "sorry", "so", "well"}):
             return None                    # not about the year at all
+        if asked and self.floor.said_again and y == year_only(_after_no(collapse(said)), self.today):
+            return "all"                   # asked, they said the same year, and now once more: it is the year
         return "no" if more and asked else "sound"           # neither a yes nor a number: they may be on their way to one
 
     def _call_unfinished(self):

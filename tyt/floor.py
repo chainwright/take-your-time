@@ -135,7 +135,10 @@ class Floor:
     # A question to ask in place of the first "I'm still here", for held words that may be all of it. The answer
     # to it is read by `closes`: a yes makes them the turn.
     ask_whole: Callable[[str], Optional[str]] = field(default=lambda t: None)
+    # (the held words, new ones) -> (what to take instead of both, is it all of it): a date said whole over half of one.
+    afresh: Callable[[str, str], Tuple[str, bool]] = field(default=lambda held, t: ("", False))
     all_asked: bool = False
+    unheard: str = ""                 # the last words the line took for a sound into a held sentence
     said_again: bool = False          # the held words were said once more, and nothing else
     half_asked: bool = False          # that line has been said: the same words again are meant
     # A block can fall inside words the line must not miss: "I wish I" is answered after 4 s, and then
@@ -290,9 +293,19 @@ class Floor:
             self.buffer.clear()
             self.log.append({"t": now, "caller": spans, "held": False, "aside": True})
             return [self._act("aside", spans, now, from_partial)]
+        new, whole = self.afresh(joined(self.buffer), text) if text and self.buffer else ("", False)
+        if new:
+            self.buffer.clear()
+            self.all_asked = self.said_again = False
+            text = new
+            if whole:
+                self.log.append({"t": now, "caller": text, "held": False, "all_of_it": True})
+                return [self._act("reply", text, now, from_partial)]
         if text and self.buffer and self.can_close():
             held, what = joined(self.buffer), self.closes(text)
-            if what == "all" or what == "yes" and self.all_asked:
+            # The same words a second time after the line has asked whether they were all: they were.
+            meant = self.all_asked and self.said_again and _norm(text) == _norm(held)
+            if what == "all" or what == "yes" and self.all_asked or meant:
                 self.buffer.clear()
                 self.log.append({"t": now, "caller": text, "held": False, "all_of_it": True})
                 return [self._act("reply", held, now, from_partial)]
@@ -301,7 +314,12 @@ class Floor:
                 self.all_asked = True
                 self.agent_said(ALL_OF_IT, now, nudge=True)
                 return [Action("say", ALL_OF_IT)]
-            if what == "no" and self.all_asked or what == "sound" or _norm(text) in ("yes", "yeah") or _norm(text) == _norm(held):
+            again = what == "sound" and self.all_asked and self.unheard == _norm(text) and len(_norm(text).split()) > 1 \
+                and not self.hollow(text) and not self.unfinished(text)
+            self.unheard = _norm(text) if what == "sound" else ""
+            if again:                  # "Sam Lee." … "Sam Lee.", over a year held at the name: what they say twice is the answer
+                self.buffer.clear()
+            elif what == "no" and self.all_asked or what == "sound" or _norm(text) in ("yes", "yeah") or _norm(text) == _norm(held):
                 # Not everything; or a sound on the way to a word; or a stammered restart, which may also be
                 # "you didn't hear me". Nothing is said into it: the next "I'm still here" asks instead.
                 self.said_again = self.said_again or what != "no"
