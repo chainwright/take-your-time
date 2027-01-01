@@ -104,3 +104,44 @@ def test_after_any_noise_plain_answers_end_the_call(seed):
         elif s.stage == "call" and s.call.stage in PLAIN:
             say(PLAIN[s.call.stage])
     assert s.stage not in ("call", "stepped_out"), lines[-3:]
+
+
+@pytest.mark.parametrize("dropped", ["nineteen", "May nineteen", "the first of", "it's the", "nineteen ninety"])
+@pytest.mark.parametrize("answer", ["Yes.", "Yeah.", "yes"])
+def test_half_a_word_at_the_read_back_does_not_swallow_the_yes(dropped, answer):
+    s, say, lines = caller()
+    say("the first of May 1991")
+    assert s.call.stage == "confirm_dob"
+    say(dropped, 5.0)
+    for _ in range(3):
+        if s.call.stage == "confirm_dob":
+            say(answer)
+    assert s.call.stage == "done"
+
+
+def test_a_no_that_has_begun_is_not_turned_into_a_yes_at_once():
+    s, say, lines = caller()
+    say("the first of May 1991")
+    say("No, nineteen", 5.0)
+    say("Yes.")
+    assert s.call.stage == "confirm_dob"
+    say("Yes.")
+    assert s.call.stage == "done"
+
+
+def test_the_correction_still_comes_together_over_a_block():
+    s, say, lines = caller()
+    say("the first of May 1991")
+    say("No, nineteen", 5.0)
+    say("eighty six", 8.0)
+    assert lines[-1].endswith("1986?")
+
+
+def test_two_yeses_end_the_wait_even_after_she_asked_for_more_time():
+    s, say, lines = caller()
+    say("the first of May 1991")
+    say("2", 3.0)                              # "two" buys two minutes without a question from the line
+    say("nineteen eighty", 3.0)
+    say("Yes.")
+    say("Yes.")
+    assert lines[-1].endswith("1980?")

@@ -305,7 +305,10 @@ class Floor:
             held, what = joined(self.buffer), self.closes(text)
             # The same words a second time after the line has asked whether they were all: they were.
             meant = self.all_asked and self.said_again and _norm(text) == _norm(held)
-            if what == "all" or what == "yes" and self.all_asked or meant:
+            # "Yes." once may be a sound on the way to the word; "Yes." and "Yes." is an answer, asked or not.
+            before = next((e for e in reversed(self.log) if "caller" in e), {})
+            twice = _norm(text) in ("yes", "yeah", "yep") and bool(before.get("held")) and _norm(before["caller"]) == _norm(text)
+            if what == "all" or what == "yes" and self.all_asked or meant or twice:
                 self.buffer.clear()
                 self.log.append({"t": now, "caller": text, "held": False, "all_of_it": True})
                 return [self._act("reply", held, now, from_partial)]

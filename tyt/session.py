@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import List, Optional
 
-from .floor import HOLD_ACK, NUDGE_1, WORDS_PER_SECOND, Action, Floor, _norm
+from .floor import HOLD_ACK, NUDGE_1, NUDGE_2, WORDS_PER_SECOND, Action, Floor, _norm
 
 TIME_UP = ("We've been on the line a long while, so I'll end this call here. "
            "Ring again whenever you like. If you'd like to try the real call, now is a good time.")
@@ -324,6 +324,7 @@ class Session:
     own_fallback: Optional[bool] = None      # True: a built-in call stood in for the model's
     _own_nearest: Optional[Scenario] = None  # the built-in call closest to the caller's words
     _own_reasked: bool = False
+    _pause_told: bool = False        # the line has offered "press two" for more time
     _ring_end: float = 0.0
     memory: Optional[mem.Memory] = field(default_factory=mem.line_memory)   # None: remembers nobody (tyt/memory.py)
     recalled: Optional[dict] = None   # what the line remembered of this number when the call began
@@ -462,6 +463,11 @@ class Session:
                 return self._key_reply(digit, now)
             if digit == "0" and self._numbers_given and self.stage in ("describe", "disclose", "call") and not (self.stage == "call" and self.call.stage in ("dob", "over")):
                 return self._support(now)      # the way back that needs no word
+            if self.stage == "describe" and digit in "01234" and not (self.floor.buffer or self.floor.partial or self.floor.pending) \
+                    and not (digit == "2" and self._pause_told):
+                self.stage = "menu"            # four by mistake, or she changed her mind: the menu's keys still work here
+                self.floor.unfinished = _menu_unfinished
+                return self._key_reply(digit, now)
             return self._run(self.floor.on_dtmf(digit, now), now)
         if kind == "info":     # config-updated echo: proof a voice or patience change took effect
             self.transcript.append({"t": now, "info": msg.get("name"), "value": msg.get("value")})
@@ -569,6 +575,8 @@ class Session:
         # "press two" only where two reaches the floor (see _handle): elsewhere it is a menu choice or a number
         self.floor.keys_taken = self.stage not in ("describe", "disclose", "call")
         acts = self.floor.tick(now)
+        if any(a.kind == "say" and a.text == NUDGE_2 for a in acts):
+            self._pause_told = True             # from now on "two" is more time, as she was told
         if any(a.kind == "say" and a.text == YEAR_ASK for a in acts):
             self.call.year_asked = True
         if self.call is not None and any(a.kind == "say" and a.text == NUDGE_1 for a in acts) \
@@ -1927,6 +1935,13 @@ class Session:
         whatever the caller said next (found by random callers, attack_2027-01-01).
         -> (the words to take instead, whether they also answer the question about the year)."""
         c, y = self.call, self._open_year(held) if self.stage == "call" and self.call is not None else None
+        plain = " ".join(tokens(said))
+        if not y and self.stage == "call" and c is not None and c.stage == "confirm_dob" and (plain in _YES_ALL or plain in ("no", "nope")):
+            # "That's the 1st of May, 1991?" "Nineteen…" [block] "Yes.": the half is dropped and the yes is the answer.
+            # After "No, nineteen…" a yes may be about anything: said twice, it is the answer too.
+            twice = len(self.floor.buffer) > 1 and " ".join(tokens(self.floor.buffer[-1])) == plain
+            if twice or not _no(held):
+                return said, False
         both = parse_date(f"{held} {said}", self.today, self.us) if y else []
         if not y or c.stage not in ("dob", "confirm_dob") or both and both[0].value.year != y:
             return "", False               # the rest of it
